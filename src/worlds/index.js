@@ -15,9 +15,10 @@ import geometric from './geometric.js';
 import glitch from './glitch.js';
 import space from './space.js';
 import paint from './paint.js';
+import soft from './soft.js';
 
 // Micro and Graffiti were removed as styles in v27 (their materials stay in MATS, so old drawings still open, in Classic)
-export const WORLDS = [paint, materials, comic, garden, geometric, glitch, space, classic];
+export const WORLDS = [paint, materials, soft, comic, garden, geometric, glitch, space, classic];
 // The tabs on offer (Classic is legacy: see worlds/classic.js)
 export const TABS = WORLDS.filter(w => !w.legacy);
 export const WORLD = Object.fromEntries(WORLDS.map(w => [w.id, w]));

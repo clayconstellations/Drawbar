@@ -6,7 +6,7 @@ import { MOD_DEF, RATES, SHAPES, modOf, modOn } from './mod.js';
 import { checkpoint, ui } from './state.js';
 import { accent } from '../worlds/index.js';
 
-const NAMES = { density: 'Density', prob: 'Probability', space: 'Space', tone: 'Tone', copies: 'Copies', spiral: 'Spiral', tiles: 'Tiles', turns: 'Turns', fscale: 'Size' };
+const NAMES = { density: 'Density', prob: 'Probability', space: 'Space', tone: 'Tone', copies: 'Copies', spiral: 'Spiral', tiles: 'Tiles', turns: 'Turns', fscale: 'Zoom' };
 const DEST = { knDensity: () => 'density', knProb: () => 'prob', knSpace: () => 'space', knTone: () => 'tone', pk1: () => P1[pm()][0], pk2: () => P2[pm()][0], pk3: () => 'fscale' };
 const ICON = {
   sine: "<path d='M3 12c2.5-8 5-8 7.5 0s5 8 7.5 0 2-3 3-4'/>", tri: "<path d='M3 16l4.5-8 4.5 8 4.5-8 4.500 8'/>".replace('4.500', '4.5'),

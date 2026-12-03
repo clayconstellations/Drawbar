@@ -8,7 +8,7 @@ import { prepare, smoothStroke, speedN } from './stroke.js';
 import { TOOL, brushSize, stampRadius } from './tools.js';
 import { clamp } from './math.js';
 import { stampPts } from '../render/stamps.js';
-import { audioReady, beatAt, playing, rotAt, scrollAt, sessionNow, startAudio, visNow } from './transport.js';
+import { audioReady, beatAt, playing, rotAt, scrollAt, sessionNow, startAudio, visNow, wantPlay } from './transport.js';
 import { syncUI } from './ui.js';
 import { optKind, optsFor } from './brushopts.js';
 import { cv, geo, redrawSoon } from '../render/compose.js';
@@ -165,5 +165,6 @@ export function initInput() {
   cv.addEventListener('pointerup', finishStroke);
   cv.addEventListener('pointercancel', finishStroke);
   // Sound starts with the first touch anywhere, except on the sound button itself
-  document.addEventListener('pointerdown', e => { if (!audioReady && !playing && !e.target.closest('#playBtn')) startAudio(); }, true);
+  // (also on touchend, click and keys: an iPhone only lets sound begin when a touch ends)
+  for (const type of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(type, e => { if (!audioReady && wantPlay && !(e.target.closest && e.target.closest('#playBtn'))) startAudio(); }, true);
 }

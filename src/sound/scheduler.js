@@ -33,6 +33,19 @@ export function playEvent(lane, ev, S) {
   midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, dur);   // the same pitch the built-in voice plays, on that voice's channel
   voice(inst, hz, t, ev.w * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' ? Math.max(dur, 1.2) : dur, ev.pan, bright, ev.s);
 }
+// Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
+// what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.
+export function scheduleWarp(B0, B1) {
+  const W = world().legacy ? null : MAP.warp;
+  if (!W || !N.dly) return;
+  const beat = 60 / score.tempo;
+  for (let k = Math.ceil(B0 / W.every); k * W.every < B1; k++) {
+    if (hashFrac(MAP.n, k, 53) >= W.p) continue;
+    const ratio = W.ratios[Math.floor(hashFrac(MAP.n, k, 54) * W.ratios.length)], t = secAt(k * W.every) + pausedTotal - audioOffset;
+    if (t < actx.currentTime) continue;
+    N.dly.delayTime.setTargetAtTime(clamp(MAP.delayBeats * beat * ratio, 0.03, 3.9), t, W.glide / 3);
+  }
+}
 export function scheduleGrains(S0, S1) {
   const amt = Math.max(ARR.amt.granular, MAP.vibe && MAP.vibe.grainfb ? 0.45 : 0) * spaceAmt();
   if (amt <= 0.01) return;
@@ -93,6 +106,7 @@ export function schedule() {
   if (S1 <= S0) return;
   const B0 = beatAt(S0), B1 = beatAt(S1);
   scheduleGrains(S0, S1); scheduleTexture(S0, S1); scheduleGlitch(B0, B1);
+  scheduleWarp(B0, B1);
   midiClock(B0, B1, b => secAt(b) + pausedTotal - audioOffset); midiKnobs();
   const VY = world().legacy ? null : MAP.vary;
   LANES.forEach((lane, li) => {
@@ -107,6 +121,7 @@ export function schedule() {
       // Density skips notes in a fixed, evenly spread pattern; probability rolls a repeatable die per note per cycle
       if (ev.cyc && mod(c, ev.cyc[0]) !== ev.cyc[1]) continue;   // sounds only on some turns of the pattern (snare rolls)
       if (ev.not && mod(c, ev.not[0]) === ev.not[1]) continue;   // rests on one turn of a longer drum form
+      if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) continue; }   // belongs to one section of the drum form
       // Phrase variation (some maps): on every second, third or fourth turn a few notes move a step, jump an octave or rest
       if (VY && lane.role !== 'drums' && mod(c, VY.every) === VY.every - 1) {
         const u = hashFrac(MAP.n, ev.s.id, ev.idx, c, 311);

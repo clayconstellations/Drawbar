@@ -235,10 +235,10 @@ export function applyVibe(tc = 0.25) {
 export function applyAudio(tc = 0.25) {
   if (!audioReady || !ARR) return;
   const t = actx.currentTime, A = ARR.amt, P = ARR.P, set = (prm, v) => prm.setTargetAtTime(v, t, tc);
-  const dFb = 0.2 + A.delay * 0.35;
+  const warp = !!MAP.warp, dFb = Math.max(0.2 + A.delay * 0.35, warp ? 0.45 : 0);   // warp maps: the delay must be there to be bent
   N._base = { delay: 0.1 + A.delay * 0.45, reverb: P.wet, gran: A.granular * 0.6, shim: A.shimmer * 0.45 };
   set(N.melRev.gain, P.wet);
-  set(N.dlySend.gain, 0.1 + A.delay * 0.45); N.dFbBase = dFb;
+  set(N.dlySend.gain, Math.max(0.1 + A.delay * 0.45, warp ? 0.32 : 0)); N.dFbBase = dFb;
   set(N.tremDepth.gain, A.tremolo * 0.6); set(N.trem.gain, 1 - A.tremolo * 0.3);
   const V = MAP.vibe;   // tape (vibe): wow and flutter even where the map's own effects have none
   set(N.vibDepth.gain, A.vibrato * 0.00016); set(N.wowDepth.gain, Math.max(A.wow * 0.0011, V.tape * 0.0008)); set(N.flutDepth.gain, Math.max(A.wow * 0.00004, V.tape * 0.00007));

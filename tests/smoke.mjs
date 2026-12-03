@@ -22,9 +22,9 @@ for (const [name, width, height] of sizes) {
       for (const q of pts.slice(1)) await page.mouse.move(box.x + box.width * q[0], box.y + box.height * q[1], { steps: 6 });
       await page.mouse.up();
     };
-    const modes = await page.locator('#modeSeg button:visible').evaluateAll(bs => bs.map(b => b.dataset.v));
+    const modes = ['free', ...await page.locator('#modeSeg button:visible').evaluateAll(bs => bs.map(b => b.dataset.v))];
     for (const mode of modes) {
-      await page.click('#mode-' + mode);
+      if (mode === 'free') { const on = page.locator('#modeSeg button[aria-pressed="true"]:not([hidden])'); if (await on.count()) await on.first().click(); } else if (await page.locator('#mode-' + mode).getAttribute('aria-pressed') !== 'true') await page.click('#mode-' + mode);
       const swatches = await page.locator('#swatches .sw:visible:not(.pixtoggle)').all();
       const tools = (await page.locator('#tools .tool:visible').evaluateAll(bs => bs.map(b => b.id.slice(5)))).filter(t => t !== 'erase');
       for (const [i, tool] of tools.entries()) {

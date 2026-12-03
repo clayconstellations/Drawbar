@@ -1,7 +1,7 @@
 // Hidden layer: the arranger turns strokes into lanes of note events, drums (Euclidean), loops, drones and modulation slots
 import { MATS, toneIdx } from '../styles/index.js';
 import { COPIES, cycleBars, cycleBeats, fs, kCopies, mirrored, patternAmount, rawH, sPhase, strokePhase, tileGeo } from '../canvas/index.js';
-import { TAU, clamp, hashFrac, mod, th } from '../core/math.js';
+import { TAU, clamp, hash32, hashFrac, mod, th } from '../core/math.js';
 import { loopSlow, score } from '../core/state.js';
 import { animEventIdx, sampleArc } from '../core/stroke.js';
 import { TOOL } from '../core/tools.js';
@@ -263,34 +263,88 @@ export function buildDrums(list, P, solo) {
   const X = world().legacy ? {} : MAP.dx || {};
   if (X.hatK) pcs[2].k = Math.max(pcs[2].k, solo ? X.hatK : Math.min(X.hatK, 12));
   if (X.kick316) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
-  const ev = [];
-  for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
-    const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
-    if (!k) return;
-    const fixed = X.kick316 && i < 2 ? (i ? X.snare316 : X.kick316) : null;
-    for (let st = 0; st < 16; st++) if (fixed ? fixed.includes(st) : euclid(k, 16, st, p.rot)) {
-      let ph = (bar * 16 + st) / 32;
-      if (P.swing && st % 2) ph += P.swing * 0.5 / 32;
-      const busy = i === 2 && X.hatK, w = p.v * (st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(MAP.n, st, 67) : 1);
-      ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && hashFrac(MAP.n, bar, st) < MAP.dr.hat.openProb });
-      // Ratchet: now and then a hat is followed at once by one or two quieter ones inside the same sixteenth
-      if (busy && X.ratchet && hashFrac(MAP.n, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false });
+  const legacy = world().legacy, SN = legacy ? null : MAP.snare, BR = SN && SN.brk;
+  if (BR) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
+  // One two-bar pattern from a set of pieces. salt: which section it is for (ghost notes differ between sections).
+  const pattern = (pcs, salt) => {
+    const ev = [], mainS = [];
+    for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
+      const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
+      if (!k) return;
+      const fixed = X.kick316 && i < 2 ? (i ? X.snare316 : X.kick316) : null, brk = BR && i < 2 ? (i ? BR.s : BR.k) : null;
+      for (let st = 0; st < 16; st++) if (brk ? brk.includes(bar * 16 + st) : fixed ? fixed.includes(st) : euclid(k, 16, st, p.rot)) {
+        let ph = (bar * 16 + st) / 32;
+        if (P.swing && st % 2) ph += P.swing * 0.5 / 32;
+        const busy = i === 2 && X.hatK, w = p.v * (st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(MAP.n, st, 67) : 1);
+        ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && hashFrac(MAP.n, bar, st) < MAP.dr.hat.openProb });
+        if (i === 1) mainS.push(bar * 16 + st);
+        // Ratchet: now and then a hat is followed at once by one or two quieter ones inside the same sixteenth
+        if (busy && X.ratchet && hashFrac(MAP.n, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false });
+      }
+    });
+    // v41, snare syncopation (MAP.snare): quiet ghost notes around the main snares
+    if (SN && mainS.length) {
+      const gw = Math.max(0.1, pcs[1].v * 0.3), ghosts = new Set();
+      // a ghost one sixteenth before or after a snare on beat 2 or 4
+      if (SN.adj) for (const st of mainS) if (st % 8 === 4 && hashFrac(MAP.n, st, salt, 71) < 0.8) ghosts.add(st + (SN.adj === 2 ? ((st >> 4) + salt) % 2 ? 1 : -1 : SN.adj));
+      // ghosts on a three-sixteenth pulse running across both bars
+      if (SN.g316) for (let st = SN.g316 - 1 + salt % 3; st < 32; st += 3) if (hashFrac(MAP.n, st, salt, 73) < SN.gp) ghosts.add(st);
+      if (BR) for (const st of BR.g) if (hashFrac(MAP.n, st, salt, 75) < 0.85) ghosts.add(st);
+      for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st)) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(MAP.n, st, 77)), s: list[0], open: false });
     }
-  });
+    return ev;
+  };
+  if (legacy) {
+    const ev = pattern(pcs, 0);
+    return { role: 'drums', base: 'beat', period: 8, origin: 0, events: ev };
+  }
+  // v41: the drawing shapes the drums' larger form. A number worked out from the strokes (how many, how long, how
+  // high) decides whether the pattern stays, comes back varied, or changes to a different one, and whether that
+  // happens after 8 bars or 16. Section A is the pattern as before; section B is built from the same strokes read
+  // another way. Nothing here touches a filter.
+  const sig = hash32(MAP.n, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(strokePhase(s) * 16) * 17));
+  const H = k => hashFrac(sig, k, 0x51), turns = H(1) < 0.5 ? 4 : 8, kindU = H(2), kind = kindU < 0.2 ? 'same' : kindU < 0.62 ? 'varied' : 'different';
+  const N = kind === 'same' ? turns : 2 * turns;
+  let ev = pattern(pcs, 0);
+  if (kind !== 'same') {
+    const B = pcs.map(p => ({ ...p }));
+    if (kind === 'varied') {
+      // the same beat with a hit added or taken away and the hats and percussion moved along
+      if (B[0].k > 0) B[0].k = Math.max(1, B[0].k + (H(3) < 0.5 ? 1 : -1));
+      B[2].rot = (B[2].rot + 1 + Math.floor(H(4) * 3)) % 16; if (B[2].k > 1) B[2].k += H(5) < 0.5 ? 1 : -1;
+      B[3].k = Math.min(B[3].k + 1, 4); B[3].rot = (B[3].rot + 2 + Math.floor(H(6) * 4)) % 16;
+      if (B[1].k > 0 && H(7) < 0.4) B[1].k = Math.min(B[1].k + 1, 3);
+    } else {
+      // a different beat: every piece starts somewhere else, and their counts change
+      B[0].rot = (B[0].rot + 2 + Math.floor(H(3) * 5) * 2) % 16; if (B[0].k > 0) B[0].k = Math.max(1, Math.min(5, B[0].k + Math.round(H(8) * 3 - 1)));
+      B[1].rot = (B[1].rot + (H(9) < 0.5 ? 2 : 14)) % 16; if (B[1].k > 0) B[1].k = Math.min(B[1].k + (H(7) < 0.5 ? 1 : 0), 3);
+      B[2].rot = (B[2].rot + 1 + Math.floor(H(4) * 7)) % 16; if (B[2].k > 0) B[2].k = Math.max(1, B[2].k + Math.round(H(5) * 4 - 2));
+      B[3].rot = (B[3].rot + 3 + Math.floor(H(6) * 6)) % 16; B[3].k = Math.max(B[3].k ? 1 : 0, Math.min(4, B[3].k + Math.round(H(10) * 3 - 1)));
+    }
+    for (const e of ev) e.sec = [N, 0, turns];
+    const evB = pattern(B, 1); for (const e of evB) e.sec = [N, turns, N];
+    ev = ev.concat(evB);
+  }
   if (X.roll) {
     // The roll: thirty-second notes up to the end of the second bar, from quiet to full. In some maps only every other time round.
     for (let q = 0; q < X.roll; q++) ev.push({ ph: (32 - (X.roll - q) / 2) / 32, piece: 1, w: pcs[1].v * (0.22 + 0.78 * (q + 1) / X.roll), s: list[0], open: false, cyc: X.rollEvery > 1 ? [X.rollEvery, X.rollEvery - 1] : undefined });
   }
-  // v40, some maps (MAP.form): a longer drum form. The two-bar pattern is one turn; over 4 or 8 turns (8 or 16 bars)
-  // one turn loses its kick and snare (the turn before the last), and the last ends in a fill of sixteenths.
-  const Fm = world().legacy ? null : MAP.form;
-  if (Fm && ev.length) {
-    if (Fm.drop) for (const e of ev) if (e.piece < 2 && !e.cyc) e.not = [Fm.n, Fm.n - 2];
-    if (Fm.fill) for (let q = 0; q < 6; q++) if (q >= 4 || (Fm.pat >> q) & 1) {
-      const piece = (Fm.pat >> (6 + q)) & 1 ? 1 : (Fm.pat >> (2 + q)) & 1 ? 3 : 1;
-      ev.push({ ph: (26 + q) / 32, piece, w: Math.max(pcs[1].v, 0.35) * (0.5 + 0.1 * q), s: list[0], open: false, cyc: [Fm.n, Fm.n - 1] });
-    }
-    return { role: 'drums', base: 'beat', period: 8, origin: 0, events: ev, gateBeats: 8 * Fm.n };
+  // Some maps (MAP.form): the turn before the end of the form loses its kick and snare
+  const Fm = MAP.form;
+  if (Fm && Fm.drop && ev.length) for (const e of ev) if (e.piece < 2 && !e.cyc) e.not = [N, N - 2];
+  // Fills: into every change of section (and, in maps with a drum form, into the turn of an unchanging pattern too).
+  // Four different ones come round in turn, each written by the drawing: how long it is, which sixteenths sound, and
+  // on which drum (snare, percussion, now and then the kick), growing louder.
+  if (ev.length && (kind !== 'same' || (Fm && Fm.fill))) {
+    const ends = kind === 'same' ? [N - 1, 2 * N - 1] : [turns - 1, N - 1, N + turns - 1, 2 * N - 1];
+    ends.forEach((turn, j) => {
+      const len = 3 + Math.floor(H(20 + j) * 6);   // 3 to 8 sixteenths
+      for (let q = 0; q < len; q++) {
+        if (q < len - 2 && hashFrac(sig, j, q, 0x52) > 0.68) continue;
+        const u = hashFrac(sig, j, q, 0x53), piece = u < 0.55 ? 1 : u < 0.85 ? 3 : 0;
+        ev.push({ ph: (32 - len + q) / 32, piece, w: Math.max(pcs[1].v, 0.35) * (0.45 + 0.55 * (q + 1) / len), s: list[0], open: false, cyc: [2 * N, turn] });
+      }
+    });
   }
-  return { role: 'drums', base: 'beat', period: 8, origin: 0, events: ev };
+  return { role: 'drums', base: 'beat', period: 8, origin: 0, events: ev, gateBeats: 16 * N };
 }

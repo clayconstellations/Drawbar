@@ -107,6 +107,24 @@ export function makeMap(n) {
   out.vary = vOn ? { p: vp, every: vEvery } : null;
   const fOn = z() < 0.35, fN = zpick([4, 4, 8]), fFill = z() < 0.7, fDrop = z() < 0.5, fPat = Math.floor(z() * 4096);
   out.form = fOn ? { n: fN, fill: fFill || !fDrop, drop: fDrop, pat: fPat } : null;
+  // v41, each from a generator of its own.
+  //   snare: syncopation. g316: ghost notes on a three-sixteenth pulse (25% of maps; gp: how many of them sound).
+  //          adj: a ghost one sixteenth before (-1) or after (1) a snare on beat 2 or 4, or alternating (2) (30%).
+  //          brk: a two-bar breakbeat for kick and snare with its own ghosts (15%), steps 0 to 31.
+  //   warp:  the delay line's length jumps and glides between musical lengths, bending what it holds (10%)
+  const q = mulberry32(hash32(n, 0x5e3a)), qpick = a => a[Math.floor(q() * a.length)];
+  const BREAKS = [
+    { k: [0, 2, 10, 11, 16, 18, 26, 27], s: [4, 12, 20, 28], g: [7, 9, 15, 23, 25, 31] },
+    { k: [0, 2, 6, 10, 13, 16, 18, 22, 26, 29], s: [4, 12, 20, 28], g: [7, 9, 11, 15, 23, 27, 31] },
+    { k: [0, 7, 8, 14, 16, 23, 24, 30], s: [4, 12, 20, 28], g: [10, 26, 31] },
+    { k: [0, 10, 16, 22, 26], s: [4, 14, 20, 28], g: [7, 12, 23] },
+    { k: [0, 2, 10, 16, 19, 26], s: [4, 12, 20, 28], g: [6, 9, 15, 22, 25] },
+    { k: [0, 6, 10, 16, 22, 27], s: [4, 12, 20, 30], g: [9, 15, 25] },
+  ];
+  const g316 = q() < 0.25 ? 1 + Math.floor(q() * 3) : 0, gp = 0.5 + 0.4 * q(), adj = q() < 0.3 ? qpick([-1, 1, 2]) : 0, brk = q() < 0.15 ? qpick(BREAKS) : null;
+  out.snare = g316 || adj || brk ? { g316, gp, adj, brk } : null;
+  const wz = mulberry32(hash32(n, 0x5e3b)), wOn = wz() < 0.1;
+  out.warp = wOn ? { every: [2, 4, 4, 8][Math.floor(wz() * 4)], glide: 0.08 + 0.45 * wz(), p: 0.5 + 0.4 * wz(), ratios: [[1, 0.5], [1, 0.75, 1.5], [1, 2 / 3, 4 / 3], [1, 0.5, 2, 0.75], [1, 1.5, 0.5]][Math.floor(wz() * 5)] } : null;
   return out;
 }
 export function applyKeyScale() { MAP.root = score.key; MAP.scale = SCALE_DEFS[score.scale]; }

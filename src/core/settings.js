@@ -65,7 +65,7 @@ export function randomize() {
   const target = {
     map, timing: score.timing, inst: score.inst,
     tempo: prefs.rTempo ? 56 + Math.floor(r() * 76) : score.tempo,
-    key: Math.floor(r() * 12), scale: Math.floor(r() * SCALE_DEFS.length),
+    key: prefs.rKey !== false ? Math.floor(r() * 12) : score.key, scale: prefs.rScale !== false ? Math.floor(r() * SCALE_DEFS.length) : score.scale,
     mode: prefs.rMode ? w.modes[Math.floor(r() * w.modes.length)] : score.mode,
     copies: prefs.rFolds ? Math.floor(Math.pow(r(), 1.6) * (L.copies + 1)) : score.copies,
     spiral: prefs.rFolds ? (r() < 0.5 ? 0 : Math.round(r() * 100) / 100) : score.spiral,

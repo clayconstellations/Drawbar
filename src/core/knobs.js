@@ -72,7 +72,7 @@ export function knob(el, o) {
   return k;
 }
 export const mixKnobs = {};
-export const P1 = { free: ['fscale', 0, 100, 'Size', v => Math.round(v)], kaleido: ['copies', 0, COPIES.length - 1, 'Copies', v => COPIES[v]], tiles: ['tiles', 2, 6, 'Tiles', v => v] };
+export const P1 = { free: ['fscale', 0, 100, 'Zoom', v => Math.round(v)], kaleido: ['copies', 0, COPIES.length - 1, 'Copies', v => COPIES[v]], tiles: ['tiles', 2, 6, 'Tiles', v => v] };
 export const P2 = { kaleido: ['spiral', 0, 1, 'Spiral', v => Math.round(v * 100), false], tiles: ['turns', 0, TURNS.length - 1, 'Turns', v => TURNS[v], true] };
 P2.free = P2.kaleido;
 // Each world caps how far the pattern knobs go (see worlds/index.js)

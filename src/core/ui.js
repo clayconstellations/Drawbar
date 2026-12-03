@@ -11,7 +11,7 @@ import { drawSizeBar } from './sizebar.js';
 import { checkpoint, prefs, redoStack, savePrefs, score, snap, ui, undoStack } from './state.js';
 import { TOOL, TOOLS } from './tools.js';
 import { applyKeyScale } from '../sound/maps.js';
-import { paused, playing, setPaused, startAudio } from './transport.js';
+import { audioReady, paused, playing, setPaused, setWantPlay, startAudio, wantPlay } from './transport.js';
 import { MATS, PALETTE } from '../styles/index.js';
 import { accent } from '../worlds/index.js';
 import { switchWorld } from './settings.js';
@@ -60,7 +60,7 @@ export function openStyles(open) {
   }
 }
 export function syncSound() {
-  const on = playing && !paused;
+  const on = (playing || (!audioReady && wantPlay)) && !paused;
   $('playBtn').classList.toggle('paused', !on);
   $('playBtn').setAttribute('aria-label', on ? 'Stop' : 'Play');
   if (!on && midi.on && wasOn) midiPanic();   // stopping: silence anything held over MIDI
@@ -90,7 +90,7 @@ export function syncUI() {
   $('keySel').value = score.key; $('scaleSel').value = score.scale;
   for (const b of $('fxSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === score.fx));
   $('styleName').textContent = w.name;
-  for (const md of MODES) $('mode-' + md.id).hidden = !w.modes.includes(md.id);
+  for (const md of MODES) $('mode-' + md.id).hidden = md.id === 'free' || !w.modes.includes(md.id);
   for (const t of TOOLS) $('tool-' + t.id).hidden = !w.tools.includes(t.id);
   $('tools').classList.toggle('many', w.tools.filter(x => x !== 'erase').length > 4);
   $('matGroup').classList.toggle('off', w.matIdx.length < 2);   // one brush: nothing to pick (the row keeps its place)
@@ -185,10 +185,10 @@ export function initControls() {
   MODES.forEach(md => {
     const b = document.createElement('button');
     b.id = 'mode-' + md.id; b.dataset.v = md.id; b.title = md.name; b.setAttribute('aria-label', md.name);
-    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${md.icon}</svg>`;
+    b.textContent = md.id === 'tiles' ? 'Tile' : md.id === 'kaleido' ? 'Kaleido' : md.name;   // v41: words, each one on or off; both off is the plain canvas
     $('modeSeg').appendChild(b);
   });
-  $('modeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.mode) change(() => score.mode = v); });
+  $('modeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) change(() => score.mode = v === score.mode ? 'free' : v); });
   $('fxSeg').addEventListener('click', e => { let v = e.target.closest('button')?.dataset.v; if (!v) return; if (v === score.fx) v = v === 'smear' ? 'jitter' : 'smear'; score.fx = v; syncUI(); });   // tapping the one in hand switches (on a phone only that one shows)   // applies to the strokes drawn next
   $('timeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.timing) change(() => score.timing = v); });
   $('instSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.inst) change(() => score.inst = v); });
@@ -197,7 +197,12 @@ export function initControls() {
   $('undoBtn').addEventListener('click', () => { if (undoStack.length && !anim) { if (preview) endPreview(); redoStack.push(snap()); restore(undoStack.pop()); } });
   $('redoBtn').addEventListener('click', () => { if (redoStack.length && !anim) { if (preview) endPreview(); undoStack.push(snap()); restore(redoStack.pop()); } });
   $('clearBtn').addEventListener('click', () => { if (score.strokes.length) change(() => score.strokes = []); });
-  $('playBtn').addEventListener('click', () => { if (!playing) { startAudio(); setPaused(false); } else setPaused(!paused); });
+  $('playBtn').addEventListener('click', () => {
+    // Before any sound has started the button already reads "playing": a tap then means stop (nothing starts on the next touch)
+    if (!audioReady && wantPlay && !playing) { setWantPlay(false); syncSound(); return; }
+    setWantPlay(true);
+    if (!playing) { startAudio(); setPaused(false); } else setPaused(!paused);
+  });
   $('dice').addEventListener('click', randomize);
   $('clipBtn').addEventListener('click', keepClip);
   $('clipsNav').addEventListener('click', () => showPage(page === 'clips' ? 'canvas' : 'clips'));
@@ -255,7 +260,7 @@ export function initControls() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { openSettings(false); openSong(false); openStyles(false); $('exportDlg').hidden = true; setVisual(false); } });
   // Light mode turns every colour in the app over (dark to light, hues kept). Picture only: the sound never changes.
   applyLight();
-  for (const [id, k] of [['prTempo', 'rTempo'], ['prMode', 'rMode'], ['prFolds', 'rFolds'], ['prSmooth', 'smooth'], ['prLight', 'light']]) {
+  for (const [id, k] of [['prKey', 'rKey'], ['prScale', 'rScale'], ['prTempo', 'rTempo'], ['prMode', 'rMode'], ['prFolds', 'rFolds'], ['prSmooth', 'smooth'], ['prLight', 'light']]) {
     $(id).checked = !!prefs[k];
     $(id).addEventListener('change', e => { prefs[k] = e.target.checked; savePrefs(); applyLight(); });
   }

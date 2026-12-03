@@ -569,3 +569,15 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 /* v40. Rate (Glitch) beside the size control */
 .ratek{flex:none; gap:0; align-items:center} .ratek .kn{width:34px; height:34px} .ratek .kn .kv{font-size:10px} .ratek .kl{font-size:8.5px; line-height:1}
 .ratek[hidden]{display:none}
+/* v41. Draw | Play at the bottom of the screen (it only changes what is down there); Clear at the right of the second
+   row; pattern toggles as words (Kaleido, Tile), each on or off */
+.app{grid-template-rows:auto minmax(0, 1fr) auto auto; grid-template-areas:"top" "stage" "pane" "tabs"}
+.tabbar{grid-area:tabs; display:flex; justify-content:center}
+.app.wide .tabbar, .app.onclips .tabbar, .app.visual .tabbar{display:none}
+.app.wide{grid-template-rows:auto minmax(0, 1fr); grid-template-areas:"top stage draw" "play stage draw"}
+.bar2{justify-content:flex-start}
+.bar2 #clearBtn{width:38px; min-height:36px; margin-left:0; flex:none}
+.seg.modes button{width:auto; padding:0 12px; font-size:13px; font-weight:700; min-height:34px}
+.sizek{flex:none; gap:0; align-items:center} .sizek .kl{font-size:8.5px; line-height:1}
+@media (max-width:372px){ .seg.modes button{width:auto; padding:0 9px} }
+.bar2 .grow{flex:1 1 auto}

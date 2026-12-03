@@ -7,6 +7,10 @@ import { actx, applyAudio, applyTone, buildAudio } from '../sound/graph.js';
 import { N } from '../sound/nodes.js';
 
 export const perfOrigin = performance.now() / 1000;
+// wantPlay: the app opens "playing" (v41). Browsers only let sound begin on a touch, so until then this is what the
+// play button shows; the first touch anywhere starts the sound without a visit to the button.
+export let wantPlay = true;
+export const setWantPlay = v => { wantPlay = v; };
 export let audioReady = false, audioOffset = 0, playing = false, lastEnd = 0;
 export const setLastEnd = S => { lastEnd = S; };
 export const tempo = { aS: 0, aB: 0, bpm: score.tempo };
