@@ -135,6 +135,22 @@ export function makeMap(n) {
   const sub = { kind: 'sub', pool: bp([[0, 0, 4, 3], [0, 0, 3, 5], [0, 0, 4, 6, 2], [0, 4, 0, 5, 2], [0, 0, 0, 4]]), cyc: bp([1, 1, 2]), hold: bp([4, 6, 8, 12, 16]), dec: BZ(0.25, 0.9), punch: BZ(0.2, 1.2), drive: BZ(0.1, 0.7), glide: bz() < 0.45 ? BZ(0.05, 0.14) : 0 };
   const acid = { kind: 'acid', wave: bz() < 0.6 ? 'sawtooth' : 'square', k: 6 + Math.floor(bz() * 7), span: 3 + Math.floor(bz() * 6), cyc: bp([1, 2, 2, 3]), rot2: bp([0, 0, 2, 4, 8]), octP: BZ(0.05, 0.25), accP: BZ(0.15, 0.4), slideP: BZ(0.12, 0.4), res: BZ(5, 15), envAmt: BZ(1.5, 4.5), dec: BZ(0.08, 0.3), drive: BZ(0.2, 0.8), gate: BZ(0.5, 0.9), oct: bp([0, 0, 1]) };
   out.bass = bu < 0.42 ? sub : bu < 0.66 ? acid : null;
+  // v43, each from a generator of its own.
+  //   pad:  a dark pad as the bass in 40% of the maps that had none: one or two long, slow notes, detuned and filtered low
+  //   pal:  the acid line's sound is far wider than acid's own: seven sources, four filters, envelopes either way
+  //   swell: a third of maps. Something rises into a kick or snare and stops on it: a chord or noise (synth), or a
+  //          reverb or echo of what is playing that is only turned up for the swell (throw). Some bend in pitch on
+  //          the way, some end in a many-band squeeze that tightens as the swell grows (ott).
+  const pz = mulberry32(hash32(n, 0x5e3e)), PZ = (a, b) => a + pz() * (b - a), pk = a => a[Math.floor(pz() * a.length)];
+  const pad = { kind: 'pad', pool: pk([[0, 0, 4], [0, 3, 4], [0, 0, 5, 3], [0, 4, 2, 5], [0, 0, 0, 6]]), n: pk([1, 1, 2, 2, 4]), att: PZ(0.25, 1.1), rel: PZ(0.5, 1.8), cut: PZ(140, 520), det: PZ(5, 20), wave: pk(['sawtooth', 'sawtooth', 'square', 'triangle']), sub: PZ(0.2, 0.8), drift: PZ(0, 0.8), res: PZ(0.5, 4) };
+  if (!out.bass && pz() < 0.4) out.bass = pad;
+  const az = mulberry32(hash32(n, 0x5e3f)), AZ = (a, b) => a + az() * (b - a), ak = a => a[Math.floor(az() * a.length)];
+  acid.pal = { src: ak(['keep', 'keep', 'triangle', 'pulse', 'fold', 'fm', 'dual', 'dual', 'pulse', 'fold']), duty: AZ(0.08, 0.4), fold: AZ(0.3, 1), ratio: ak([0.5, 1, 1, 2, 3]), fmI: AZ(1, 5), spread: ak([7, 12, 19, 700, 1200]),
+    filt: ak(['lowpass', 'lowpass', 'lowpass', 'bandpass', 'bandpass', 'highpass', 'notch']), poles: ak([1, 2, 2]), dir: az() < 0.8 ? 1 : -1, base: AZ(0.5, 2.2), sub: az() < 0.3 ? AZ(0.2, 0.6) : 0 };
+  const wz2 = mulberry32(hash32(n, 0x5e40)), WZ = (a, b) => a + wz2() * (b - a), wk = a => a[Math.floor(wz2() * a.length)], swOn = wz2() < 1 / 3;
+  const swell = { kind: wk(['synth', 'synth', 'synth', 'air', 'rev', 'rev', 'dly']), wave: wk(['sawtooth', 'sawtooth', 'triangle', 'square']), notes: wk([1, 2, 3, 3, 4]), det: WZ(4, 22), bend: wz2() < 0.55 ? wk([2, 5, 7, 12, 12, 24]) * (wz2() < 0.65 ? 1 : -1) : 0,
+    curve: WZ(1.5, 4), every: wk([1, 2, 2, 4]), count: wk([1, 1, 2]), long: WZ(0, 1), ott: wz2() < 0.4 ? WZ(0.4, 1) : 0, lvl: WZ(0.75, 1.1), fb: WZ(0.55, 0.8), dt: wk([0.75, 0.5, 1.5, 1]), oct: wk([0, 1, 1, 2]) };
+  out.swell = swOn ? swell : null;
   const sq = mulberry32(hash32(n, 0x5e3d)), sp = a => a[Math.floor(sq() * a.length)], SQ = (a, b) => a + sq() * (b - a), su = sq();
   const seq = { type: sp(['fm', 'fm', 'square', 'sawtooth']), k: 7 + Math.floor(sq() * 8), span: 4 + Math.floor(sq() * 7), cyc: sp([1, 2, 3, 5]), grp: sp([3, 3, 5, 7]), rot2: sp([0, 3, 5, 8]), ratP: SQ(0.05, 0.3), dec: SQ(0.05, 0.22), ratio: sp([1, 2, 3, 3.5, 7]), index: SQ(1, 6), res: SQ(2, 9), oct: sp([0, 1]), pan: SQ(0.2, 0.7), every: sp([1, 1, 2]) };
   out.seq = su < 0.25 ? seq : null;

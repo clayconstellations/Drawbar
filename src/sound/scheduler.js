@@ -6,7 +6,7 @@ import { live, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
 import { ARR, LANES, euclid } from './arranger.js';
 import { actx, spaceAmt, toneEnv } from './graph.js';
-import { bassVoice, drumHit, seqVoice, voice } from './instruments.js';
+import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
 import { MAP } from './maps.js';
 import { N } from './nodes.js';
 import { activeDeg, lineNote, scaleMidi } from './pitch.js';
@@ -20,12 +20,17 @@ export function playEvent(lane, ev, S) {
   if (at < actx.currentTime - 0.02) return;
   const t = Math.max(at, actx.currentTime);
   notePulse(S, ev.w, lane.role === 'drums', ev.s && ev.s.id);   // for visuals that react to the music
-  if (lane.role === 'drums') { midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open); return; }
+  if (lane.role === 'drums') { midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, ev.tw); return; }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
+  if (lane.role === 'swell') {
+    const W = MAP.swell, L = MAP.scale.length, beat = beatAt(S) + ev.len * lane.period;   // the notes in play where it lands
+    swellVoice(W, ev.degs.map(d => mtof(scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct))), t, ev.len * pSec, ev.w, 60 / score.tempo);
+    return;
+  }
   if (lane.role === 'bass' || lane.role === 'seq') {
     // v42: the bass (MIDI channel 6) and the busy synth (channel 7), from scale steps counted up from the key note
-    const bass = lane.role === 'bass', B = bass ? MAP.bass : MAP.seq, L = MAP.scale.length, beat = beatAt(S), base = bass ? (B.kind === 'sub' ? 24 : 36 + 12 * B.oct) : MAP.low + 12 + 12 * B.oct;
-    const hzOf = d => mtof(scaleMidi(activeDeg(d + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, 4);
+    const bass = lane.role === 'bass', B = bass ? MAP.bass : MAP.seq, L = MAP.scale.length, beat = beatAt(S), base = bass ? (B.kind === 'sub' || B.kind === 'pad' ? 24 : 36 + 12 * B.oct) : MAP.low + 12 + 12 * B.oct;
+    const hzOf = d => mtof(scaleMidi(activeDeg(d + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
     if (bass) bassVoice(B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
     return;
@@ -107,6 +112,16 @@ export function scheduleGlitch(B0, B1) {
     N.vibeDry.gain.setValueAtTime(0.12, t1 - 0.006); N.vibeDry.gain.linearRampToValueAtTime(0.7, t1);
   }
 }
+// Would this drum hit sound on turn c? (the gates of the main loop, for a swell asking about its hit)
+function sounds(lane, li, ev, c) {
+  const n = lane.events.length, keepK = Math.round(live.density * n);
+  if (ev.cyc && mod(c, ev.cyc[0]) !== ev.cyc[1]) return false;
+  if (ev.not && mod(c, ev.not[0]) === ev.not[1]) return false;
+  if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) return false; }
+  if (keepK < n && !euclid(keepK, n, ev.idx, 0)) return false;
+  if (live.prob < 1 && hashFrac(ev.s.id, ev.idx, c, li, 913) >= live.prob) return false;
+  return true;
+}
 export const LOOKAHEAD = 0.12;
 export function schedule() {
   if (!playing || paused || !audioReady || actx.state !== 'running' || !ARR) return;
@@ -131,9 +146,16 @@ export function schedule() {
       if (ev.not && mod(c, ev.not[0]) === ev.not[1]) continue;   // rests on one turn of a longer drum form
       if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) continue; }   // belongs to one section of the drum form
       // Phrase variation (some maps): on every second, third or fourth turn a few notes move a step, jump an octave or rest
-      if (VY && lane.role !== 'drums' && lane.role !== 'bass' && mod(c, VY.every) === VY.every - 1) {
+      if (VY && lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'swell' && mod(c, VY.every) === VY.every - 1) {
         const u = hashFrac(MAP.n, ev.s.id, ev.idx, c, 311);
         if (u < VY.p) { const k = Math.floor(u / VY.p * 4); if (k === 0) continue; ev = { ...ev, shift: (ev.shift || 0) + (k === 1 ? 1 : k === 2 ? -1 : 0), oct: (ev.oct || 0) + (k === 3 ? 1 : 0) }; }
+      }
+      if (ev.pr != null && hashFrac(MAP.n, ev.idx, c, 0x77) >= ev.pr) continue;   // lighter drum hits: a chance set by the drawing
+      if (lane.role === 'swell') {
+        // a swell sounds only if the hit it rises into will (same tests, on the drum lane, for the hit's own turn)
+        const di = LANES.findIndex(l => l.role === 'drums'), dl = LANES[di], h = ev.tgt, hc = c + (ev.next ? 1 : 0);
+        if (!dl || !dl.events.includes(h) || !sounds(dl, di, h, hc)) continue;
+        playEvent(lane, ev, secAt(tt + lane.origin)); continue;
       }
       if (keepK < n && !euclid(keepK, n, ev.idx, 0)) continue;
       if (live.prob < 1 && hashFrac(ev.s.id, ev.idx, c, li, 913) >= live.prob) continue;

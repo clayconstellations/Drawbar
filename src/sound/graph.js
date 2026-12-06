@@ -10,9 +10,13 @@ import { N } from './nodes.js';
 import { scaleMidi } from './pitch.js';
 import { FAMS as FAMS1, FAMS2, MODT } from './vocab.js';
 import { applyMidiMute } from './midi.js';
+import { world } from '../worlds/index.js';
 const FAMS = FAMS1.concat(FAMS2);
 
 export let actx = null, noiseBuf = null;
+// Measured in v42 (same pattern, 40 maps): hand kits sat 3.7 dB under the middle, lofi kits 2.5 dB over. Each kit is
+// moved half of the way to the middle, so kits keep their character without the big jumps between maps.
+const KIT_TRIM = { hand: 1.9, acoustic: 0.2, electro: -0.2, lofi: -1.25 };
 export const gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
 export const osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; return o; };
 export const filt = (type, f, q) => { const b = actx.createBiquadFilter(); b.type = type; b.frequency.value = Math.min(f, 18000); b.Q.value = q ?? 0.7; return b; };
@@ -127,7 +131,8 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   [vo, wo, fo, N.tremOsc].forEach(o => o.start());
   N.drumVol = gain(1); N.drumVol.connect(N.mix);
   N.drumIn = gain(0.9); N.drumShape = actx.createWaveShaper(); N.drumShape.oversample = '2x'; N.drumFilt = filt('lowpass', 6000);
-  N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(delay(0.015, 0.1)).connect(N.drumVol);
+  N.drumTrim = gain(1);   // v43: half-way level trim per kit (KIT_TRIM)
+  N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(delay(0.015, 0.1)).connect(N.drumTrim).connect(N.drumVol);
   N.drumRev = gain(0.14); N.drumVol.connect(N.drumRev).connect(N.revSend);
   N.toneVol = gain(1); N.toneVol.connect(N.melIn);
   N.linesBus = gain(0.7); N.linesBus.connect(N.toneVol);
@@ -221,6 +226,24 @@ function shifter(key, semi, from, to) {
   if (!N.sh[key]) { const ps = pitchShifter(semi), send = gain(0), lp = filt('lowpass', 6000); from.connect(send).connect(ps.inp); ps.out.connect(lp).connect(to); N.sh[key] = send; }
   return N.sh[key];
 }
+// v43: the swells' own bus, built the first time a map has swells. In: swell voices and the two throws (a reverb and
+// an echo fed by the tones, their outputs shut until a swell opens one). Out: plain, and through the three-band squeeze.
+export function swellBus() {
+  if (N.swIn) return;
+  N.swIn = gain(1); N.swDry = gain(1); N.swWet = gain(0); N.swOut = gain(1);
+  N.swIn.connect(N.swDry).connect(N.swOut); N.swWet.connect(N.swOut); N.swOut.connect(N.toneVol);
+  for (const [lo, hi, make] of [[0, 180, 0.8], [180, 2800, 1], [2800, 0, 1.6]]) {
+    let n = N.swIn;
+    if (lo) n = n.connect(filt('highpass', lo, 0.7));
+    if (hi) n = n.connect(filt('lowpass', hi, 0.7));
+    const c = actx.createDynamicsCompressor(); c.threshold.value = -42; c.knee.value = 6; c.ratio.value = 14; c.attack.value = 0.003; c.release.value = 0.09;
+    n.connect(c).connect(gain(make)).connect(N.swWet);
+  }
+  N.swSend = gain(0); N.linesBus.connect(N.swSend); N.drumVol.connect(gain(0.25)).connect(N.swSend);
+  N.swRevIn = gain(0); N.swRevOut = gain(0); N.swSend.connect(N.swRevIn).connect(convolver(makeIR(2.8, false, 6161))).connect(N.swRevOut).connect(N.swIn);
+  N.swDlyIn = gain(0); N.swDlyOut = gain(0); N.swDly = delay(0.3, 2); const fb = N.swDlyFb = gain(0.7), hp = filt('highpass', 350, 0.7);
+  N.swSend.connect(N.swDlyIn).connect(N.swDly).connect(hp).connect(fb).connect(N.swDly); hp.connect(N.swDlyOut).connect(N.swIn);
+}
 export function applyVibe(tc = 0.25) {
   if (!audioReady || !N.vibeIn) return;
   const V = MAP.vibe, t = actx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, t, tc), tg = new Set(V.targets);
@@ -234,6 +257,9 @@ export function applyVibe(tc = 0.25) {
   set(N.texSend.gain, V.texture);
   { const D = MAP.dfx || {}; set(N.drumDly.gain, D.delay || 0); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, D.vibe || 0); }
   if (N.bassDly) set(N.bassDly.gain, MAP.bass && MAP.bass.kind === 'acid' ? 0.12 : 0);
+  { const W = world().legacy ? null : MAP.swell, thr = W && (W.kind === 'rev' || W.kind === 'dly');
+    if (thr) swellBus();
+    if (N.swIn) { set(N.swSend.gain, thr ? 1 : 0); set(N.swRevIn.gain, W && W.kind === 'rev' ? 1 : 0); set(N.swDlyIn.gain, W && W.kind === 'dly' ? 1 : 0); if (W) set(N.swDlyFb.gain, W.fb); } }
   if (!V.glitch) { set(N.glWet.gain, 0); set(N.glFb.gain, 0); set(N.glIn.gain, 1); set(N.vibeDry.gain, 0.7); }
 }
 export function applyAudio(tc = 0.25) {
@@ -248,7 +274,7 @@ export function applyAudio(tc = 0.25) {
   set(N.vibDepth.gain, A.vibrato * 0.00016); set(N.wowDepth.gain, Math.max(A.wow * 0.0011, V.tape * 0.0008)); set(N.flutDepth.gain, Math.max(A.wow * 0.00004, V.tape * 0.00007));
   set(N.granSend.gain, Math.max(A.granular * 0.6, V.grainfb ? 0.3 : 0)); set(N.shimSend.gain, A.shimmer * 0.45); set(N.smearSend.gain, A.smear * 0.55);
   set(N.thinWet.gain, A.thin * 2.2); set(N.thinDry.gain, 1 - A.thin * 0.65);
-  set(N.drumFilt.frequency, MAP.dr.busLP);
+  set(N.drumFilt.frequency, MAP.dr.busLP); set(N.drumTrim.gain, Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20));
   N.drumShape.curve = driveCurve(MAP.dr.drive);
   for (const key in N.mods) {
     const m = ARR.mods.find(x => x.target === key);

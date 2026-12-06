@@ -588,3 +588,10 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 #matGroup.solo .sw{width:38px; height:38px; min-height:38px; min-width:38px; flex:none; aspect-ratio:auto; border:0; border-radius:50%; background:none; cursor:default}
 #matGroup.solo .sw::after{inset:0; border-radius:50% !important}
 @media (max-height:460px){ #optGroup .kl{display:none} }
+
+/* v43: the size control is a slider (twice as wide as it is tall) whose line is the brush at real size */
+.drawrow .sizedot{width:84px; border-radius:21px; cursor:ew-resize}
+.sizedot.dragging{outline:none}
+.sizek .kl{white-space:nowrap}
+@media (max-width:372px){ .drawrow .sizedot{width:72px; border-radius:19px} }
+@media (max-height:460px){ .drawrow .sizedot{width:64px; border-radius:17px} }
