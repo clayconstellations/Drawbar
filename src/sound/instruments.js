@@ -2,11 +2,12 @@
 import { TAU, clamp, mod, mtof } from '../core/math.js';
 import { actx, adsr, driveCurve, env, filt, gain, noiseSrc, osc, panner } from './graph.js';
 import { MAP } from './maps.js';
+import { live } from '../core/state.js';
 import { N } from './nodes.js';
 import { pieceTrim } from './trim.js';
 
 export let voiceEnds = [];
-export const resetVoices = () => { voiceEnds = []; waves.clear(); };
+export const resetVoices = () => { voiceEnds = []; lowEnds = []; seqEnds = []; waves.clear(); };
 // Wavetable: two seeded spectra per map, as periodic waves (made once per map)
 const waves = new Map();
 function mapWaves() {
@@ -180,7 +181,7 @@ export function drumHit(piece, t, v, open) {
   if (kit === 'hand') {
     if (piece === 0) { const cg = pcHz(rt + sc[Math.min(4, L - 1)], 150); tone(cg * 1.15, cg, 0.04, 0.22 + 0.35 * K.dec, v * 0.65); nz(0.02, v * 0.12, 'bandpass', 1600, 1.5); }
     else if (piece === 1) { const sl = pcHz(rt, 260); tone(sl * 1.12, sl, 0.02, 0.06 + 0.12 * Sn.beef, v * 0.35); nz(0.03 + 0.06 * Sn.nDec * 3, v * 0.42, 'bandpass', 1800 + Sn.nFreq * 0.3, 1.3); }
-    else if (piece === 2) nz(H.dec * 1.3 + 0.02, v * 0.2, 'bandpass', 5500 + H.freq * 0.3, 1.6, 0.012);
+    else if (piece === 2) nz(H.dec * 1.3 + 0.02, v * 0.32, 'bandpass', 5500 + H.freq * 0.3, 1.6, 0.012);
     else tone(third * 1.1, third, 0.02, 0.15, v * 0.45);
   } else if (piece === 0) {
     let dest = out;
@@ -210,11 +211,11 @@ export function drumHit(piece, t, v, open) {
     let dest = out;
     if (kit === 'lofi') { const lp = filt('lowpass', Math.min(H.freq * 0.75, 7000), 0.7); lp.connect(out); dest = lp; }
     const dec = open ? H.open : H.dec;
-    if (H.metal > 0.2 || kit === 'electro') metal(dec, v * 0.2 * Math.max(H.metal, 0.4), H.freq, dest);
-    if (H.metal < 0.8) nz(dec, v * 0.2 * (1 - H.metal * 0.6), 'bandpass', H.freq, H.q, 0.001, t, dest);
+    if (H.metal > 0.2 || kit === 'electro') metal(dec, v * 0.32 * Math.max(H.metal, 0.4), H.freq, dest);   // v42: hats were 0.2 and sat far under the kick and snare
+    if (H.metal < 0.8) nz(dec, v * 0.32 * (1 - H.metal * 0.6), 'bandpass', H.freq, H.q, 0.001, t, dest);
   } else {
     if (kit === 'acoustic') tone(fifth * 1.35, fifth, 0.1, 0.35, v * 0.6);
-    else if (kit === 'electro') { const cb = pcHz(rt + 7, 500), bp = filt('bandpass', cb * 1.25, 1.5); bp.connect(env(t, 0.001, v * 0.3, 0.14)).connect(out); for (const fr of [cb, cb * 1.5]) { const o = osc('square', fr); o.connect(bp); src.push(o); } end = t + 0.25; }
+    else if (kit === 'electro') { const cb = pcHz(rt + 7, 500), bp = filt('bandpass', cb * 1.25, 1.5); bp.connect(env(t, 0.001, v * 0.15, 0.14)).connect(out); /* v42: the cowbell was 0.3, too loud (map 971) */ for (const fr of [cb, cb * 1.5]) { const o = osc('square', fr); o.connect(bp); src.push(o); } end = t + 0.25; }
     else if (D.perc === 'shaker') nz(0.07, v * 0.2, 'bandpass', 6500, 1.6, 0.015);
     else if (D.perc === 'rim') { const bp = filt('bandpass', 1800, 5); bp.connect(out); tone(pcHz(rt + 7, 700), pcHz(rt + 7, 700), 0.001, 0.035, v * 0.45, 'square', bp); }
     else tone(fifth * 1.3, fifth, 0.08, 0.3, v * 0.55);
@@ -222,4 +223,68 @@ export function drumHit(piece, t, v, open) {
   src.forEach(o => { o.start(t); o.stop(end); });
   voiceEnds.push(end);
   setTimeout(() => { try { out.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
+}
+
+// ----- v42: bass and the busy synth
+let lowEnds = [];
+const softClip = a => { const ws = actx.createWaveShaper(); ws.curve = driveCurve(a); ws.oversample = '2x'; return ws; };
+// sub:  a sine that drops onto its note (the punch), held, then let go slowly; a little drive and a quiet layer an
+//       octave up give it harmonics, so it can still be heard on small speakers that cannot play the low note itself
+// acid: saw or square through a resonant low-pass whose cutoff snaps open and falls on every note (further on an
+//       accent); a slid note glides into the next pitch without a new attack. The Tone knob sets the resting cutoff.
+export function bassVoice(B, hz, hz2, t, vel, dur, acc) {
+  const now = actx.currentTime;
+  lowEnds = lowEnds.filter(e => e > now);
+  if (lowEnds.length > 14) return;
+  const src = [], out = gain(1); out.connect(N.bassIn);
+  let end;
+  if (B.kind === 'sub') {
+    while (hz < 36) hz *= 2; while (hz2 && hz2 < 36) hz2 *= 2;
+    const rel = B.dec, g = gain(0), ws = softClip(B.drive), peak = vel * 0.13;   // set by measurement: a held sub at about the level of the kick's hits
+    end = t + dur + rel * 3 + 0.05;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.005); g.gain.setTargetAtTime(peak * 0.8, t + 0.005, 0.2); g.gain.setTargetAtTime(0, t + dur, rel / 2.5);
+    g.connect(ws).connect(out);
+    for (const [mul, amp, type] of [[1, 1, 'sine'], [2, 0.16, 'triangle']]) {
+      const o = osc(type, hz * mul), a = gain(amp);
+      o.frequency.setValueAtTime(hz * mul * (1 + B.punch), t); o.frequency.exponentialRampToValueAtTime(hz * mul, t + 0.035);
+      if (hz2) o.frequency.setTargetAtTime(hz2 * mul, t + dur * 0.55, B.glide / 2);
+      o.connect(a).connect(g); src.push(o);
+    }
+  } else {
+    const o = osc(B.wave, hz), lp = filt('lowpass', 300, B.res), lp2 = filt('lowpass', 300, 0.7), g = gain(0), ws = softClip(B.drive), peak = vel * (B.wave === 'square' ? 0.15 : 0.18);
+    const rest = 160 * Math.pow(18, live.tone * 0.9), top = Math.min(rest * Math.pow(2, B.envAmt * (acc ? 1.35 : 0.8)), 15000), dec = B.dec * (acc ? 0.7 : 1);
+    end = t + dur + 0.2;
+    for (const f of [lp, lp2]) { f.frequency.setValueAtTime(top, t); f.frequency.setTargetAtTime(rest, t + 0.003, dec / 2); }
+    if (hz2) o.frequency.setTargetAtTime(hz2, t + dur * 0.45, 0.02);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.003); g.gain.setTargetAtTime(peak * 0.75, t + 0.003, 0.08); g.gain.setTargetAtTime(0, t + dur, 0.012);
+    o.connect(lp).connect(lp2).connect(g).connect(ws).connect(out); src.push(o);
+  }
+  src.forEach(o => { o.start(t); o.stop(end); });
+  lowEnds.push(end);
+  setTimeout(() => { try { out.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
+}
+// The busy synth: a short bleep. fm: a sine bent by a second one whose push dies away in an instant (glassy, metallic);
+// square or saw: through a low-pass that snaps shut. Goes to the lines bus, so it gets the map's effects.
+let seqEnds = [];
+export function seqVoice(Q, hz, t, vel, dur, pan) {
+  const now = actx.currentTime;
+  seqEnds = seqEnds.filter(e => e > now);
+  if (seqEnds.length > 14) return;
+  while (hz > 2600) hz /= 2;
+  const src = [], out = gain(1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.36 : 0.24), dec = Q.dec, end = t + dur + dec * 4 + 0.05;
+  out.connect(pn).connect(N.linesBus);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.setTargetAtTime(0, t + 0.002 + dur * 0.5, dec / 2);
+  g.connect(out);
+  if (Q.type === 'fm') {
+    const c = osc('sine', hz), m = osc('sine', hz * Q.ratio), mg = gain(0), bright = 0.35 + 0.9 * live.tone;
+    mg.gain.setValueAtTime(hz * Q.index * bright, t); mg.gain.setTargetAtTime(hz * Q.index * 0.08, t, dec / 3);
+    m.connect(mg).connect(c.frequency); c.connect(g); src.push(c, m);
+  } else {
+    const o = osc(Q.type, hz), lp = filt('lowpass', 800, Q.res), rest = Math.min(hz * 1.5, 6000), top = Math.min(hz * (3 + 14 * live.tone), 14000);
+    lp.frequency.setValueAtTime(top, t); lp.frequency.setTargetAtTime(rest, t + 0.002, dec / 2.5);
+    o.connect(lp).connect(g); src.push(o);
+  }
+  src.forEach(o => { o.start(t); o.stop(end); });
+  seqEnds.push(end);
+  setTimeout(() => { try { out.disconnect(); pn.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }

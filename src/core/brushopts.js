@@ -14,7 +14,9 @@ const DOTS = [
   ['heart', 'Hearts', fl("<path d='M12 20C3 13.5 3.5 6.5 8 5.6c2-.4 3.3.8 4 2.2.7-1.4 2-2.6 4-2.2 4.5.9 5 7.9-4 14.400z'/>")],
   ['star', 'Stars', fl("<path d='M12 3.500l2.5 5.6 6.1.6-4.6 4.1 1.3 6-5.3-3.1-5.3 3.1 1.3-6-4.6-4.1 6.1-.600z'/>")],
 ];
+// knobs: a brush with several knobs of its own instead of a shape choice (Tube: its look)
 export const OPTS = {
+  tube: { title: 'Tube', knobs: [['shade', 'Shade'], ['gloss', 'Gloss'], ['depth', 'Color'], ['sheen', 'Sheen']], def: { shade: 35, gloss: 55, depth: 100, sheen: 0 } },
   solids: { title: 'Solids', vary: 'Variety', def: { shape: 'auto', vary: 50 }, shapes: [
     ['auto', 'By speed', ic("<path d='M4 17l4-9 4 9zM14 7h6v6h-6z'/><circle cx='17' cy='18' r='2'/>")],
     ['tetra', 'Tetrahedra', ic("<path d='M12 4l8 15H4zM12 4v15'/>")],
@@ -61,6 +63,6 @@ export const OPTS = {
   ] },
 };
 // Which options a material has (null: none)
-export const optKind = M => M.wire === 'auto' ? 'solids' : M.nodes ? 'nodes' : M.glyph ? 'code' : M.under ? M.under : OPTS[M.gl] ? M.gl : null;
+export const optKind = M => M.tube ? 'tube' : M.wire === 'auto' ? 'solids' : M.nodes ? 'nodes' : M.glyph ? 'code' : M.under ? M.under : OPTS[M.gl] ? M.gl : null;
 // The options in hand for a kind, made on first use
 export const optsFor = kind => kind ? (ui.opts[kind] || (ui.opts[kind] = { ...OPTS[kind].def })) : null;

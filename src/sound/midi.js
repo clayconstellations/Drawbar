@@ -2,8 +2,9 @@
 // Safari or on iPhone / iPad, and a page shown inside another site (as on claude.ai) is usually refused.
 //   channels 1-4   the map's four voices (see assignVoices in arranger.js), one channel each
 //   channel 5      drones (Ripple strokes), as held notes
+//   channel 6      bass (v42); channel 7: the busy synth
 //   channel 10     drums, General MIDI notes: kick 36, snare 38, closed hat 42, open hat 46, percussion 37 / 70 / 45 / 56
-//   controllers    Space as CC 91 and Tone as CC 74, on channels 1-5
+//   controllers    Space as CC 91 and Tone as CC 74, on channels 1-7
 //   clock          optional: 24 ticks a beat, with start and stop
 // Notes are sent from the same place that plays the built-in sound, stamped with the same time, so the two stay together.
 import { live, prefs, savePrefs } from '../core/state.js';
@@ -42,7 +43,7 @@ export function midiPort(id) { midiPanic(); prefs.midiPort = id; savePrefs(); pi
 // A note on one of the voice channels (0-3), from audio time t for dur seconds
 export function midiNote(ch, note, vel, t, dur) {
   if (!midi.on || !out) return;
-  const n = Math.max(0, Math.min(127, Math.round(note))), c = Math.max(0, Math.min(3, ch | 0));
+  const n = Math.max(0, Math.min(127, Math.round(note))), c = Math.max(0, Math.min(6, ch | 0));
   send([0x90 | c, n, Math.max(1, Math.min(127, Math.round(vel * 127)))], t); send([0x80 | c, n, 0], t + Math.max(0.03, dur));
 }
 export function midiDrum(piece, t, vel, open) {
@@ -59,7 +60,7 @@ export function midiDrones(want) {
 }
 export function midiKnobs() {
   if (!midi.on || !out) return;
-  for (const [cc, v] of [[91, live.space], [74, live.tone]]) { const x = Math.round(v * 127); if (ccLast[cc] !== x) { ccLast[cc] = x; for (let ch = 0; ch < 5; ch++) send([0xB0 | ch, cc, x]); } }
+  for (const [cc, v] of [[91, live.space], [74, live.tone]]) { const x = Math.round(v * 127); if (ccLast[cc] !== x) { ccLast[cc] = x; for (let ch = 0; ch < 7; ch++) send([0xB0 | ch, cc, x]); } }
 }
 // Clock ticks falling between beats B0 and B1 (called from the scheduler's look-ahead); at: audio time of a beat
 export function midiClock(B0, B1, at) {

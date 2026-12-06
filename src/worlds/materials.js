@@ -6,11 +6,11 @@
 // Later genres: classical (romantic, impressionist), jazz, soundscape.
 export default {
   id: 'materials', name: 'Tubes',
-  mats: ['Liquid metal', 'Strawberry', 'Clay', 'Wax', 'Rubber', 'Pearl'],   // shown as Metal, Cream, Clay, Wax, Rubber, Pearl; the colour picker tints them. (v41: Brushed and Glass are no longer offered; Cloud and Slime moved to the new Materials style. All four stay in MATS.)
+  mats: ['Tube'],   // v42: one brush with four look knobs (Shade, Gloss, Color, Sheen: see tubeOps in styles/realistic.js) in place of the six brushes Metal, Cream, Clay, Wax, Rubber, Pearl, which stay in MATS for older drawings
   colors: ['#aab1ba', '#e2b24a', '#f39bbd', '#f08a5c', '#79c832', '#94ddc6', '#98bff0', '#b79cf0', '#eef1f6'],
   tools: ['glow', 'erase'],
   modes: ['free', 'tiles'],
   limits: { strokes: 24, copies: 0, tiles: 4, turns: 1, rotate: true },
-  start: { mode: 'free', copies: 2, spiral: 0, tiles: 3, turns: 1, mirror: true, fscale: 50, frot: false, fmirror: false, tool: 'glow', color: 'Liquid metal' },
+  start: { mode: 'free', copies: 2, spiral: 0, tiles: 3, turns: 1, mirror: true, fscale: 50, frot: false, fmirror: false, tool: 'glow', color: 'Tube' },
   render: { smooth: true },   // lines are always smoothed here, whatever the preference: these are meant to be soft, blobby shapes
 };

@@ -6,10 +6,10 @@ import { live, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
 import { ARR, LANES, euclid } from './arranger.js';
 import { actx, spaceAmt, toneEnv } from './graph.js';
-import { drumHit, voice } from './instruments.js';
+import { bassVoice, drumHit, seqVoice, voice } from './instruments.js';
 import { MAP } from './maps.js';
 import { N } from './nodes.js';
-import { lineNote } from './pitch.js';
+import { activeDeg, lineNote, scaleMidi } from './pitch.js';
 import { TOOL } from '../core/tools.js';
 import { world } from '../worlds/index.js';
 import { notePulse } from './pulse.js';
@@ -22,6 +22,14 @@ export function playEvent(lane, ev, S) {
   notePulse(S, ev.w, lane.role === 'drums', ev.s && ev.s.id);   // for visuals that react to the music
   if (lane.role === 'drums') { midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open); return; }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
+  if (lane.role === 'bass' || lane.role === 'seq') {
+    // v42: the bass (MIDI channel 6) and the busy synth (channel 7), from scale steps counted up from the key note
+    const bass = lane.role === 'bass', B = bass ? MAP.bass : MAP.seq, L = MAP.scale.length, beat = beatAt(S), base = bass ? (B.kind === 'sub' ? 24 : 36 + 12 * B.oct) : MAP.low + 12 + 12 * B.oct;
+    const hzOf = d => mtof(scaleMidi(activeDeg(d + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, 4);
+    midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
+    if (bass) bassVoice(B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
+    return;
+  }
   const dur = clamp((ev.len || 0.1) * pSec, 0.08, 3);
   const inst = ev.inst || MAP.lineInst[(TOOL[ev.s.tool] && TOOL[ev.s.tool].voice) || ev.s.tool] || 'piano';
   if (ev._rs != null) {
@@ -123,7 +131,7 @@ export function schedule() {
       if (ev.not && mod(c, ev.not[0]) === ev.not[1]) continue;   // rests on one turn of a longer drum form
       if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) continue; }   // belongs to one section of the drum form
       // Phrase variation (some maps): on every second, third or fourth turn a few notes move a step, jump an octave or rest
-      if (VY && lane.role !== 'drums' && mod(c, VY.every) === VY.every - 1) {
+      if (VY && lane.role !== 'drums' && lane.role !== 'bass' && mod(c, VY.every) === VY.every - 1) {
         const u = hashFrac(MAP.n, ev.s.id, ev.idx, c, 311);
         if (u < VY.p) { const k = Math.floor(u / VY.p * 4); if (k === 0) continue; ev = { ...ev, shift: (ev.shift || 0) + (k === 1 ? 1 : k === 2 ? -1 : 0), oct: (ev.oct || 0) + (k === 3 ? 1 : 0) }; }
       }

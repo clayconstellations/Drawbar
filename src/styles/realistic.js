@@ -1,5 +1,5 @@
 // Realistic materials: soft, blurred shading (costly: each S layer is a blurred shadow draw, about 4x a plain fill)
-import { tint, shade } from '../core/color.js';
+import { tint, shade, toRgb, rgbStr } from '../core/color.js';
 import { F, S, CLIP, END, SOFTDROP } from '../render/ops.js';
 
 // For lines: soft bands that follow the line, so it reads as a rounded tube
@@ -60,3 +60,36 @@ export const brushed = more('Brushed metal', 'Brushed', '#e2b24a', brushedT, c =
 export const rubber = more('Rubber', 'Rubber', '#f08a5c', rubberT, c => `radial-gradient(circle at 36% 32%, ${shade(c, 0.1)} 0 7%, ${shade(c, 0.4)} 34%, ${shade(c, 0.74)} 100%)`);
 // Soft highlights on their own smoothed path (v37), as in Comic: Glass and Slime had hard white bands
 glass.hi = 0.11; slimeMat.hi = 0.09;
+
+// ----- Tube (v42): one brush whose look is set by four knobs instead of a choice of brushes (Tubes style). The knobs
+// are kept on the stroke (s.pt = { shade, gloss, depth, sheen }, each 0 to 100), so a knob changes the next stroke,
+// not the ones already drawn. Metal, Cream, Clay, Wax, Rubber and Pearl are all places in this space:
+//   shade  how dark the shadow side and the body are (Wax low, Rubber high)
+//   gloss  the highlight, from none (Clay) through wide and dull (Wax) to tight and bright with a dark reflection (Metal)
+//   depth  how much of the picked colour shows, from nearly grey to full (the knob is labelled Color)
+//   sheen  Pearl's pink and blue sheens
+// Width factors are fixed (M.ks is worked out once), so only colours, blur and strength move. 3 blurred layers at the
+// least, 7 with everything up (Cream has 5, Metal 6).
+const grey = (c, k) => { const v = toRgb(c), l = v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11; return rgbStr(v.map(x => l + (x - l) * k)); };
+export const TUBE_DEF = { shade: 35, gloss: 55, depth: 100, sheen: 0 };
+export function tubeOps(c0, o) {
+  const sh = (o.shade ?? 35) / 100, gl = (o.gloss ?? 55) / 100, co = (o.depth ?? 100) / 100, sn = (o.sheen ?? 0) / 100;
+  const c = tint(grey(c0, 0.18 + 0.82 * co), 0.3 * (1 - co) * (1 - sh));
+  const ops = [SOFTDROP(0.35 + 0.15 * sh), F(1, shade(c, 0.25 + 0.5 * sh)), CLIP,
+    S(1, shade(c, 0.1 + 0.55 * sh), 0.12, 0.42),
+    S(0.82, sh < 0.5 ? tint(c, 0.2 * (1 - 2 * sh)) : shade(c, 0.4 * (2 * sh - 1)), 0.26, 0.55),
+    S(0.5, tint(c, 0.15 + 0.3 * gl + 0.2 * (1 - sh)), 0.38, 0.5 - 0.1 * gl, 0.55 + 0.35 * gl - 0.2 * sh * (1 - gl))];
+  if (sn > 0.04) ops.push(S(0.72, '#ffc4e2', -0.2, 0.5, 0.55 * sn), S(0.7, '#c2ecff', 0.26, 0.5, 0.6 * sn));
+  if (gl > 0.7) ops.push(S(0.28, shade(c, 0.82), -0.2, 0.3, 0.45 * (gl - 0.7) / 0.3));
+  if (gl > 0.12) ops.push(S(0.22, tint(c, 0.4 + 0.58 * gl), 0.46, 0.5 - 0.22 * gl, 0.25 + 0.7 * gl));
+  ops.push(END);
+  return ops;
+}
+const tubeSwatch = (c0, o = TUBE_DEF) => {
+  const sh = o.shade / 100, gl = o.gloss / 100, co = o.depth / 100, sn = o.sheen / 100, c = tint(grey(c0, 0.18 + 0.82 * co), 0.3 * (1 - co) * (1 - sh));
+  return (sn > 0.04 ? `radial-gradient(circle at 70% 72%, rgba(255,196,226,${(0.7 * sn).toFixed(2)}) 0 18%, transparent 46%), radial-gradient(circle at 44% 40%, rgba(194,236,255,${(0.6 * sn).toFixed(2)}) 0 16%, transparent 44%), ` : '')
+    + `radial-gradient(circle at 36% 32%, ${tint(c, 0.15 + 0.8 * gl)} 0 ${Math.round(3 + 9 * (1 - gl) * gl * 4 / 4 + 4 * gl)}%, ${tint(c, 0.2 * (1 - sh))} ${Math.round(34 - 14 * gl)}%, ${shade(c, 0.1 + 0.5 * sh)} 62%, ${shade(c, 0.3 + 0.55 * sh)} 100%)`;
+};
+export const tube = { name: 'Tube', label: 'Tube', accent: '#f39bbd', glow: '#f39bbd', glowA: 0, tube: true,
+  make: () => tubeOps('#f39bbd', { shade: 35, gloss: 100, depth: 100, sheen: 100 }),   // every layer, so every width is built
+  tintOps: c => tubeOps(c, TUBE_DEF), paramOps: tubeOps, swatch: tubeSwatch('#f39bbd'), swatchFor: tubeSwatch };

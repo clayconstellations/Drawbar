@@ -6,7 +6,7 @@ import { loopSlow, score } from '../core/state.js';
 import { animEventIdx, sampleArc } from '../core/stroke.js';
 import { TOOL } from '../core/tools.js';
 import { HIDDEN } from '../render/compose.js';
-import { MAP } from './maps.js';
+import { BREAKS, K316, MAP, S316 } from './maps.js';
 import { BUDGET, FX } from './vocab.js';
 import { world } from '../worlds/index.js';
 
@@ -93,7 +93,7 @@ function effectPass(cands, steps) {
 // and any brush or colour can reach any of them. Seeded and fixed per map. Not in the legacy Classic world.
 function assignVoices(lanes) {
   if (world().legacy || !MAP.voices) return;
-  for (const lane of lanes) if (lane.role !== 'drums') for (const ev of lane.events) {
+  for (const lane of lanes) if (lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'seq') for (const ev of lane.events) {
     const f = ev.s._f;
     let best = 0, top = -1e9;
     for (let v = 0; v < MAP.voices.length; v++) {
@@ -199,6 +199,11 @@ export function arrange() {
     lanes.push({ role: 'lines', base, period, origin, events: r.keep, free: score.mode === 'free', ...(MAP.harm && !world().legacy ? { gateBeats: 4 * MAP.harm.bars * MAP.harm.steps.length } : {}) });
   }
   if (score.inst !== 'tones' && n >= (tonal ? 2 : 1)) lanes.push(buildDrums(S, P, !tonal));
+  if (tonal && n && !world().legacy) {
+    const dl = lanes.find(l => l.role === 'drums');
+    if (MAP.bass) lanes.push(buildBass(S, P, dl));
+    if (MAP.seq) lanes.push(buildSeq(S, P));
+  }
   const loops = S.filter(s => TOOL[s.tool].kind === 'anim');
   const others = loops.slice(0, -1), slots = Math.max(1, MAP.maxLoops - 1), G = Math.max(1, Math.ceil(others.length / slots));
   const C = COPIES[score.copies];
@@ -231,11 +236,12 @@ export function arrange() {
   assignVoices(lanes);
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
   const overflow = dropped / Math.max(kept + dropped, 1e-6);
-  const nSlots = clamp(n - MAP.modStart, 0, MAP.targets.length);
+  const targets = world().legacy ? MAP.targets : MAP.targets.filter(t => t !== 'drum.cut');   // v42: no filter sweep on the drums (owner's request)
+  const nSlots = clamp(n - MAP.modStart, 0, targets.length);
   const mods = [];
   for (let k = 0; k < nSlots; k++) {
     const s = S[n - 1 - k];
-    mods.push({ target: MAP.targets[k], rateBars: [8, 4, 2, 1, 0.5][Math.min(4, Math.floor(s._f[2] * 5))], depth: clamp((0.3 + 0.7 * s._f[1]) * MAP.modMul * (1 + overflow), 0, 1.4) });
+    mods.push({ target: targets[k], rateBars: [8, 4, 2, 1, 0.5][Math.min(4, Math.floor(s._f[2] * 5))], depth: clamp((0.3 + 0.7 * s._f[1]) * MAP.modMul * (1 + overflow), 0, 1.4) });
   }
   return { P, amt, lanes, drones, mods, overflow };
 }
@@ -244,26 +250,44 @@ export function buildDrums(list, P, solo) {
   // Alongside tones: soft and sparse. On their own: fuller, but still shaped by the whole drawing
   const pcs = solo ? [{ k: 2, rot: 0, v: 0.6 }, { k: 1, rot: 4, v: 0.5 }, { k: 4, rot: 2, v: 0.42 }, { k: 0, rot: 0, v: 0.45 }]
     : [{ k: 1, rot: 0, v: 0.42 }, { k: 0, rot: 4, v: 0.36 }, { k: 2, rot: 2, v: 0.3 }, { k: 0, rot: 0, v: 0.34 }];
-  const best = [0, 0, 0, 0];
+  const best = [0, 0, 0, 0], cnt = [0, 0, 0, 0], legacy = world().legacy;
   for (const s of list) {
     const band = Math.min(3, Math.floor(s._hm * 4)), pi = MAP.drumPerm[band], pc = pcs[pi];
-    pc.k += Math.round(Math.min(s._len, 2) * MAP.drumK[pi] * (solo ? 1 : 0.5));
+    pc.k += Math.round(Math.min(s._len, 2) * MAP.drumK[pi] * (solo ? 1 : 0.5)); cnt[pi]++;
     const ph = strokePhase(s);
     if (s._len > best[pi]) { best[pi] = s._len; pc.rot = (Math.round(ph * 16) + (pi === 1 ? 4 : 0)) % 16; }
     pc.v = Math.max(pc.v, (solo ? 0.45 : 0.3) + 0.2 * (1 - s._f[2]));
   }
-  (solo ? [5, 4, 10, 6] : [3, 2, 5, 3]).forEach((c, i) => pcs[i].k = Math.min(pcs[i].k, c));
-  const budget = solo ? Math.max(6, 16 * P.dens) : Math.max(3, 8 * P.dens);
-  let tot = pcs.reduce((a, p) => a + p.k, 0);
-  while (tot > budget) { const i = pcs[2].k > 2 ? 2 : pcs[3].k > 0 ? 3 : pcs[2].k > 0 ? 2 : 1; if (pcs[i].k <= 0) break; pcs[i].k--; tot--; }
+  let cvn = 0;
+  if (legacy) {
+    (solo ? [5, 4, 10, 6] : [3, 2, 5, 3]).forEach((c, i) => pcs[i].k = Math.min(pcs[i].k, c));
+    const budget = solo ? Math.max(6, 16 * P.dens) : Math.max(3, 8 * P.dens);
+    let tot = pcs.reduce((a, p) => a + p.k, 0);
+    while (tot > budget) { const i = pcs[2].k > 2 ? 2 : pcs[3].k > 0 ? 3 : pcs[2].k > 0 ? 2 : 1; if (pcs[i].k <= 0) break; pcs[i].k--; tot--; }
+  } else {
+    // v42. Two things kept the drums the same whatever was drawn: the allowance of hits was small and hi-hats were
+    // the first to go (many maps ended with none), and maps with a fixed kick and snare (breakbeats, the 3/16
+    // patterns) read nothing from the drawing. Now: a bigger allowance, hats keep a floor, and the pattern settings
+    // count (how much pattern there is, Mirror, Zoom, Rotate): they add hats and percussion and move where they
+    // fall, and, with the number of strokes in the kick's and snare's bands, pick which of the fixed patterns plays.
+    const pa = patternAmount(), zz = Math.round((clamp(+score.fscale || 50, 0, 100) - 50) / 12.5), mir = mirrored(), turn = score.mode === 'free' && score.frot;
+    pcs[2].k += 1 + Math.round(pa * 3); pcs[2].rot = mod(pcs[2].rot + zz, 16);
+    pcs[3].rot = mod(pcs[3].rot + 2 * zz + (mir ? 8 : 0), 16); if (mir) pcs[3].k++; if (turn) pcs[3].k++;
+    cvn = (Math.abs(zz) >> 1) + Math.round(pa * 3) + (mir ? 1 : 0) + (turn ? 2 : 0);
+    (solo ? [5, 4, 12, 6] : [4, 3, 8, 4]).forEach((c, i) => pcs[i].k = Math.min(pcs[i].k, c));
+    const budget = solo ? Math.max(8, 18 * P.dens) : Math.max(6, 12 * P.dens), floor = [1, Math.min(pcs[1].k, 1), Math.min(pcs[2].k, 3), 0];
+    let tot = pcs.reduce((a, p) => a + p.k, 0);
+    for (let g = 0; tot > budget && g < 64; g++) { const i = [3, 2, 0, 3, 2, 1][g % 6]; if (pcs[i].k > floor[i]) { pcs[i].k--; tot--; } else if (pcs.every((p, j) => p.k <= floor[j])) break; }
+  }
   // v35, per map (MAP.dx; not in the legacy Classic world, which must keep matching v18):
   //   busier hi-hats (8 to 16 a bar), some with ratchets (a hit split into 2 or 3 quick ones)
   //   kicks and snares on a 3/16 pulse (fixed step patterns instead of the even spread)
   //   a snare roll into the turn of the pattern, each hit louder than the last
-  const X = world().legacy ? {} : MAP.dx || {};
+  const X = legacy ? {} : { ...(MAP.dx || {}) };
+  if (X.kick316) { X.kick316 = K316[(K316.indexOf(MAP.dx.kick316) + cnt[0] + cvn) % K316.length]; X.snare316 = S316[(S316.indexOf(MAP.dx.snare316) + cnt[1] + cvn) % S316.length]; }
   if (X.hatK) pcs[2].k = Math.max(pcs[2].k, solo ? X.hatK : Math.min(X.hatK, 12));
   if (X.kick316) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
-  const legacy = world().legacy, SN = legacy ? null : MAP.snare, BR = SN && SN.brk;
+  const SN = legacy ? null : MAP.snare, BR = SN && SN.brk ? BREAKS[(SN.bi + cnt[0] + cnt[1] + cvn) % BREAKS.length] : null;
   if (BR) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
   // One two-bar pattern from a set of pieces. salt: which section it is for (ghost notes differ between sections).
   const pattern = (pcs, salt) => {
@@ -347,4 +371,52 @@ export function buildDrums(list, P, solo) {
     });
   }
   return { role: 'drums', base: 'beat', period: 8, origin: 0, events: ev, gateBeats: 16 * N };
+}
+
+// ----- v42: bass and the busy synth. Both are read from the drawing like everything else: the bass from the lowest
+// strokes, the busy synth from the highest. A stroke's own rise and fall is its melody (a level line holds one note, a
+// wavy one moves), read along the stroke once or more per bar; its place on the canvas sets where the pattern starts.
+// How high a stroke climbs along its own length, 0 (its lowest point) to 1, as a function of how far along it is
+function contour(s) {
+  const n = 24, hs = [];
+  for (let i = 0; i < n; i++) { const p = s.pts[Math.min(s.pts.length - 1, Math.round(i / (n - 1) * (s.pts.length - 1)))]; hs.push(rawH(p[0], p[1])); }
+  const lo = Math.min(...hs), span = Math.max(Math.max(...hs) - lo, 0.1);
+  return u => { const x = mod(u, 1) * (n - 1), i = Math.floor(x), j = Math.min(n - 1, i + 1); return clamp((hs[i] + (hs[j] - hs[i]) * (x - i) - lo) / span, 0, 1); };
+}
+const sigOf = (list, salt) => hash32(MAP.n, salt, list.length, ...list.slice(0, 2).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61)));
+const swung = (st, P) => (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32;
+export function buildBass(S, P, drums) {
+  const B = MAP.bass, low = S.slice().sort((a, b) => a._hm - b._hm), src = [low[0], low[1] || low[0]], C = src.map(contour), sig = sigOf(src, 0xb5), ev = [];
+  if (B.kind === 'sub') {
+    // Lands where the kick does (section A of the drum form); without drums, an even spread set by the stroke
+    let steps = drums ? [...new Set(drums.events.filter(e => e.piece === 0 && !e.cyc && (!e.sec || e.sec[1] === 0)).map(e => Math.round(e.ph * 32) % 32))].sort((a, b) => a - b) : [];
+    if (steps.length < 2) { const k = clamp(2 + Math.round(src[0]._len * 1.5), 2, 6), rot = Math.round(strokePhase(src[0]) * 8) * 2; steps = []; for (let st = 0; st < 32; st++) if (euclid(k, 32, st, rot)) steps.push(st); }
+    steps.forEach((st, j) => {
+      const gap = mod(steps[(j + 1) % steps.length] - st - 1, 32) + 1, bar = st >> 4, deg = d => d === steps[0] ? 0 : B.pool[Math.min(B.pool.length - 1, Math.floor(C[d >> 4]((d % 16) / 16 * B.cyc + 0.02) * B.pool.length))];   // the first note is always the key note
+      const to = B.glide && steps.length > 1 && hashFrac(sig, st, 0x64) < 0.4 ? deg(steps[(j + 1) % steps.length]) : undefined;
+      ev.push({ ph: swung(st, P), w: 0.6 + 0.25 * metric(st % 16), s: src[bar], deg: deg(st), to: to !== deg(st) ? to : undefined, len: Math.min(gap, B.hold) / 32 });
+    });
+  } else {
+    const k = clamp(Math.round(B.k * (0.6 + 0.5 * Math.min(P.dens, 1))) + S.length % 3, 5, 14), rot = Math.round(strokePhase(src[0]) * 16);
+    const on = st => euclid(k, 16, st % 16, rot + (st >> 4 ? B.rot2 : 0)), deg = st => Math.round(C[st >> 4]((st % 16) / 16 * B.cyc) * B.span);
+    for (let st = 0, tied = false; st < 32; st++) {
+      if (!on(st) || tied) { tied = false; continue; }
+      const slide = st < 31 && on(st + 1) && hashFrac(sig, st, 0x63) < B.slideP, acc = hashFrac(sig, st, 0x62) < B.accP;
+      ev.push({ ph: swung(st, P), w: acc ? 0.85 : 0.55, s: src[st >> 4], deg: deg(st), oct: hashFrac(sig, st, 0x61) < B.octP ? 1 : 0, acc, to: slide ? deg(st + 1) : undefined, len: (slide ? 1 + B.gate : B.gate) / 32 });
+      tied = slide;
+    }
+  }
+  return { role: 'bass', base: 'beat', period: 8, origin: 0, events: ev };
+}
+export function buildSeq(S, P) {
+  const Q = MAP.seq, high = S.slice().sort((a, b) => b._hm - a._hm), src = [high[0], high[1] || high[0]], C = src.map(contour), sig = sigOf(src, 0xc7), ev = [];
+  const k = clamp(Math.round(Q.k * (0.6 + 0.5 * Math.min(P.dens, 1))) + S.length % 2, 5, 15), rot = Math.round(strokePhase(src[0]) * 16);
+  for (let st = 0; st < 32; st++) {
+    if (!euclid(k, 16, st % 16, rot + (st >> 4 ? Q.rot2 : 0))) continue;
+    const e = { ph: swung(st, P), w: st % Q.grp === 0 ? 0.75 : 0.45, s: src[st >> 4], deg: Math.round(C[st >> 4]((st % 16) / 16 * Q.cyc) * Q.span), len: 0.8 / 32, pan: (st % 2 ? 1 : -1) * Q.pan * (0.4 + 0.6 * hashFrac(sig, st, 0x66)), cyc: Q.every > 1 ? [Q.every, hashFrac(sig, st >> 3, 0x67) < 0.5 ? 0 : 1] : undefined };
+    ev.push(e);
+    // now and then a note is followed at once by a quieter one, a thirty-second later
+    if (hashFrac(sig, st, 0x65) < Q.ratP) ev.push({ ...e, ph: e.ph + 0.5 / 32, w: e.w * 0.6, len: 0.4 / 32 });
+  }
+  return { role: 'seq', base: 'beat', period: 8, origin: 0, events: ev };
 }

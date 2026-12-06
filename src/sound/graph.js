@@ -165,6 +165,9 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   // Drum effects (v38, MAP.dfx): echoes into the delay line, and a copy into the vibe chain
   N.drumDly = gain(0); N.drumVol.connect(N.drumDly).connect(N.dly);
   N.drumVibe = gain(0); N.drumVol.connect(N.drumVibe).connect(N.vibeIn);
+  // Bass (v42): straight to the mix, so a sub stays dry and solid; an acid line also feeds the map's delay a little
+  N.bassVol = gain(1); N.bassVol.connect(N.mix); N.bassIn = gain(1); N.bassIn.connect(N.bassVol);
+  N.bassDly = gain(0); N.bassIn.connect(N.bassDly).connect(N.dly);
   N.fam = {};
   for (const f of FAMS) {
     const inp = gain(1), lp = filt('lowpass', 18000), hs = actx.createBiquadFilter(), dry = gain(1), send = gain(0);
@@ -204,7 +207,7 @@ export const toneEnv = f => { const pr = MAP.tone[f]; return pr && pr.m === 'env
 // Space sets how loud the effects are and, a little, how deep they go: longer echoes, a fuller shimmer, a brighter smear
 export const spaceAmt = () => 0.55 + 0.9 * live.space;
 export const volGain = v => Math.pow(v / 80, 2);
-export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); N.drumVol.gain.setTargetAtTime(volGain(prefs.volDrums), t, 0.03); }
+export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); N.drumVol.gain.setTargetAtTime(volGain(prefs.volDrums), t, 0.03); if (N.bassVol) N.bassVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); }
 export function applySpace() {
   if (!audioReady) return;
   const t = actx.currentTime, f = spaceAmt();
@@ -230,6 +233,7 @@ export function applyVibe(tc = 0.25) {
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);
   { const D = MAP.dfx || {}; set(N.drumDly.gain, D.delay || 0); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, D.vibe || 0); }
+  if (N.bassDly) set(N.bassDly.gain, MAP.bass && MAP.bass.kind === 'acid' ? 0.12 : 0);
   if (!V.glitch) { set(N.glWet.gain, 0); set(N.glFb.gain, 0); set(N.glIn.gain, 1); set(N.vibeDry.gain, 0.7); }
 }
 export function applyAudio(tc = 0.25) {

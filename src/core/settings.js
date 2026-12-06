@@ -123,7 +123,8 @@ export function switchWorld(id) {
   if (st) {
     undoStack.push(...st.undo); redoStack.push(...st.redo);
     ui.tool = st.tool; ui.color = st.color; ui.tint = st.tint; Object.assign(mix, st.mix);
-    restore(st.snap);
+    // v42: the song belongs to the app, not to a style: map, tempo, loop timing, key and scale come along
+    restore({ ...st.snap, set: { ...st.snap.set, map: score.map, tempo: score.tempo, timing: score.timing, key: score.key, scale: score.scale } });
   } else {
     const { tool, color, ...set } = w.start;
     ui.tool = tool; ui.color = matIndex(color); if (w.colors) ui.tint = w.colors[0];   // each style keeps its own colour in hand

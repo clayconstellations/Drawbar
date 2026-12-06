@@ -19,10 +19,11 @@ import { microMats } from './micro.js';
 import { clay, glass, wax, pearl, brushed, rubber } from './realistic.js';
 import { flatGreen } from './flat.js';
 import { vineFlowers } from './garden.js';
+import { tube } from './realistic.js';
 
 // New materials are only ever appended: a stroke stores its material as an index into this list (clips depend on it)
 export const MATS = [liquidMetal, ...creams, ...comics, comicCloud, inkHatch, ...drips, softCloud, slimeMat, flowerVine,
-  ...pixels, ...shapes, ...neons, ...sprays, ...flats, ...glyphMats, ...plants, ...signals, ...spaceMats, pop, nodes, screentone, brushInk, solids, ...lineMats, ...underMats, ...microMats, clay, glass, wax, pearl, brushed, rubber, flatGreen, ...vineFlowers];
+  ...pixels, ...shapes, ...neons, ...sprays, ...flats, ...glyphMats, ...plants, ...signals, ...spaceMats, pop, nodes, screentone, brushInk, solids, ...lineMats, ...underMats, ...microMats, clay, glass, wax, pearl, brushed, rubber, flatGreen, ...vineFlowers, tube];
 export const matIndex = name => { const i = MATS.findIndex(m => m.name === name); if (i < 0) throw new Error('No material ' + name); return i; };
 for (const M of MATS) { M.ops = M.make();
   // Moving strokes are redrawn every frame, so they use crisp layers instead of the costly blurred ones
@@ -36,6 +37,12 @@ export const PALETTE = MATS.map(m => m.accent);
 export const colorOf = s => s.tint || MATS[s.color].accent;
 export function opsOf(s) {
   const M = MATS[s.color];
+  if (M.paramOps && s.pt && s.pt.shade != null) {
+    // Tube (v42): the look comes from the stroke's own knob settings; one op list per colour and setting, kept
+    const key = (s.tint || M.accent) + '|' + s.pt.shade + '|' + s.pt.gloss + '|' + s.pt.depth + '|' + s.pt.sheen, cache = M._params || (M._params = new Map());
+    if (!cache.has(key)) { if (cache.size > 300) cache.clear(); cache.set(key, M.paramOps(s.tint || M.accent, s.pt)); }
+    return cache.get(key);
+  }
   if (!s.tint || !M.tintOps) return M.ops;
   const cache = M._tints || (M._tints = new Map());
   if (!cache.has(s.tint)) cache.set(s.tint, M.tintOps(s.tint));
@@ -55,4 +62,7 @@ function tintStep(c) {
   }
   return k;
 }
-export const toneIdx = s => s.tint ? s.color + tintStep(s.tint) : s.color;
+// Tube strokes (v42): each of the four look knobs counts as below or above its middle, so a stroke's settings move it
+// on by 0 to 15 places, as a choice among sixteen brushes would
+const tubeStep = p => p && p.shade != null ? (p.shade >= 50 ? 1 : 0) + (p.gloss >= 50 ? 2 : 0) + (p.depth < 50 ? 4 : 0) + (p.sheen >= 50 ? 8 : 0) : 0;
+export const toneIdx = s => (s.tint ? s.color + tintStep(s.tint) : s.color) + tubeStep(s.pt);

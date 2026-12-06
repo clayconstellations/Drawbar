@@ -488,7 +488,6 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .modknobs{display:flex; justify-content:center; gap:5px; width:100%}
 .modknobs .kwrap{width:42px} .modknobs .kn{width:38px; height:38px} .modknobs .kn .kv{font-size:10px} .modknobs .kl{font-size:9.5px}
 .kn[aria-disabled="true"]{opacity:.3}
-.kn.target{outline:2px solid var(--fg); outline-offset:2px}
 .kn.modded::after{content:""; position:absolute; right:-1px; top:-1px; width:8px; height:8px; border-radius:50%; background:var(--ink); box-shadow:0 0 6px var(--ink)}
 /* Phones */
 @media (max-width:440px){
@@ -581,3 +580,11 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .sizek{flex:none; gap:0; align-items:center} .sizek .kl{font-size:8.5px; line-height:1}
 @media (max-width:372px){ .seg.modes button{width:auto; padding:0 9px} }
 .bar2 .grow{flex:1 1 auto}
+
+/* v42. Brush option knobs are labelled (the one in Glitch had no name); Tube's four look knobs; its single swatch is a preview */
+#optGroup .kwrap{gap:0; align-items:center} #optGroup .kl{display:block; font-size:8.5px; line-height:1; white-space:nowrap} #optGroup .kn{width:30px; height:30px}
+.tubek{display:flex; gap:12px; align-items:center} .tubek[hidden], #ptVaryW[hidden]{display:none}
+#matGroup.solo .swatches{border:0; background:none; display:flex}
+#matGroup.solo .sw{width:38px; height:38px; min-height:38px; min-width:38px; flex:none; aspect-ratio:auto; border:0; border-radius:50%; background:none; cursor:default}
+#matGroup.solo .sw::after{inset:0; border-radius:50% !important}
+@media (max-height:460px){ #optGroup .kl{display:none} }

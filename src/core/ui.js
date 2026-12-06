@@ -3,7 +3,7 @@ import { MODES, mirrored } from '../canvas/index.js';
 import { endPreview, keepClip, page, preview, showPage } from './clips.js';
 import { $ } from './dom.js';
 import { openExport } from './export.js';
-import { P1, P2, mixKnobs, pk1, pk2, pk3, pk4, pm, ptKnob } from './knobs.js';
+import { P1, P2, mixKnobs, pk1, pk2, pk3, pk4, pm, ptKnob, tubeKnobs } from './knobs.js';
 import { OPTS, optKind, optsFor } from './brushopts.js';
 import { isVisual, layout } from './layout.js';
 import { anim, randomize, rebuild, restore, setMap, setTempo } from './settings.js';
@@ -84,8 +84,9 @@ export function syncUI() {
     $('optGroup').hidden = false; $('optGroup').classList.toggle('empty', !kind);
     if (kind) {
       if (seg.dataset.kind !== kind) { seg.dataset.kind = kind; seg.innerHTML = (O.shapes || []).map(([v, name, svg]) => `<button data-v="${v}" aria-label="${name}" title="${name}">${svg}</button>`).join(''); seg.hidden = !O.shapes; $('ptVaryL').textContent = O.vary; $('ptVary').setAttribute('aria-label', O.vary); $('optTitle').textContent = O.title; }
+      $('ptKnobs').hidden = !O.knobs; $('ptVaryW').hidden = !!O.knobs; if (O.knobs) seg.hidden = true;
       for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.v === o.shape));
-      ptKnob.draw();
+      if (O.knobs) tubeKnobs.forEach(k => k.draw()); else ptKnob.draw();
     } }
   $('keySel').value = score.key; $('scaleSel').value = score.scale;
   for (const b of $('fxSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === score.fx));
@@ -93,7 +94,8 @@ export function syncUI() {
   for (const md of MODES) $('mode-' + md.id).hidden = md.id === 'free' || !w.modes.includes(md.id);
   for (const t of TOOLS) $('tool-' + t.id).hidden = !w.tools.includes(t.id);
   $('tools').classList.toggle('many', w.tools.filter(x => x !== 'erase').length > 4);
-  $('matGroup').classList.toggle('off', w.matIdx.length < 2);   // one brush: nothing to pick (the row keeps its place)
+  $('matGroup').classList.toggle('off', w.matIdx.length < 2 && !MATS[w.matIdx[0]].tube);   // (Tube: the one swatch shows what the knobs give)
+  $('matGroup').classList.toggle('solo', !!MATS[w.matIdx[0]].tube);   // one brush: nothing to pick (the row keeps its place)
   // Effect brushes (they work on what is beneath them) are square, after a divider
   { const first = w.matIdx.find(i => MATS[i].under); MATS.forEach((M, i) => { const b = $('sw-' + i); b.hidden = !w.matIdx.includes(i); b.style.order = w.matIdx.indexOf(i); b.classList.toggle('fxfirst', i === first); }); }
   $('pixBtn').hidden = !(w.options && w.options.pixel); $('pixBtn').setAttribute('aria-pressed', String(!!score.pixel));
@@ -124,7 +126,7 @@ export function syncUI() {
     for (const b of cg.children) b.setAttribute('aria-pressed', String(b.dataset.c === ui.tint));
   }
   // Brushes show in the tab's own order (w.mats), whatever their place in MATS
-  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(ui.color === i)); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(M.under ? '#aeb6d6' : ui.tint) : M.swatch); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
+  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(ui.color === i)); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined) : M.swatch); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
   // The accent follows the colour in hand, unless that is too dark to see on the dark panel
   document.documentElement.style.setProperty('--ink', accent());
   if (!anim) mapInput.value = String(score.map).padStart(3, '0');

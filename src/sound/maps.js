@@ -3,6 +3,16 @@ import { TAU, hash32, mulberry32 } from '../core/math.js';
 import { score } from '../core/state.js';
 import { FAMS, FAMS2, FX, LINE_POOLS, MODT, SCALE_DEFS, SPACE_FX } from './vocab.js';
 
+// Fixed kick and snare patterns some maps use. The map picks one; the drawing moves on from it (see buildDrums).
+export const K316 = [[0, 3, 6], [0, 3, 6, 11], [0, 6, 9], [0, 3, 8, 11, 14], [0, 3, 6, 9, 12]], S316 = [[4, 10], [6, 12], [3, 12], [4, 7, 12], [6, 15]];
+export const BREAKS = [
+  { k: [0, 2, 10, 11, 16, 18, 26, 27], s: [4, 12, 20, 28], g: [7, 9, 15, 23, 25, 31] },
+  { k: [0, 2, 6, 10, 13, 16, 18, 22, 26, 29], s: [4, 12, 20, 28], g: [7, 9, 11, 15, 23, 27, 31] },
+  { k: [0, 7, 8, 14, 16, 23, 24, 30], s: [4, 12, 20, 28], g: [10, 26, 31] },
+  { k: [0, 10, 16, 22, 26], s: [4, 14, 20, 28], g: [7, 12, 23] },
+  { k: [0, 2, 10, 16, 19, 26], s: [4, 12, 20, 28], g: [6, 9, 15, 22, 25] },
+  { k: [0, 6, 10, 16, 22, 27], s: [4, 12, 20, 30], g: [9, 15, 25] },
+];
 export function makeMap(n) {
   const r = mulberry32(hash32(n, 0x9e37)), R = (a, b) => a + r() * (b - a);
   const pick = a => a[Math.floor(r() * a.length)];
@@ -34,7 +44,7 @@ export function makeMap(n) {
   const hatBusy = x() < 0.35, ratchet = x() < 0.35, sync = x() < 0.3, roll = x() < 0.13;
   const dx = {
     hatK: hatBusy ? xpick([8, 8, 10, 12, 16]) : 0, ratchet: hatBusy && ratchet ? xpick([2, 2, 3]) : 0, ratchetP: X(0.15, 0.35),
-    kick316: sync ? xpick([[0, 3, 6], [0, 3, 6, 11], [0, 6, 9], [0, 3, 8, 11, 14], [0, 3, 6, 9, 12]]) : null, snare316: sync ? xpick([[4, 10], [6, 12], [3, 12], [4, 7, 12], [6, 15]]) : null,
+    kick316: sync ? xpick(K316) : null, snare316: sync ? xpick(S316) : null,
     roll: roll ? xpick([4, 6, 8, 8]) : 0, rollEvery: xpick([1, 2, 2]),
   };
   const lineInst = { glow: pick(LINE_POOLS.glow), beads: pick(LINE_POOLS.beads), loop: pick(LINE_POOLS.loop) };
@@ -113,18 +123,21 @@ export function makeMap(n) {
   //          brk: a two-bar breakbeat for kick and snare with its own ghosts (15%), steps 0 to 31.
   //   warp:  the delay line's length jumps and glides between musical lengths, bending what it holds (10%)
   const q = mulberry32(hash32(n, 0x5e3a)), qpick = a => a[Math.floor(q() * a.length)];
-  const BREAKS = [
-    { k: [0, 2, 10, 11, 16, 18, 26, 27], s: [4, 12, 20, 28], g: [7, 9, 15, 23, 25, 31] },
-    { k: [0, 2, 6, 10, 13, 16, 18, 22, 26, 29], s: [4, 12, 20, 28], g: [7, 9, 11, 15, 23, 27, 31] },
-    { k: [0, 7, 8, 14, 16, 23, 24, 30], s: [4, 12, 20, 28], g: [10, 26, 31] },
-    { k: [0, 10, 16, 22, 26], s: [4, 14, 20, 28], g: [7, 12, 23] },
-    { k: [0, 2, 10, 16, 19, 26], s: [4, 12, 20, 28], g: [6, 9, 15, 22, 25] },
-    { k: [0, 6, 10, 16, 22, 27], s: [4, 12, 20, 30], g: [9, 15, 25] },
-  ];
   const g316 = q() < 0.25 ? 1 + Math.floor(q() * 3) : 0, gp = 0.5 + 0.4 * q(), adj = q() < 0.3 ? qpick([-1, 1, 2]) : 0, brk = q() < 0.15 ? qpick(BREAKS) : null;
-  out.snare = g316 || adj || brk ? { g316, gp, adj, brk } : null;
+  out.snare = g316 || adj || brk ? { g316, gp, adj, brk, bi: BREAKS.indexOf(brk) } : null;
   const wz = mulberry32(hash32(n, 0x5e3b)), wOn = wz() < 0.1;
   out.warp = wOn ? { every: [2, 4, 4, 8][Math.floor(wz() * 4)], glide: 0.08 + 0.45 * wz(), p: 0.5 + 0.4 * wz(), ratios: [[1, 0.5], [1, 0.75, 1.5], [1, 2 / 3, 4 / 3], [1, 0.5, 2, 0.75], [1, 1.5, 0.5]][Math.floor(wz() * 5)] } : null;
+  // v42, each from a generator of its own.
+  //   bass: most maps have one. sub (42% of maps): a long, deep hip-hop sub that lands with the kick, its notes read
+  //         from the lowest stroke. acid (24%): a busy sixteenth-note line with a resonant filter, accents and slides.
+  //   seq:  a busy synth higher up (25%): quick bleeps in odd groupings, read from the highest stroke
+  const bz = mulberry32(hash32(n, 0x5e3c)), bp = a => a[Math.floor(bz() * a.length)], BZ = (a, b) => a + bz() * (b - a), bu = bz();
+  const sub = { kind: 'sub', pool: bp([[0, 0, 4, 3], [0, 0, 3, 5], [0, 0, 4, 6, 2], [0, 4, 0, 5, 2], [0, 0, 0, 4]]), cyc: bp([1, 1, 2]), hold: bp([4, 6, 8, 12, 16]), dec: BZ(0.25, 0.9), punch: BZ(0.2, 1.2), drive: BZ(0.1, 0.7), glide: bz() < 0.45 ? BZ(0.05, 0.14) : 0 };
+  const acid = { kind: 'acid', wave: bz() < 0.6 ? 'sawtooth' : 'square', k: 6 + Math.floor(bz() * 7), span: 3 + Math.floor(bz() * 6), cyc: bp([1, 2, 2, 3]), rot2: bp([0, 0, 2, 4, 8]), octP: BZ(0.05, 0.25), accP: BZ(0.15, 0.4), slideP: BZ(0.12, 0.4), res: BZ(5, 15), envAmt: BZ(1.5, 4.5), dec: BZ(0.08, 0.3), drive: BZ(0.2, 0.8), gate: BZ(0.5, 0.9), oct: bp([0, 0, 1]) };
+  out.bass = bu < 0.42 ? sub : bu < 0.66 ? acid : null;
+  const sq = mulberry32(hash32(n, 0x5e3d)), sp = a => a[Math.floor(sq() * a.length)], SQ = (a, b) => a + sq() * (b - a), su = sq();
+  const seq = { type: sp(['fm', 'fm', 'square', 'sawtooth']), k: 7 + Math.floor(sq() * 8), span: 4 + Math.floor(sq() * 7), cyc: sp([1, 2, 3, 5]), grp: sp([3, 3, 5, 7]), rot2: sp([0, 3, 5, 8]), ratP: SQ(0.05, 0.3), dec: SQ(0.05, 0.22), ratio: sp([1, 2, 3, 3.5, 7]), index: SQ(1, 6), res: SQ(2, 9), oct: sp([0, 1]), pan: SQ(0.2, 0.7), every: sp([1, 1, 2]) };
+  out.seq = su < 0.25 ? seq : null;
   return out;
 }
 export function applyKeyScale() { MAP.root = score.key; MAP.scale = SCALE_DEFS[score.scale]; }
