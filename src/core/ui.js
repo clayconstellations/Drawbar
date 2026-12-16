@@ -74,7 +74,7 @@ export function syncUI() {
   // Only what this world offers is shown
   if (!w.tools.includes(ui.tool)) ui.tool = w.tools[0];
   if (!w.matIdx.includes(ui.color)) ui.color = w.matIdx[0];
-  for (const x of WORLDS) { const b = $('world-' + x.id); b.setAttribute('aria-selected', String(x === w)); b.tabIndex = x === w ? 0 : -1; b.hidden = !!x.legacy && x !== w; }
+  for (const x of WORLDS) { const b = $('world-' + x.id); b.setAttribute('aria-selected', String(x === w)); b.tabIndex = x === w ? 0 : -1; b.hidden = !!(x.legacy || x.cut) && x !== w; }
   $('fxGroup').hidden = !(w.options && w.options.fx);
   // Effect brushes work on what is beneath them: greyed out until a regular brush has drawn something
   const noBase = !score.strokes.some(s => !MATS[s.color].under);
@@ -256,7 +256,21 @@ export function initControls() {
   mapInput.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = mapInput.value.replace(/\D/g, ''); if (v) setMap(+v); mapInput.blur(); } });
   mapInput.addEventListener('blur', () => { if (!anim) mapInput.value = String(score.map).padStart(3, '0'); });
 
-  $('songBtn').addEventListener('click', () => openSong($('songSheet').hidden));
+  // The chip: a tap opens the sheet; a drag (up or right for higher) changes the number it began on, map or tempo (v47)
+  { const chip = $('songBtn'); let d = null, dragged = false;
+    chip.style.touchAction = 'none';
+    chip.addEventListener('pointerdown', e => { const r = chip.querySelector('i').getBoundingClientRect(); d = { x: e.clientX, y: e.clientY, map: e.clientX < r.left, v: e.clientX < r.left ? score.map : score.tempo, on: false, n: score.map }; dragged = false; try { chip.setPointerCapture(e.pointerId); } catch (err) {} });
+    chip.addEventListener('pointermove', e => {
+      if (!d) return;
+      const dv = ((e.clientX - d.x) - (e.clientY - d.y)) / 3;
+      if (!d.on && Math.abs(dv) > 2) { d.on = true; dragged = true; openSong(false); if (!d.map) checkpoint(); }
+      if (!d.on) return;
+      if (d.map) { d.n = Math.max(0, Math.min(999, Math.round(d.v + dv))); mapInput.value = String(d.n).padStart(3, '0'); syncChip(); }
+      else setTempo(d.v + dv);
+    });
+    const end = () => { if (d && d.on) { if (d.map) setMap(d.n); else { rebuild(); syncUI(); } } d = null; };
+    chip.addEventListener('pointerup', end); chip.addEventListener('pointercancel', end);
+    chip.addEventListener('click', () => { if (dragged) { dragged = false; return; } openSong($('songSheet').hidden); }); }
   document.addEventListener('pointerdown', e => { if (!$('songSheet').hidden && !$('songSheet').contains(e.target) && !e.target.closest('#songBtn') && !e.target.closest('.menu')) openSong(false); });
   $('tabSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) setTab(v); });
   setTab('draw'); placeKnobs(); wideMq.addEventListener('change', () => { placeKnobs(); requestAnimationFrame(layout); });
@@ -272,7 +286,7 @@ export function initControls() {
     $(id).addEventListener('change', e => { prefs[k] = e.target.checked; savePrefs(); applyLight(); });
   }
   // MIDI out
-  { const HELP = 'Voices go out on channels 1 to 4, drones on 5, drums on 10.';
+  { const HELP = 'Voices go out on channels 1 to 4, drones on 5, bass on 6, busy synth on 7, chords on 8, drums on 10.';
     const show = msg => {
       $('prMidi').checked = midi.on; $('prMidiMute').checked = !!prefs.midiMute; $('prMidiClock').checked = !!prefs.midiClock;
       $('midiPort').innerHTML = midi.outs.map(o => `<option value="${o.id}">${o.name.replace(/[<>&"]/g, '')}</option>`).join('') || '<option value="">None found</option>';

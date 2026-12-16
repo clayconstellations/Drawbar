@@ -20,7 +20,7 @@ import soft from './soft.js';
 // Micro and Graffiti were removed as styles in v27 (their materials stay in MATS, so old drawings still open, in Classic)
 export const WORLDS = [paint, materials, soft, comic, garden, geometric, glitch, space, classic];
 // The tabs on offer (Classic is legacy: see worlds/classic.js)
-export const TABS = WORLDS.filter(w => !w.legacy);
+export const TABS = WORLDS.filter(w => !w.legacy && !w.cut);
 export const WORLD = Object.fromEntries(WORLDS.map(w => [w.id, w]));
 for (const w of WORLDS) w.matIdx = w.mats.map(matIndex);
 export const world = () => WORLD[score.world] || classic;

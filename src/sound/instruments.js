@@ -157,7 +157,7 @@ export function drumHit(piece, t, v, open, tw) {
   const now = actx.currentTime;
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 56) return;
-  const D = MAP.dr, kit = MAP.kit, out = gain(pieceTrim(piece, MAP.n)); out.connect(N.fam.drums.inp);
+  const D = MAP.dr, kit = MAP.kit, out = gain(pieceTrim(piece, MAP.n, world().legacy)); out.connect(N.fam.drums.inp);
   const src = [];
   let end = t + 0.3;
   const tone = (f0, f1, sw, dec, amp, type, dest) => {

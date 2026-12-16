@@ -2,7 +2,7 @@
 // redraw that grows with copies; nothing is lit, so the turning kaleidoscope never re-lights them. Still tools only.
 // Later genres: to be decided (soundscape, impressionist, lofi).
 export default {
-  id: 'garden', name: 'Garden',
+  id: 'garden', name: 'Garden', cut: true,   // v47: no longer offered; its tab shows only while an old Garden clip is open. Unlike legacy, the sound is unchanged.
   // v38: five vine flowers took the places of Glowcaps, Bellcaps, Trumpets, Puffballs and Lanterns (those stay in MATS, so old drawings still open)
   mats: ['Daisies', 'Bluebells', 'Sunflowers', 'Blossom', 'Spirals', 'Starbloom', 'Moonberries', 'Marigolds'],
   tools: ['glow', 'erase'],

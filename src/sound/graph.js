@@ -244,9 +244,21 @@ export function swellBus() {
   N.swDlyIn = gain(0); N.swDlyOut = gain(0); N.swDly = delay(0.3, 2); const fb = N.swDlyFb = gain(0.7), hp = filt('highpass', 350, 0.7);
   N.swSend.connect(N.swDlyIn).connect(N.swDly).connect(hp).connect(fb).connect(N.swDly); hp.connect(N.swDlyOut).connect(N.swIn);
 }
+// v47: what the vibe chain is asked for, after two rules (not in the legacy worlds). (1) Pitch-shifted copies (octave or
+// fifth copies, or the granular delay's shifted feedback) never share voices with the saturation or the lossy stage:
+// the stepped, clipped sound gains overtones that the shift turns into clashes (map 003). The shift stays; the other
+// two go. (2) Saturation and a strong lossy stage together (map 174) are both cut back hard.
+export function vibeOf(V, LU, legacy) {
+  if (legacy) return { V, LU };
+  if (V.harm || V.grainfb) return { V: { ...V, sat: 0, lossy: 0 }, LU: LU && { ...LU, lossy: 0 } };
+  const ly = Math.max(V.lossy, LU ? LU.lossy : 0);
+  if (V.sat > 0 && ly > 0.5) return { V: { ...V, sat: V.sat * 0.4, lossy: V.lossy * 0.35 }, LU: LU && { ...LU, lossy: LU.lossy * 0.35 } };
+  return { V, LU };
+}
 export function applyVibe(tc = 0.25) {
   if (!audioReady || !N.vibeIn) return;
-  const V = MAP.vibe, t = actx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, t, tc), tg = new Set(V.targets), LU = world().legacy ? null : MAP.lush;
+  const V0 = MAP.vibe, t = actx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, t, tc), tg = new Set(V0.targets), LU0 = world().legacy ? null : MAP.lush;
+  const { V, LU } = vibeOf(V0, LU0, world().legacy);
   for (const f of FAMS) if (f !== 'drums' && f !== 'drones') { const on = tg.has(f) || !!(LU && LU.lossy && LU.all); set(N.fam[f].send.gain, on ? 1 : 0); set(N.fam[f].dry.gain, on ? 0 : 1); }
   set(N.vSat.wet.gain, V.sat * 0.9); set(N.vSat.dry.gain, 1 - V.sat * 0.75);
   set(N.vPh.wet.gain, V.phaser); set(N.phLfo.frequency, V.phRate); set(N.phDepth.gain, V.phBase * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, V.phBase * (1 + i * 0.7)));
