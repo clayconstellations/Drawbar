@@ -4,7 +4,7 @@ import { isVisual } from './layout.js';
 import { liveSound, rebuild, strokeAdded } from './settings.js';
 import { setLiveStroke } from '../sound/arranger.js';
 import { checkpoint, prefs, redoStack, score, takeId, ui, undoStack } from './state.js';
-import { prepare, smoothStroke, speedN } from './stroke.js';
+import { prepare, smoothStroke, snapStroke, speedN } from './stroke.js';
 import { TOOL, brushSize, stampRadius } from './tools.js';
 import { clamp } from './math.js';
 import { stampPts } from '../render/stamps.js';
@@ -73,6 +73,7 @@ export function eraseAt(p) {
         const piece = { id: next.some(x => x.id === s.id) ? takeId() : s.id, tool: s.tool, color: s.color, size: s.size, fx: s.fx, tint: s.tint, pts: run.map(q => [q[0], q[1], q[2] - t0, q[3]]), start: s.start, startBeat: s.startBeat,
           // seeded details (Space) stay where they were: the piece keeps the first stroke's seed and its place along it
           pt: s.pt, head: s.head, seed: s.seed == null ? s.id : s.seed, L0: (s.L0 || 0) + (s._L ? s._L[at] : 0) };
+        if (!world().legacy) snapStroke(piece);
         prepare(piece); next.push(piece);
       }
       run = [];
@@ -97,6 +98,7 @@ export function finishStroke(e) {
   const S = sessionNow();
   const s = { id: cur.sid, tool: TOOL[cur.tool].as || cur.tool, head: cur.tool === 'trace' || undefined, pt: cur.pt, color: cur.color, size: cur.size, fx: MATS[cur.color].live ? score.fx : undefined, tint: cur.tint, pts, start: S, startBeat: Math.round(beatAt(S) * 4) / 4 };
   cur = null; setLiveStroke(null);
+  if (!world().legacy) snapStroke(s);
   prepare(s);
   checkpoint();
   score.strokes.push(s);

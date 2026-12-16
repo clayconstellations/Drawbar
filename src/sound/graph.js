@@ -251,7 +251,7 @@ export function applyVibe(tc = 0.25) {
   set(N.vSat.wet.gain, V.sat * 0.9); set(N.vSat.dry.gain, 1 - V.sat * 0.75);
   set(N.vPh.wet.gain, V.phaser); set(N.phLfo.frequency, V.phRate); set(N.phDepth.gain, V.phBase * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, V.phBase * (1 + i * 0.7)));
   { const ly = Math.max(V.lossy, LU ? LU.lossy : 0); set(N.vLossy.wet.gain, ly); set(N.vLossy.dry.gain, 1 - ly); }
-  for (const [key, semi] of [['up', 12], ['down', -12], ['fifth', 7]]) { const amt = (V.harm ? V.harm[key] : 0) * (key === 'fifth' && !world().legacy ? 0.5 : 1);   /* v44: the fifth copy is halved: it clashed in most scales (map 198) */ if (amt > 0 || N.sh['h' + key]) set(shifter('h' + key, semi, N.vibeTap, N.wet).gain, amt); }
+  for (const [key, semi] of [['up', 12], ['down', -12], ['fifth', 7]]) { const amt = (V.harm ? V.harm[key] : 0) * (world().legacy ? 1 : key === 'fifth' ? 0.3 : 0.5);   /* v46: the octave copies are halved too (maps 571, 180) */   /* v44: the fifth copy is halved: it clashed in most scales (map 198) */ if (amt > 0 || N.sh['h' + key]) set(shifter('h' + key, semi, N.vibeTap, N.wet).gain, amt); }
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);

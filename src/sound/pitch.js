@@ -31,10 +31,19 @@ export function chordAt(beat) {
   let c = pcache.get(key);
   if (!c) {
     const q = x => Math.round(x * L / 7), ch = PROG.list[k], r = q(ch.r) % L, root = r > L / 2 ? r - L : r;
-    let degs = [...new Set(ch.steps.map(x => root + q(x)))].sort((a, b) => a - b);
+    // v46: a note a semitone from one already in the chord is left out (a flat ninth, a sixth beside the fifth, a
+    // flat second in a suspended chord). The root, fifth and third are placed first. A major seventh stays.
+    const sc = MAP.scale, semi = d => 12 * Math.floor(d / L) + sc[((d % L) + L) % L], kept = [], rank = x => x === 0 ? 0 : x === 4 ? 1 : x === 2 ? 2 : 3;
+    for (const x of [...ch.steps].sort((a, b) => rank(a) - rank(b))) {
+      const d = root + q(x), pc = ((semi(d) % 12) + 12) % 12;
+      if (kept.some(k => k.d === d)) continue;
+      if (kept.some(k => { const g = (((pc - k.pc) % 12) + 12) % 12; return (g === 1 || g === 11) && !(x === 6 && k.x === 0 && g === 11); })) continue;
+      kept.push({ d, pc, x });
+    }
+    let degs = kept.map(k => k.d).sort((a, b) => a - b);
     for (let i = 0; i < ch.inv && degs.length > 2; i++) degs = [...degs.slice(1), degs[0] + L];
     const set = new Set(degs.map(d => ((d % L) + L) % L));
-    if (PROG.loose) set.add((((root + 1) % L) + L) % L);
+    if (PROG.loose && semi(root + 1) - semi(root) === 2) set.add((((root + 1) % L) + L) % L);   // only a whole step above the root
     pcache.set(key, c = { root, degs, set });
   }
   return c;

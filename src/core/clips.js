@@ -22,14 +22,19 @@ export function packState() {
     s.pts.forEach((p, i) => { a[i * 4] = clamp(Math.round(p[0] * 8000), -32767, 32767); a[i * 4 + 1] = clamp(Math.round(p[1] * 8000), -32767, 32767); a[i * 4 + 2] = clamp(Math.round(p[2] * 100), 0, 32767); a[i * 4 + 3] = Math.round((p[3] ?? 0.5) * 1000); });
     return { i: s.id, t: s.tool, c: s.color, z: Math.round(s.size * 1000) / 1000, f: s.fx, k: s.tint, h: s.head ? 1 : undefined, q: s.pt, e: s.seed, l: s.L0 ? Math.round(s.L0 * 1e4) / 1e4 : undefined, b: Math.round(((s.startBeat || 0) - b0) * 4) / 4 || undefined, p: b64(new Uint8Array(a.buffer)) };
   });
-  return JSON.stringify({ v: 2, set: st.set, mix: { ...mix }, strokes });
+  // b0: where the first stroke began in the long cycle of the piece (768 beats holds every form, progression and
+  // pattern turn), so a clip always lines up with the drums the way it did when it was kept (v46)
+  return JSON.stringify({ v: 2, set: st.set, mix: { ...mix }, b0: ((b0 % 768) + 768) % 768, strokes });
 }
 export function unpackState(json) {
-  const o = JSON.parse(json), S = sessionNow(), sb = Math.ceil(beatAt(S));
+  // v46: strokes start at a fixed place in the 768-beat cycle (the one saved, or its beginning for older clips), not
+  // on whatever beat comes next: that made a clip sound different every time it was played or loaded
+  const o = JSON.parse(json), S = sessionNow(), B = beatAt(S), tempo = o.set.tempo || score.tempo;
+  let sb = Math.floor(B / 768) * 768 + (o.b0 || 0); if (sb > B) sb -= 768;
   const strokes = o.strokes.map(s => {
     const by = unb64(s.p), a = new Int16Array(by.buffer, by.byteOffset, by.length / 2), pts = [];
     for (let i = 0; i < a.length; i += 4) pts.push([a[i] / 8000, a[i + 1] / 8000, a[i + 2] / 100, a[i + 3] / 1000]);
-    return { id: s.i, tool: s.t, color: s.c, size: s.z, fx: s.f, tint: s.k, head: s.h ? true : undefined, pt: s.q, seed: s.e, L0: s.l, pts, start: S + (s.b || 0) * 60 / score.tempo, startBeat: sb + (s.b || 0) };   // b: its start relative to the clip's first stroke, so loops keep their offsets
+    return { id: s.i, tool: s.t, color: s.c, size: s.z, fx: s.f, tint: s.k, head: s.h ? true : undefined, pt: s.q, seed: s.e, L0: s.l, pts, start: S + (sb + (s.b || 0) - B) * 60 / tempo, startBeat: sb + (s.b || 0) };   // b: its start relative to the clip's first stroke, so loops keep their offsets
   });
   // Before v24 (clip version 2) Size only applied in free mode
   if ((o.v || 1) < 2 && o.set.mode !== 'free') o.set.fscale = 50;
@@ -123,15 +128,12 @@ export const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentC
 export function renderClips() {
   const grid = $('clipGrid');
   grid.innerHTML = '';
-  $('clipCount').textContent = clips.length ? clips.length + (clips.length === 1 ? ' clip' : ' clips') : '';
   $('nowBar').hidden = !preview;
   if (preview) $('nowText').innerHTML = `Playing <b></b>. Your work is untouched.`, $('nowText').querySelector('b').textContent = preview.name;
   if (!clipsLoaded) { grid.innerHTML = '<div class="empty">Loading your clips…</div>'; return; }
   if (clipsError) { grid.innerHTML = '<div class="empty"></div>'; grid.firstChild.textContent = clipsError; return; }
   if (!clips.length) { grid.innerHTML = '<div class="empty">No clips yet. Tap the clip button at the top whenever you like what you hear.</div>'; return; }
   for (const c of clips) {
-    let set = {};
-    try { set = JSON.parse(c.data).set || {}; } catch (e) {}
     const on = preview && preview.id === c.id;
     const card = document.createElement('div');
     card.className = 'clipcard' + (on ? ' playing' : '');
@@ -139,16 +141,15 @@ export function renderClips() {
       <div class="cbtns"><button class="icon" aria-label="${on ? 'Stop' : 'Play'}">${on ? ICON_STOP : ICON_PLAY}</button><button class="grow">Load</button><button class="icon" aria-label="Export">${ICON_EXPORT}</button><button class="icon del" aria-label="Delete">${ICON_TRASH}</button></div>`;
     card.querySelector('img').src = c.thumb || '';
     card.querySelector('b').textContent = c.name;
-    const modeName = (MODES.find(m => m.id === set.mode) || { name: '' }).name;
-    card.querySelector('.cmeta span').textContent = `Map ${String(set.map ?? 0).padStart(3, '0')} · ${set.tempo ?? ''} BPM · ${modeName} · ${ago(c.at)}`;
+    card.querySelector('.cmeta span').textContent = ago(c.at);
     const [pb, lb, eb, db] = card.querySelectorAll('.cbtns button');
     pb.addEventListener('click', () => on ? endPreview() : startPreview(c));
     lb.addEventListener('click', () => loadClip(c));
     eb.addEventListener('click', () => { startPreview(c); openExport(); });
     db.addEventListener('click', () => {
       if (db.classList.contains('armed')) { deleteClip(c); return; }
-      db.classList.add('armed'); db.textContent = 'Delete?';
-      setTimeout(() => { if (db.isConnected) { db.classList.remove('armed'); db.innerHTML = ICON_TRASH; } }, 2500);
+      db.classList.add('armed'); db.setAttribute('aria-label', 'Tap again to delete');   // the bin turns red in place: no text, so it stays inside the card
+      setTimeout(() => { if (db.isConnected) { db.classList.remove('armed'); db.setAttribute('aria-label', 'Delete'); } }, 2500);
     });
     grid.appendChild(card);
   }

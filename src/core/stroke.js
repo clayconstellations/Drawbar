@@ -43,6 +43,15 @@ export function smoothPts(p, passes) {
 }
 export const speedN = v => clamp(v / 2.5, 0, 1);
 export const NEON_W = 0.0068, BEAD_R = 0.0042;
+// The grid a kept clip stores a stroke on. New strokes are put on it as they are finished, so a clip plays exactly
+// what the canvas played (v46: the rounding used to happen only on keeping, and changed the music a little).
+export function snapStroke(s) {
+  for (const p of s.pts) { p[0] = clamp(Math.round(p[0] * 8000), -32767, 32767) / 8000; p[1] = clamp(Math.round(p[1] * 8000), -32767, 32767) / 8000; p[2] = clamp(Math.round(p[2] * 100), 0, 32767) / 100; p[3] = Math.round((p[3] ?? 0.5) * 1000) / 1000; }
+  s.size = Math.round(s.size * 1000) / 1000;
+  if (s.L0) s.L0 = Math.round(s.L0 * 1e4) / 1e4;
+  if (s.startBeat != null) s.startBeat = Math.round(s.startBeat * 4) / 4;
+  return s;
+}
 export function prepare(s) {
   if (s.pts.length < 2) { const q = s.pts[0]; s.pts.push([q[0] + 0.004, q[1], q[2] + 0.12, q[3]]); }
   s.color = clamp(s.color | 0, 0, MATS.length - 1);

@@ -62,14 +62,19 @@
       </section><div class="group" id="fxGroup" hidden><div class="seg fx" id="fxSeg" role="group" aria-label="Effect"><button data-v="smear">Smear</button><button data-v="jitter">Jitter</button></div></div></div>
     <div class="slot" id="colorGroup"><div class="swatches" id="colors"></div></div>
   </aside>
-  <aside class="pane" id="playPane" aria-label="Sound controls and modulation">
+  <aside class="pane" id="playPane" aria-label="Sound controls">
     <section class="knobs sound" id="knobRow" aria-label="Sound controls: these change the music only, not the drawing" title="These change the music only, not the drawing">
         <div class="kwrap big"><div class="kn big" id="knDensity" role="slider" tabindex="0" aria-label="Density" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Density</span></div>
         <div class="kwrap big"><div class="kn big" id="knProb" role="slider" tabindex="0" aria-label="Probability" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Probability</span></div>
         <div class="kwrap big"><div class="kn big" id="knSpace" role="slider" tabindex="0" aria-label="Space" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Space</span></div>
         <div class="kwrap big"><div class="kn big" id="knTone" role="slider" tabindex="0" aria-label="Tone" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Tone</span></div>
       </section>
-    <div class="modedit" id="modEditor">
+    <div class="playrow2">
+      <div class="seg" id="instSeg" role="group" aria-label="Instruments"><button id="inst-tones" data-v="tones">Tones</button><button id="inst-drums" data-v="drums">Drums</button><button id="inst-both" data-v="both">Both</button></div>
+      <div class="lvls"><div class="kwrap"><div class="kn" id="volTones" role="slider" tabindex="0" aria-label="Tones level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Tones level</span></div>
+      <div class="kwrap"><div class="kn" id="volDrums" role="slider" tabindex="0" aria-label="Drums level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Drums level</span></div></div>
+    </div>
+    <div class="modedit" id="modEditor" hidden>
       <div class="modhead">
         <button id="modOn" class="toggle modon" aria-pressed="false" title="Modulate this knob"><span id="modName">Density</span></button>
         <div class="seg mini" id="modShape" role="group" aria-label="Shape"></div>
@@ -83,7 +88,7 @@
   <div class="tabbar" id="tabBar"><div class="seg tabseg" id="tabSeg" role="group" aria-label="Controls shown"><button data-v="draw" aria-pressed="true">Draw</button><button data-v="play" aria-pressed="false">Play</button></div></div>
 
   <section class="clips" id="clipsPage" hidden aria-label="Clips">
-    <div class="chead"><h2>Clips</h2><span class="count" id="clipCount"></span><button id="exportBtn">Export this drawing</button><button id="clipsBack">Back to canvas</button></div>
+    <div class="chead"><h2>Clips</h2><span class="grow"></span><button id="exportBtn">Export current</button><button id="clipsBack">Back to canvas</button></div>
     <div class="nowbar" id="nowBar" hidden><canvas id="nowCv" width="128" height="128"></canvas><span id="nowText"></span><button id="nowExport">Export</button><button id="nowStop">Stop</button></div>
     <div class="clipgrid" id="clipGrid"></div>
   </section>
@@ -103,13 +108,8 @@
 <div class="settings" id="settings" role="dialog" aria-label="Preferences" hidden>
   <div class="shead"><h3>Full screen</h3><button id="closeSettings" class="icon" aria-label="Close preferences"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="vrow"><button id="visualBtn">Full screen</button><div class="seg" id="shapeSeg" role="group" aria-label="Full screen shape"><button data-v="circle">Circle</button><button data-v="wide">Fill</button></div></div>
-  <label class="srow" for="prLight">Light mode<span class="switch"><input type="checkbox" id="prLight"><span></span></span></label>
   <h3>Drawing</h3>
   <label class="srow" for="prSmooth">Smooth lines<span class="switch"><input type="checkbox" id="prSmooth"><span></span></span></label>
-  <h3>Sounds</h3>
-  <div class="seg" id="instSeg" role="group" aria-label="Instruments"><button id="inst-tones" data-v="tones">Tones</button><button id="inst-drums" data-v="drums">Drums</button><button id="inst-both" data-v="both">Both</button></div>
-  <h3>Level</h3>
-  <div class="vrow vols"><div class="kwrap"><div class="kn" id="volTones" role="slider" tabindex="0" aria-label="Tones volume" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Tones</span></div><div class="kwrap"><div class="kn" id="volDrums" role="slider" tabindex="0" aria-label="Drums volume" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Drums</span></div></div>
   <h3>MIDI out</h3>
   <label class="srow" for="prMidi">Send MIDI<span class="switch"><input type="checkbox" id="prMidi"><span></span></span></label>
   <div class="srow">Port<select id="midiPort" class="pick" aria-label="MIDI port"></select></div>

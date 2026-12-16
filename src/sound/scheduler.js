@@ -4,7 +4,7 @@ import { fs } from '../canvas/index.js';
 import { clamp, fold, hash32, hashFrac, lerp, mod, mtof, mulberry32 } from '../core/math.js';
 import { live, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
-import { ARR, LANES, euclid } from './arranger.js';
+import { ARR, LANES, euclid, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv } from './graph.js';
 import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
 import { MAP } from './maps.js';
@@ -55,10 +55,14 @@ export function playEvent(lane, ev, S) {
     // Free mode turning: each note is read from where its point has turned to. Higher on screen bends it up, and it drifts across the stereo field
     ev = { ...ev, shift: (ev.shift || 0) + Math.round(Math.max(MAP.hy, 0.35) * (ev.y - ev._ry) / 2 * fs() * MAP.span * MAP.rot.pitch), pan: lerp(ev.pan, clamp(ev._rx * fs(), -1, 1) * 0.6, MAP.rot.pan) };
   }
-  const bright = ARR.P.bright * MAP.colorMod[toneIdx(ev.s) % 7].bright * toneEnv(inst);
+  // Tubes: the brush's knobs, as this map reads them (v46)
+  const tf = tubeFeed(ev.s);
+  if (tf) ev = { ...ev, shift: (ev.shift || 0) + Math.round(2.4 * (tf.deg || 0)), pan: clamp((ev.pan || 0) + 0.5 * (tf.pan || 0), -1, 1), w: ev.w * Math.pow(2, 0.6 * (tf.vel || 0)) };
+  const tdur = tf && tf.len ? clamp(dur * Math.pow(2, tf.len), 0.06, 4) : dur;
+  const bright = ARR.P.bright * MAP.colorMod[toneIdx(ev.s) % 7].bright * toneEnv(inst) * (tf && tf.bright ? Math.pow(2, 0.9 * tf.bright) : 1);
   const hz = fold(mtof(lineNote(ev, inst, beatAt(S))));   // the beat decides which notes are in play (maps with active notes)
-  midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, dur);   // the same pitch the built-in voice plays, on that voice's channel
-  voice(inst, hz, t, ev.w * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' ? Math.max(dur, 1.2) : dur, ev.pan, bright, ev.s);
+  midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, tdur);   // the same pitch the built-in voice plays, on that voice's channel
+  voice(inst, hz, t, ev.w * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' ? Math.max(tdur, 1.2) : tdur, ev.pan, bright, ev.s);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
 // what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.

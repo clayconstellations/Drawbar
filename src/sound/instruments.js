@@ -5,6 +5,7 @@ import { MAP } from './maps.js';
 import { live } from '../core/state.js';
 import { N } from './nodes.js';
 import { pieceTrim } from './trim.js';
+import { world } from '../worlds/index.js';
 
 export let voiceEnds = [];
 export const resetVoices = () => { voiceEnds = []; lowEnds = []; seqEnds = []; swEnds = []; waves.clear(); pWaves.clear(); };
@@ -189,7 +190,9 @@ export function drumHit(piece, t, v, open, tw) {
   } else if (piece === 0) {
     let dest = out;
     if (K.drive > 0.12) { const ws = actx.createWaveShaper(); ws.curve = driveCurve(K.drive); ws.connect(out); dest = ws; }
-    const f1 = kit === 'electro' ? kick : kick * 1.1;
+    // v46: the kick sits on the key note (it was a tenth above it outside the electro kit, between two notes), or in
+    // some maps on the fifth above, where the scale has one
+    const f1 = world().legacy ? (kit === 'electro' ? kick : kick * 1.1) : MAP.kickFifth && sc.includes(7) ? pcHz(rt + 7, 40) : kick;
     // Longer, deeper kicks carry more energy, so they're turned down to sit at the same level as short ones
     const kd = K.dec * (kit === 'electro' ? 1.25 : 0.75);
     tone(f1 * K.mul, f1, K.sweep, kd, v * 0.78 * clamp(Math.sqrt(0.3 / kd), 0.6, 1.1), K.tri ? 'triangle' : 'sine', dest);
@@ -328,7 +331,7 @@ export function seqVoice(Q, hz, t, vel, dur, pan) {
   seqEnds = seqEnds.filter(e => e > now);
   if (seqEnds.length > 14) return;
   while (hz > 2600) hz /= 2;
-  const src = [], out = gain(1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.36 : 0.24), dec = Q.dec, end = t + dur + dec * 4 + 0.05;
+  const src = [], out = gain(1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.36 : 0.15)   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
   out.connect(pn).connect(N.linesBus);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.setTargetAtTime(0, t + 0.002 + dur * 0.5, dec / 2);
   g.connect(out);
@@ -366,7 +369,7 @@ export function swellVoice(W, hzs, t, dur, w, beatSec) {
   } else if (W.kind === 'air') {
     const n = noiseSrc(), bp = filt('bandpass', 800, 0.6), up = W.bend >= 0, span = 2 + Math.abs(W.bend) / 6;
     bp.frequency.setValueAtTime(up ? 6500 / Math.pow(2, span) : 6500, t); bp.frequency.exponentialRampToValueAtTime(up ? 6500 : 6500 / Math.pow(2, span), end);
-    n.connect(bp).connect(out); src.push(n); rise(out.gain, w * W.lvl * 0.2);
+    n.connect(bp).connect(out); src.push(n); rise(out.gain, w * W.lvl * 0.15);
   } else {
     const lp = filt('lowpass', 300, 1.2), top = 1500 + 7000 * live.tone;
     lp.frequency.setValueAtTime(250, t); lp.frequency.exponentialRampToValueAtTime(top, end);

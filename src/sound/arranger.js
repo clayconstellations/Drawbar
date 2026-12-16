@@ -95,16 +95,27 @@ function effectPass(cands, steps) {
 function assignVoices(lanes) {
   if (world().legacy || !MAP.voices) return;
   for (const lane of lanes) if (lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'seq' && lane.role !== 'swell' && lane.role !== 'chord') for (const ev of lane.events) {
-    const f = ev.s._f;
+    const f = ev.s._f, tf = tubeFeed(ev.s);
     let best = 0, top = -1e9;
     for (let v = 0; v < MAP.voices.length; v++) {
       const W = MAP.vw[v];
       let sc = W[11] * 0.5 + W[9] * (ev.h - 0.5) * 2.4 + W[10] * 0.8 * Math.sin(TAU * (ev.ph * MAP.vk[v] + MAP.vph[v]));
       for (let i = 0; i < 7; i++) sc += W[i] * (f[i] - 0.4) * 0.9;
+      if (tf && tf.voice) sc += MAP.tube.vb[v] * tf.voice * 1.4;
       if (sc > top) { top = sc; best = v; }
     }
     ev.inst = MAP.voices[best]; ev.vi = best;
   }
+}
+// Tubes (v46): what the brush's four knobs do to the notes of a stroke drawn with them. The map decides what each knob
+// feeds (MAP.tube); the knob's distance from its middle is how much.
+export function tubeFeed(s) {
+  const p = s.pt;
+  if (!p || p.shade == null || !MAP.tube || world().legacy) return null;
+  if (s._tf && s._tf.n === MAP.n) return s._tf;
+  const o = { n: MAP.n };
+  ['shade', 'gloss', 'depth', 'sheen'].forEach((k, i) => { const x = clamp(((p[k] ?? 50) - 50) / 50, -1, 1), to = MAP.tube.to[i]; o[to] = (o[to] || 0) + x * MAP.tube.amt[i]; });
+  return s._tf = o;
 }
 export function arrange() {
   // Strokes hidden under newer ones are out of the music too
@@ -440,8 +451,8 @@ export function buildSeq(S, P) {
     if (!euclid(k, 16, st % 16, rot + (st >> 4 ? Q.rot2 : 0))) continue;
     const e = { ph: swung(st, P), w: st % Q.grp === 0 ? 0.75 : 0.45, s: src[st >> 4], deg: Math.round(C[st >> 4]((st % 16) / 16 * Q.cyc) * Q.span), len: 0.8 / 32, pan: (st % 2 ? 1 : -1) * Q.pan * (0.4 + 0.6 * hashFrac(sig, st, 0x66)), cyc: Q.every > 1 ? [Q.every, hashFrac(sig, st >> 3, 0x67) < 0.5 ? 0 : 1] : undefined };
     ev.push(e);
-    // now and then a note is followed at once by a quieter one, a thirty-second later
-    if (hashFrac(sig, st, 0x65) < Q.ratP) ev.push({ ...e, ph: e.ph + 0.5 / 32, w: e.w * 0.6, len: 0.4 / 32 });
+    // now and then a note is followed at once by a quieter one, a thirty-second later (not the bell-like FM: v46)
+    if (Q.type !== 'fm' && hashFrac(sig, st, 0x65) < Q.ratP) ev.push({ ...e, ph: e.ph + 0.5 / 32, w: e.w * 0.6, len: 0.4 / 32 });
   }
   return { role: 'seq', base: 'beat', period: 8, origin: 0, events: ev };
 }
@@ -457,8 +468,12 @@ export function buildChords(S, P) {
   const z = (v, k) => clamp(Math.floor(v * k), 0, k - 1);
   const F = [n, z(hm / n, 5), z(len / 12, 6), hues.size, Math.round(patternAmount() * 6) * 8 + (mirrored() ? 4 : 0) + (score.mode === 'free' ? 0 : score.mode === 'kaleido' ? 1 : 2), z(score.fscale / 101, 5), Math.round(strokePhase(S[n - 1]) * 8)];
   const count = clamp(C.count + (n >= 5 ? 1 : 0), 2, 4), list = [];
+  // v46: no chord on a degree whose fifth is diminished in the selected scale (the home note always stays)
+  const sc = MAP.scale, L = sc.length, q = x => Math.round(x * L / 7), semi = d => 12 * Math.floor(d / L) + sc[mod(d, L)];
+  let ok = C.roots.filter((r, i) => i === 0 || semi(q(r) % L + q(4)) - semi(q(r) % L) !== 6);
+  if (ok.length < 2) ok = C.roots;
   for (let k = 0, prev = -1; k < count; k++) {
-    let pool = C.roots.filter(r => r !== prev); if (k === count - 1 && pool.length > 1) pool = pool.filter(r => r !== C.roots[0]);   // no chord twice running, round the turn included
+    let pool = ok.filter(r => r !== prev); if (k === count - 1 && pool.length > 1) pool = pool.filter(r => r !== C.roots[0]);   // no chord twice running, round the turn included
     const r = k === 0 ? C.roots[0] : pool[hash32(MAP.n, 0xc40 + k, F[k % 7], F[(k * 2 + 3) % 7]) % pool.length];   // the first chord sits on the pool's home note
     list.push({ r, steps: C.types[hash32(MAP.n, 0xc80 + k, F[(k + 2) % 7], F[(k * 2 + 5) % 7]) % C.types.length], inv: [0, 0, 1, 2][hash32(MAP.n, 0xcc0 + k, F[1], F[5]) % 4] });
     prev = r;

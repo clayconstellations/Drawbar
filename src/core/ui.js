@@ -17,13 +17,14 @@ import { accent } from '../worlds/index.js';
 import { switchWorld } from './settings.js';
 import { TABS, WORLDS, world } from '../worlds/index.js';
 import { syncMod } from './modui.js';
+import { closeMenu, pickFrom, place, syncPicks } from './menu.js';
 import { applyMidiMute, midi, midiEnable, midiPanic, midiPort } from '../sound/midi.js';
 
 export const mapInput = $('mapInput');
 // The chip in the top bar: map number and tempo, always in view. Tapping it opens the song sheet (map and dice,
 // tempo, loop timing, key, scale): things decided early and revisited now and then.
 export const syncChip = () => { $('chipMap').textContent = mapInput.value || String(score.map).padStart(3, '0'); $('chipBpm').textContent = score.tempo; };
-export const openSong = open => { $('songSheet').hidden = !open; $('songBtn').setAttribute('aria-expanded', String(open)); };
+export const openSong = open => { closeMenu(); $('songSheet').hidden = !open; if (open) { $('songSheet').style.right = 'auto'; place($('songSheet'), $('songBtn')); }   /* under its chip, wherever the chip is (v46) */ $('songBtn').setAttribute('aria-expanded', String(open)); };
 // Draw / Play (a phone shows one at a time; a wide screen shows both and ignores this)
 export function setTab(tab) { ui.tab = tab; const a = $('app'); a.classList.toggle('tab-play', tab === 'play'); a.classList.toggle('tab-draw', tab !== 'play'); for (const b of $('tabSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === tab)); requestAnimationFrame(layout); }
 // A wide screen shows both panes, either side of the drawing (the CSS reads the .wide class)
@@ -33,8 +34,14 @@ let lastTool = 'glow', wasOn = false;
 export const change = fn => { checkpoint(); fn(); rebuild(); syncUI(); };
 // Preferences
 export const settings = $('settings');
-export const openSettings = open => { settings.hidden = !open; for (const b of document.querySelectorAll('.cogbtn')) b.setAttribute('aria-expanded', String(open)); };
-export const applyLight = () => document.documentElement.classList.toggle('light', !!prefs.light);
+// Preferences fill the screen below the top row of buttons (v46); the row itself stays in reach
+export function fitSettings() {
+  const r = document.querySelector('.bar1').getBoundingClientRect(), T = Math.round(r.bottom + 6), X = Math.round(r.right + 8);
+  settings.style.paddingTop = T + 14 + 'px';
+  settings.style.clipPath = X >= innerWidth - 24 ? `inset(${T}px 0 0 0)` : `polygon(0 ${T}px, ${X}px ${T}px, ${X}px 0, 100% 0, 100% 100%, 0 100%)`;
+}
+export const openSettings = open => { if (open) fitSettings(); closeMenu(); settings.hidden = !open; for (const b of document.querySelectorAll('.cogbtn')) b.setAttribute('aria-expanded', String(open)); };
+export const applyLight = () => document.documentElement.classList.remove('light');   // light mode is no longer offered (v46)
 export const showGlide = () => { $('prGlide').value = prefs.glide; $('prGlideOut').textContent = (prefs.glide / 1000).toFixed(1) + ' s'; };
 export function applyView() {
   for (const b of $('shapeSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === prefs.shape));
@@ -53,11 +60,7 @@ export function setVisual(on) {
 export function openStyles(open) {
   const list = $('worldTabs');
   list.hidden = !open; $('styleBtn').setAttribute('aria-expanded', String(open));
-  if (open) {   // the list sits above its button, kept on screen
-    const r = $('styleBtn').getBoundingClientRect(), w = list.offsetWidth, h = list.offsetHeight;
-    list.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
-    list.style.top = Math.max(8, r.top - h - 6) + 'px';
-  }
+  if (open) place(list, $('styleBtn'));   // under its button (v46)
 }
 export function syncSound() {
   const on = (playing || (!audioReady && wantPlay)) && !paused;
@@ -88,7 +91,7 @@ export function syncUI() {
       for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.v === o.shape));
       if (O.knobs) tubeKnobs.forEach(k => k.draw()); else ptKnob.draw();
     } }
-  $('keySel').value = score.key; $('scaleSel').value = score.scale;
+  $('keySel').value = score.key; $('scaleSel').value = score.scale; syncPicks();
   for (const b of $('fxSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === score.fx));
   $('styleName').textContent = w.name;
   for (const md of MODES) $('mode-' + md.id).hidden = md.id === 'free' || !w.modes.includes(md.id);
@@ -154,6 +157,7 @@ export function initControls() {
   $('styleBtn').addEventListener('click', () => openStyles($('worldTabs').hidden));
   document.addEventListener('pointerdown', e => { if (!$('worldTabs').hidden && !e.target.closest('.stylewrap')) openStyles(false); });
   // Key and scale
+  for (const id of ['keySel', 'scaleSel', 'midiPort']) pickFrom($(id));
   $('keySel').addEventListener('change', e => change(() => { score.key = +e.target.value; applyKeyScale(); }));
   $('scaleSel').addEventListener('change', e => change(() => { score.scale = +e.target.value; applyKeyScale(); }));
   // Points brush: shape and size variety, kept on each stroke as it is drawn
@@ -211,7 +215,7 @@ export function initControls() {
   $('clipsBack').addEventListener('click', () => showPage('canvas'));
   $('nowStop').addEventListener('click', endPreview);
   $('nowExport').addEventListener('click', openExport);
-  $('exportBtn').addEventListener('click', openExport);
+  $('exportBtn').addEventListener('click', () => { if (preview) endPreview(); openExport(); });   // "Export current": what is on the canvas, kept as a clip or not
 
   // BPM box: drag up or down
   {
@@ -253,16 +257,17 @@ export function initControls() {
   mapInput.addEventListener('blur', () => { if (!anim) mapInput.value = String(score.map).padStart(3, '0'); });
 
   $('songBtn').addEventListener('click', () => openSong($('songSheet').hidden));
-  document.addEventListener('pointerdown', e => { if (!$('songSheet').hidden && !$('songSheet').contains(e.target) && !e.target.closest('#songBtn')) openSong(false); });
+  document.addEventListener('pointerdown', e => { if (!$('songSheet').hidden && !$('songSheet').contains(e.target) && !e.target.closest('#songBtn') && !e.target.closest('.menu')) openSong(false); });
   $('tabSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) setTab(v); });
   setTab('draw'); placeKnobs(); wideMq.addEventListener('change', () => { placeKnobs(); requestAnimationFrame(layout); });
   for (const b of document.querySelectorAll('.cogbtn')) b.addEventListener('click', () => openSettings(settings.hidden));
   $('closeSettings').addEventListener('click', () => openSettings(false));
-  document.addEventListener('pointerdown', e => { if (!settings.hidden && !settings.contains(e.target) && !e.target.closest('.cogbtn')) openSettings(false); });
+  document.addEventListener('pointerdown', e => { if (!settings.hidden && !settings.contains(e.target) && !e.target.closest('.cogbtn') && !e.target.closest('.menu')) openSettings(false); });
+  window.addEventListener('resize', () => { if (!settings.hidden) fitSettings(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { openSettings(false); openSong(false); openStyles(false); $('exportDlg').hidden = true; setVisual(false); } });
   // Light mode turns every colour in the app over (dark to light, hues kept). Picture only: the sound never changes.
   applyLight();
-  for (const [id, k] of [['prMap', 'rMap'], ['prKey', 'rKey'], ['prScale', 'rScale'], ['prTempo', 'rTempo'], ['prMode', 'rMode'], ['prFolds', 'rFolds'], ['prSmooth', 'smooth'], ['prLight', 'light']]) {
+  for (const [id, k] of [['prMap', 'rMap'], ['prKey', 'rKey'], ['prScale', 'rScale'], ['prTempo', 'rTempo'], ['prMode', 'rMode'], ['prFolds', 'rFolds'], ['prSmooth', 'smooth']]) {
     $(id).checked = !!prefs[k];
     $(id).addEventListener('change', e => { prefs[k] = e.target.checked; savePrefs(); applyLight(); });
   }
@@ -271,7 +276,7 @@ export function initControls() {
     const show = msg => {
       $('prMidi').checked = midi.on; $('prMidiMute').checked = !!prefs.midiMute; $('prMidiClock').checked = !!prefs.midiClock;
       $('midiPort').innerHTML = midi.outs.map(o => `<option value="${o.id}">${o.name.replace(/[<>&"]/g, '')}</option>`).join('') || '<option value="">None found</option>';
-      $('midiPort').value = prefs.midiPort || ''; $('midiPort').disabled = !midi.on || !midi.outs.length;
+      $('midiPort').value = prefs.midiPort || ''; $('midiPort').disabled = !midi.on || !midi.outs.length; syncPicks();
       $('midiNote').textContent = msg || midi.err || HELP;
     };
     const turn = async on => { prefs.midi = on; savePrefs(); show(await midiEnable(on, () => show())); };

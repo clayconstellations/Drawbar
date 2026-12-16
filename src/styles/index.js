@@ -65,4 +65,5 @@ function tintStep(c) {
 // Tube strokes (v42): each of the four look knobs counts as below or above its middle, so a stroke's settings move it
 // on by 0 to 15 places, as a choice among sixteen brushes would
 const tubeStep = p => p && p.shade != null ? (p.shade >= 50 ? 1 : 0) + (p.gloss >= 50 ? 2 : 0) + (p.depth < 50 ? 4 : 0) + (p.sheen >= 50 ? 8 : 0) : 0;
-export const toneIdx = s => (s.tint ? s.color + tintStep(s.tint) : s.color) + tubeStep(s.pt);
+// v46: the Tubes knobs no longer count as a choice among sixteen brushes; each map reads them in its own way (tubeFeed in arranger.js)
+export const toneIdx = s => s.tint ? s.color + tintStep(s.tint) : s.color;
