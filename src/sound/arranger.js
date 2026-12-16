@@ -233,7 +233,7 @@ export function arrange() {
     lanes.push({ role: 'loop', base, period, origin, events: r.keep, gate: isNewest || G === 1 ? null : bar => mod(Math.floor(bar / 2), G) === j % G, gateBeats: isNewest || G === 1 ? 0 : 8 * G });
   });
   // Index events so density can thin them in a repeatable pattern
-  for (const lane of lanes) { lane.events.sort((a, b) => a.ph - b.ph); lane.events.forEach((e, i) => e.idx = i); }
+  for (const lane of lanes) { lane.events.sort((a, b) => a.ph - b.ph); lane.events.forEach((e, i) => e.idx = i); const lead = {}; for (const e of lane.events) if (e.grp) { if (lead[e.grp] == null) lead[e.grp] = e.idx; e.gidx = lead[e.grp]; } }
   assignVoices(lanes);
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
   const overflow = dropped / Math.max(kept + dropped, 1e-6);
@@ -358,7 +358,11 @@ export function buildDrums(list, P, solo) {
   }
   if (X.roll) {
     // The roll: thirty-second notes up to the end of the second bar, from quiet to full. In some maps only every other time round.
-    for (let q = 0; q < X.roll; q++) ev.push({ ph: (32 - (X.roll - q) / 2) / 32, piece: 1, w: pcs[1].v * (0.22 + 0.78 * (q + 1) / X.roll), s: list[0], open: false, cyc: X.rollEvery > 1 ? [X.rollEvery, X.rollEvery - 1] : undefined });
+    // v44: on the turns when the roll sounds, any other snare inside it rests (swung ghosts made the roll limp), and
+    // the roll is kept or dropped whole by Density and Probability (grp), never note by note
+    const r0 = (32 - X.roll / 2) / 32 - 1e-6, rE = X.rollEvery > 1 ? X.rollEvery : 1;
+    for (const e of ev) if (e.piece === 1 && e.ph >= r0) e.not2 = [rE, rE - 1];
+    for (let q = 0; q < X.roll; q++) ev.push({ grp: 'roll', ph: (32 - (X.roll - q) / 2) / 32, piece: 1, w: pcs[1].v * (0.22 + 0.78 * (q + 1) / X.roll), s: list[0], open: false, cyc: X.rollEvery > 1 ? [X.rollEvery, X.rollEvery - 1] : undefined });
   }
   // Some maps (MAP.form): the turn before the end of the form loses its kick and snare
   const Fm = MAP.form;

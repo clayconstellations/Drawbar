@@ -246,12 +246,12 @@ export function swellBus() {
 }
 export function applyVibe(tc = 0.25) {
   if (!audioReady || !N.vibeIn) return;
-  const V = MAP.vibe, t = actx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, t, tc), tg = new Set(V.targets);
-  for (const f of FAMS) if (f !== 'drums' && f !== 'drones') { const on = tg.has(f); set(N.fam[f].send.gain, on ? 1 : 0); set(N.fam[f].dry.gain, on ? 0 : 1); }
+  const V = MAP.vibe, t = actx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, t, tc), tg = new Set(V.targets), LU = world().legacy ? null : MAP.lush;
+  for (const f of FAMS) if (f !== 'drums' && f !== 'drones') { const on = tg.has(f) || !!(LU && LU.lossy && LU.all); set(N.fam[f].send.gain, on ? 1 : 0); set(N.fam[f].dry.gain, on ? 0 : 1); }
   set(N.vSat.wet.gain, V.sat * 0.9); set(N.vSat.dry.gain, 1 - V.sat * 0.75);
   set(N.vPh.wet.gain, V.phaser); set(N.phLfo.frequency, V.phRate); set(N.phDepth.gain, V.phBase * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, V.phBase * (1 + i * 0.7)));
-  set(N.vLossy.wet.gain, V.lossy); set(N.vLossy.dry.gain, 1 - V.lossy);
-  for (const [key, semi] of [['up', 12], ['down', -12], ['fifth', 7]]) { const amt = V.harm ? V.harm[key] : 0; if (amt > 0 || N.sh['h' + key]) set(shifter('h' + key, semi, N.vibeTap, N.wet).gain, amt); }
+  { const ly = Math.max(V.lossy, LU ? LU.lossy : 0); set(N.vLossy.wet.gain, ly); set(N.vLossy.dry.gain, 1 - ly); }
+  for (const [key, semi] of [['up', 12], ['down', -12], ['fifth', 7]]) { const amt = (V.harm ? V.harm[key] : 0) * (key === 'fifth' && !world().legacy ? 0.5 : 1);   /* v44: the fifth copy is halved: it clashed in most scales (map 198) */ if (amt > 0 || N.sh['h' + key]) set(shifter('h' + key, semi, N.vibeTap, N.wet).gain, amt); }
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);
@@ -265,14 +265,14 @@ export function applyVibe(tc = 0.25) {
 export function applyAudio(tc = 0.25) {
   if (!audioReady || !ARR) return;
   const t = actx.currentTime, A = ARR.amt, P = ARR.P, set = (prm, v) => prm.setTargetAtTime(v, t, tc);
-  const warp = !!MAP.warp, dFb = Math.max(0.2 + A.delay * 0.35, warp ? 0.45 : 0);   // warp maps: the delay must be there to be bent
+  const warp = !!MAP.warp, LU = world().legacy ? null : MAP.lush, dFb = Math.max(0.2 + A.delay * 0.35, warp ? 0.45 : 0, LU && LU.delay ? LU.fb : 0);   // warp maps: the delay must be there to be bent
   N._base = { delay: 0.1 + A.delay * 0.45, reverb: P.wet, gran: A.granular * 0.6, shim: A.shimmer * 0.45 };
   set(N.melRev.gain, P.wet);
-  set(N.dlySend.gain, Math.max(0.1 + A.delay * 0.45, warp ? 0.32 : 0)); N.dFbBase = dFb;
+  set(N.dlySend.gain, Math.max(0.1 + A.delay * 0.45, warp ? 0.32 : 0, LU ? LU.delay : 0)); N.dFbBase = dFb;
   set(N.tremDepth.gain, A.tremolo * 0.6); set(N.trem.gain, 1 - A.tremolo * 0.3);
   const V = MAP.vibe;   // tape (vibe): wow and flutter even where the map's own effects have none
-  set(N.vibDepth.gain, A.vibrato * 0.00016); set(N.wowDepth.gain, Math.max(A.wow * 0.0011, V.tape * 0.0008)); set(N.flutDepth.gain, Math.max(A.wow * 0.00004, V.tape * 0.00007));
-  set(N.granSend.gain, Math.max(A.granular * 0.6, V.grainfb ? 0.3 : 0)); set(N.shimSend.gain, A.shimmer * 0.45); set(N.smearSend.gain, A.smear * 0.55);
+  set(N.vibDepth.gain, A.vibrato * 0.00016); { const tp = Math.max(V.tape, LU ? LU.tape : 0); set(N.wowDepth.gain, Math.max(A.wow * 0.0011, tp * 0.0008)); set(N.flutDepth.gain, Math.max(A.wow * 0.00004, tp * 0.00007)); }
+  set(N.granSend.gain, Math.max(A.granular * 0.6, V.grainfb ? 0.3 : 0, LU ? LU.gran * 0.6 : 0)); set(N.shimSend.gain, A.shimmer * 0.45); set(N.smearSend.gain, A.smear * 0.55);
   set(N.thinWet.gain, A.thin * 2.2); set(N.thinDry.gain, 1 - A.thin * 0.65);
   set(N.drumFilt.frequency, MAP.dr.busLP); set(N.drumTrim.gain, Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20));
   N.drumShape.curve = driveCurve(MAP.dr.drive);

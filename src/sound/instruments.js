@@ -202,6 +202,9 @@ export function drumHit(piece, t, v, open, tw) {
       if (Sn.dust > 0.2) { const ws = actx.createWaveShaper(); ws.curve = driveCurve(Sn.dust); ws.connect(lp); dest = ws; }
     }
     const body = pcHz(rt + sc[Math.min(4, L - 1)], 150) * (1 - 0.22 * Sn.beef) * tn;
+    // v44: the clap snares (three or four bursts) were harsh: their top is rolled off and they are a little quieter
+    const clap = kit !== 'acoustic' && Sn.claps >= 3;
+    if (clap) { const lp = filt('lowpass', 5200, 0.6), g = gain(0.6); lp.connect(g).connect(dest); dest = lp; }
     const nAmt = v * 0.44 * (1 - 0.55 * Sn.tone) * (1 - 0.5 * Sn.rim);
     tone(body * 1.5, body, 0.03, Sn.toneDec * (1 + Sn.beef), v * 0.4 * (0.25 + Sn.tone) * (0.6 + 0.5 * Sn.beef), 'triangle', dest);
     const nClaps = kit === 'acoustic' ? 1 : Sn.claps, gapT = 0.0105;
@@ -241,9 +244,11 @@ function pulseWave(duty) {
   if (!w) { const re = new Float32Array(48), im = new Float32Array(48); for (let n = 1; n < 48; n++) re[n] = 2 * Math.sin(n * Math.PI * k / 50) / (n * Math.PI); w = actx.createPeriodicWave(re, im); pWaves.set(k, w); }
   return w;
 }
+let dCurve = null;
+function distCurve() { if (!dCurve) { dCurve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; dCurve[i] = Math.tanh(2.5 * x) * (1 - 0.15 * x * x); } } return dCurve; }
 function foldCurve(amt) {
   const k = Math.round(amt * 10); let c = fCurves.get(k);
-  if (!c) { c = new Float32Array(1024); for (let i = 0; i < 1024; i++) c[i] = Math.sin((i / 511.5 - 1) * Math.PI * (0.5 + 0.3 * k)); fCurves.set(k, c); }
+  if (!c) { c = new Float32Array(1024); for (let i = 0; i < 1024; i++) c[i] = Math.sin((i / 511.5 - 1) * Math.PI * (0.5 + 0.11 * k));   /* v44: was up to three and a half folds, which was harsh; now at most one and a half */ fCurves.set(k, c); }
   return c;
 }
 export function bassVoice(B, hz, hz2, t, vel, dur, acc) {
@@ -256,7 +261,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc) {
     while (hz < 36) hz *= 2; while (hz2 && hz2 < 36) hz2 *= 2;
     const rel = B.dec, g = gain(0), ws = softClip(B.drive), peak = vel * 0.13;   // set by measurement: a held sub at about the level of the kick's hits
     end = t + dur + rel * 3 + 0.05;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.005); g.gain.setTargetAtTime(peak * 0.8, t + 0.005, 0.2); g.gain.setTargetAtTime(0, t + dur, rel / 2.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.005); g.gain.setTargetAtTime(0, t + 0.005, 0.55 + 0.9 * B.dec); g.gain.setTargetAtTime(0, t + dur, rel / 2.5);   // v44: like an 808, it fades from the moment it lands (to a third in about a second), however long the note
     g.connect(ws).connect(out);
     for (const [mul, amp, type] of [[1, 1, 'sine'], [2, 0.16, 'triangle']]) {
       const o = osc(type, hz * mul), a = gain(amp);
@@ -292,7 +297,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc) {
     else if (kind === 'dual') { add(osc('sawtooth', hz), 1, 0.6); add(osc('sawtooth', hz), 1, 0.6).detune.value = P.spread; }
     else add(osc(kind, hz), 1, kind === 'triangle' ? 1.3 : 1);
     const band = P.filt === 'bandpass', hpf = P.filt === 'highpass';
-    const lp = filt(P.filt, 300, P.filt === 'notch' ? 2 : band ? Math.min(B.res, 4) : hpf ? Math.min(B.res, 7) : B.res), lp2 = P.poles > 1 ? filt(P.filt === 'notch' ? 'lowpass' : P.filt, 300, 0.7) : null, g = gain(0), ws = softClip(B.drive), post = gain(0.36 * (band ? 1.6 : hpf ? 0.8 : 1) * (kind === 'fold' || kind === 'triangle' || kind === 'fm' ? 1.5 : 1));   // far quieter than v42; evened out by measurement
+    const lp = filt(P.filt, 300, P.filt === 'notch' ? 2 : band ? Math.min(B.res, 4) : hpf ? Math.min(B.res, 7) : B.res), lp2 = P.poles > 1 ? filt(P.filt === 'notch' ? 'lowpass' : P.filt, 300, 0.7) : null, g = gain(0), ws = softClip(B.drive), post = gain(0.36 * (band ? 1.6 : hpf ? 0.8 : 1) * (kind === 'fold' ? 0.75 : kind === 'triangle' || kind === 'fm' ? 1.5 : 1) * (P.dist ? 0.8 : 1));   // far quieter than v42; evened out by measurement
     const peak = vel * (kind === 'square' ? 0.15 : 0.18);
     // low-pass and notch rest where the Tone knob puts them; a band-pass or high-pass has to stay near the note or nothing gets through
     const rest = band ? hz * (1 + P.base * (0.5 + 1.5 * live.tone)) : hpf ? hz * 0.35 * P.base : 160 * Math.pow(18, live.tone * 0.9) * P.base;
@@ -304,7 +309,11 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc) {
     }
     if (hz2) for (const [o, mul] of tune) o.frequency.setTargetAtTime(hz2 * mul, t + dur * 0.45, 0.02);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.003); g.gain.setTargetAtTime(peak * 0.75, t + 0.003, 0.08); g.gain.setTargetAtTime(0, t + dur, 0.012);
-    pre.connect(lp); (lp2 ? lp.connect(lp2) : lp).connect(g).connect(ws).connect(post).connect(out);
+    pre.connect(lp);
+    let tail = (lp2 ? lp.connect(lp2) : lp).connect(g).connect(ws);
+    // v44 distortion (some maps): pushed hard into a clipper, then the fizz taken off the top
+    if (P.dist) { const push = gain(3 + 9 * P.dist), cl = actx.createWaveShaper(), back = gain(0.42 / (1 + P.dist)); cl.curve = distCurve(); cl.oversample = '2x'; tail = tail.connect(push).connect(cl).connect(filt('lowpass', 5200 + 3000 * live.tone, 0.6)).connect(back); }
+    tail.connect(post).connect(out);
     if (P.sub) { const o = osc('sine', hz / 2); tune.push([o, 0.5]); src.push(o); o.connect(gain(P.sub * 0.35)).connect(g); }
   }
   src.forEach(o => { o.start(t); o.stop(end); });
@@ -353,11 +362,11 @@ export function swellVoice(W, hzs, t, dur, w, beatSec) {
   const src = [], out = gain(0); out.connect(N.swIn);
   if (W.kind === 'rev' || W.kind === 'dly') {
     if (W.kind === 'dly') N.swDly.delayTime.setTargetAtTime(clamp(W.dt * beatSec, 0.05, 1.9), now, 0.01);
-    rise(W.kind === 'rev' ? N.swRevOut.gain : N.swDlyOut.gain, w * W.lvl * (W.kind === 'rev' ? 2.2 : 1.1));
+    rise(W.kind === 'rev' ? N.swRevOut.gain : N.swDlyOut.gain, w * W.lvl * (W.kind === 'rev' ? 7.5 : 2.3) * (1 + 1.5 * W.ott))   /* v44: v43's throws added under 1 dB and could not be heard; now about 5 dB over the dry sound at their peak */;
   } else if (W.kind === 'air') {
-    const n = noiseSrc(), bp = filt('bandpass', 800, 2.5), up = W.bend >= 0, span = 2 + Math.abs(W.bend) / 6;
+    const n = noiseSrc(), bp = filt('bandpass', 800, 0.6), up = W.bend >= 0, span = 2 + Math.abs(W.bend) / 6;
     bp.frequency.setValueAtTime(up ? 6500 / Math.pow(2, span) : 6500, t); bp.frequency.exponentialRampToValueAtTime(up ? 6500 : 6500 / Math.pow(2, span), end);
-    n.connect(bp).connect(out); src.push(n); rise(out.gain, w * W.lvl * 0.3);
+    n.connect(bp).connect(out); src.push(n); rise(out.gain, w * W.lvl * 0.2);
   } else {
     const lp = filt('lowpass', 300, 1.2), top = 1500 + 7000 * live.tone;
     lp.frequency.setValueAtTime(250, t); lp.frequency.exponentialRampToValueAtTime(top, end);

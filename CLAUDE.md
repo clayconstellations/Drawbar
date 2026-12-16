@@ -195,6 +195,17 @@ A tab you are not looking at costs nothing: leaving a tab drops its cached layer
 | Glitch | brushes: Solids, Nodes, Code, Scope, Scan, Points, Terrain; effect brushes Sort, Mosh, Blocks (square swatches) × 9 colours | Brush, Loop, Trace, Ripple | free (no turning), tiles up to 3, no turns; Effect per stroke: Smear / Jitter | every stroke is redrawn every frame (thin lines, small image copies), so copies are kept few |
 | Space | 4 nebulae, 2 star fields | Brush | free (turning), kaleido up to 8, tiles up to 4 with up to 4 turns | additive sprite stamps, unlit; twinkle is a small per-frame overlay |
 
+**v44 changes (sound; none of it heard by anyone yet):**
+- **Snare rolls are even** (map 865): the roll's thirty-second notes shared their last half bar with the main snare on beat 4 and with swung ghost notes (865 has 48% swing and ghosts on a three-sixteenth pulse), and Density dropped single roll notes (fewer as more was drawn, which is why more paint made it tidier). Now any other snare inside the roll rests on the turns the roll sounds (`ev.not2`), and the roll is kept or dropped whole by Density and Probability (`ev.grp`, `ev.gidx`).
+- **Subs fade like an 808** (`bassVoice`): the level falls from the moment the note lands (time constant 0.8 to 1.4 s by map, roughly 10 dB down after 2 s), where it used to hold at 80% for as long as the note lasted (map 291: notes of a whole bar).
+- **Clap snares** (three or four noise bursts, non-acoustic kits: 304 maps, among them 449, 357, 122, 091, 268, 038): a low-pass at 5.2 kHz and 4.4 dB down. Measured, they were about 10 dB over the other snares in both level and peak; they are still about 6 dB over.
+- **Acid:** distortion in 90 of the 251 acid maps (`pal.dist`, drawn last from generator `0x5e3f`: pushed into a clipper, then a low-pass). The **folded sine** source (58 maps, among them 198, 991, 385, 156) was the harsh, loud lead: up to three and a half folds and a 1.5 times level boost. Now one and a half folds at most and half the level.
+- **The fifth copy** (vibe harmony, 93 maps, 198 among them) is halved: a parallel fifth is out of the scale on some notes in most scales.
+- **Lush** (`MAP.lush`, generator `0x5e41`, 395 maps): floors under the tones' effects whatever the drawing asks for: echoes (318 maps; send 0.38 to 0.62, feedback 0.4 to 0.6), granular (216), lossy (192; in 70% of those every voice goes through the vibe chain, not only the map's targeted ones), wow and flutter (218). Not in the legacy worlds.
+- **Swells:** the reverb and delay throws could not be heard (measured: the reverb throw added under 1 dB at its peak). Now about 5 dB over the dry sound at the peak. Air swell: the band's Q is 0.6 (was 2.5) and its level a third lower.
+- **Randomize tempo:** 56 to 149 (was 56 to 131), every tempo equally likely, not tied to maps.
+- Tests in a fresh container: `ln -s /opt/node-tools/node_modules/playwright node_modules/playwright`; serve with `python3 -m http.server 3000`.
+
 **v43 changes:**
 - **Drums always answer the drawing** (`buildDrums`, non-legacy; nothing here is a filter or a continuous sweep):
   - **Tone per section** (`TW`, `ev.tw = { tn, dc }`, read by `drumHit(piece, t, v, open, tw)`): the drawing sets the tuning of the snare and hat (up to about a third of an octave either way; kick and percussion keep their pitch) and the length of kick, snare and hat (0.7 to 1.4 times) for section A and again for section B. Set once per section, never moved while it plays.

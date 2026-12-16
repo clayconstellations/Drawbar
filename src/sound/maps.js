@@ -147,10 +147,17 @@ export function makeMap(n) {
   const az = mulberry32(hash32(n, 0x5e3f)), AZ = (a, b) => a + az() * (b - a), ak = a => a[Math.floor(az() * a.length)];
   acid.pal = { src: ak(['keep', 'keep', 'triangle', 'pulse', 'fold', 'fm', 'dual', 'dual', 'pulse', 'fold']), duty: AZ(0.08, 0.4), fold: AZ(0.3, 1), ratio: ak([0.5, 1, 1, 2, 3]), fmI: AZ(1, 5), spread: ak([7, 12, 19, 700, 1200]),
     filt: ak(['lowpass', 'lowpass', 'lowpass', 'bandpass', 'bandpass', 'highpass', 'notch']), poles: ak([1, 2, 2]), dir: az() < 0.8 ? 1 : -1, base: AZ(0.5, 2.2), sub: az() < 0.3 ? AZ(0.2, 0.6) : 0 };
+  acid.pal.dist = az() < 0.35 ? AZ(0.25, 1) : 0;   // v44: distortion on some acid lines (drawn last, so nothing above moves)
   const wz2 = mulberry32(hash32(n, 0x5e40)), WZ = (a, b) => a + wz2() * (b - a), wk = a => a[Math.floor(wz2() * a.length)], swOn = wz2() < 1 / 3;
   const swell = { kind: wk(['synth', 'synth', 'synth', 'air', 'rev', 'rev', 'dly']), wave: wk(['sawtooth', 'sawtooth', 'triangle', 'square']), notes: wk([1, 2, 3, 3, 4]), det: WZ(4, 22), bend: wz2() < 0.55 ? wk([2, 5, 7, 12, 12, 24]) * (wz2() < 0.65 ? 1 : -1) : 0,
     curve: WZ(1.5, 4), every: wk([1, 2, 2, 4]), count: wk([1, 1, 2]), long: WZ(0, 1), ott: wz2() < 0.4 ? WZ(0.4, 1) : 0, lvl: WZ(0.75, 1.1), fb: WZ(0.55, 0.8), dt: wk([0.75, 0.5, 1.5, 1]), oct: wk([0, 1, 1, 2]) };
   out.swell = swOn ? swell : null;
+  // v44 lush (40% of maps): the tones are plainly wet. Two to four of: echoes, the granular cloud, the lossy stage,
+  // tape wow and flutter, each held at least this high whatever the drawing asks for.
+  const lz = mulberry32(hash32(n, 0x5e41)), LZ = (a, b) => a + lz() * (b - a), lOn = lz() < 0.4;
+  const lush = { delay: lz() < 0.65 ? LZ(0.38, 0.62) : 0, fb: LZ(0.4, 0.6), gran: lz() < 0.55 ? LZ(0.45, 0.8) : 0, lossy: lz() < 0.5 ? LZ(0.45, 0.85) : 0, tape: lz() < 0.6 ? LZ(0.5, 1) : 0, all: lz() < 0.7 };
+  if (!lush.delay && !lush.gran) lush.delay = 0.5;
+  out.lush = lOn ? lush : null;
   const sq = mulberry32(hash32(n, 0x5e3d)), sp = a => a[Math.floor(sq() * a.length)], SQ = (a, b) => a + sq() * (b - a), su = sq();
   const seq = { type: sp(['fm', 'fm', 'square', 'sawtooth']), k: 7 + Math.floor(sq() * 8), span: 4 + Math.floor(sq() * 7), cyc: sp([1, 2, 3, 5]), grp: sp([3, 3, 5, 7]), rot2: sp([0, 3, 5, 8]), ratP: SQ(0.05, 0.3), dec: SQ(0.05, 0.22), ratio: sp([1, 2, 3, 3.5, 7]), index: SQ(1, 6), res: SQ(2, 9), oct: sp([0, 1]), pan: SQ(0.2, 0.7), every: sp([1, 1, 2]) };
   out.seq = su < 0.25 ? seq : null;

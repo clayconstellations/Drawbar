@@ -60,7 +60,7 @@ export function scheduleWarp(B0, B1) {
   }
 }
 export function scheduleGrains(S0, S1) {
-  const amt = Math.max(ARR.amt.granular, MAP.vibe && MAP.vibe.grainfb ? 0.45 : 0) * spaceAmt();
+  const amt = Math.max(ARR.amt.granular, MAP.vibe && MAP.vibe.grainfb ? 0.45 : 0, MAP.lush && !world().legacy ? MAP.lush.gran : 0) * spaceAmt();
   if (amt <= 0.01) return;
   const rate = 6 + 14 * amt;
   for (let i = Math.ceil(S0 * rate); i / rate < S1; i++) {
@@ -117,6 +117,7 @@ function sounds(lane, li, ev, c) {
   const n = lane.events.length, keepK = Math.round(live.density * n);
   if (ev.cyc && mod(c, ev.cyc[0]) !== ev.cyc[1]) return false;
   if (ev.not && mod(c, ev.not[0]) === ev.not[1]) return false;
+  if (ev.not2 && mod(c, ev.not2[0]) === ev.not2[1]) return false;
   if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) return false; }
   if (keepK < n && !euclid(keepK, n, ev.idx, 0)) return false;
   if (live.prob < 1 && hashFrac(ev.s.id, ev.idx, c, li, 913) >= live.prob) return false;
@@ -144,6 +145,7 @@ export function schedule() {
       // Density skips notes in a fixed, evenly spread pattern; probability rolls a repeatable die per note per cycle
       if (ev.cyc && mod(c, ev.cyc[0]) !== ev.cyc[1]) continue;   // sounds only on some turns of the pattern (snare rolls)
       if (ev.not && mod(c, ev.not[0]) === ev.not[1]) continue;   // rests on one turn of a longer drum form
+      if (ev.not2 && mod(c, ev.not2[0]) === ev.not2[1]) continue;   // a snare that makes way for the roll
       if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) continue; }   // belongs to one section of the drum form
       // Phrase variation (some maps): on every second, third or fourth turn a few notes move a step, jump an octave or rest
       if (VY && lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'swell' && mod(c, VY.every) === VY.every - 1) {
@@ -157,8 +159,9 @@ export function schedule() {
         if (!dl || !dl.events.includes(h) || !sounds(dl, di, h, hc)) continue;
         playEvent(lane, ev, secAt(tt + lane.origin)); continue;
       }
-      if (keepK < n && !euclid(keepK, n, ev.idx, 0)) continue;
-      if (live.prob < 1 && hashFrac(ev.s.id, ev.idx, c, li, 913) >= live.prob) continue;
+      const ix = ev.gidx ?? ev.idx;   // a roll is kept or dropped as one
+      if (keepK < n && !euclid(keepK, n, ix, 0)) continue;
+      if (live.prob < 1 && hashFrac(ev.s.id, ix, c, li, 913) >= live.prob) continue;
       let Sev = beat ? secAt(tt + lane.origin) : tt + lane.origin;
       if (lane.gate && !lane.gate(Math.floor(beatAt(Sev) / 4))) continue;
       if (lane.free && score.frot && ev.x != null) {
