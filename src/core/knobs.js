@@ -37,7 +37,7 @@ export function knob(el, o) {
       const f = clamp(((o.smooth ? clamp(pos, lo, hi) : v) - lo) / ((hi - lo) || 1), 0, 1);
       const rp = ringPath(0, Math.max(f, 0.001));
       kp.setAttribute('d', rp.d); kc.setAttribute('cx', rp.cx); kc.setAttribute('cy', rp.cy); kc.setAttribute('r', rp.cr);
-      ka.setAttribute('fill', o.color ? o.color(v) : '#ece8dc');
+      { const c = o.color ? o.color(v) : '#ece8dc'; ka.setAttribute('fill', c); ka.style.color = c; }   // (colour too: the soft look's glow reads it)
       kv.textContent = o.plain ? '' : o.fmt(v);
       el.setAttribute('aria-valuenow', o.fmt(v));
     },

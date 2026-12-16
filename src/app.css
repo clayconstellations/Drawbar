@@ -641,3 +641,95 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .wheelpop .wdot{position:absolute; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.6); pointer-events:none}
 .wheelpop .wbar{position:relative; width:176px; height:22px; border-radius:11px; border:1px solid var(--line); touch-action:none; cursor:ew-resize}
 .wheelpop .wbar i{position:absolute; top:-3px; width:8px; height:26px; margin-left:-4px; border-radius:4px; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.6); pointer-events:none}
+
+/* ===== v49 ===== */
+/* The tool in hand is named under the tools, as the size control is */
+.toolk{flex:0 1 auto; gap:0; align-items:center; min-width:0}
+.toolrow{display:flex; align-items:center; gap:6px; min-width:0; max-width:100%}
+.toolk .kl{font-size:8.5px; line-height:1; white-space:nowrap}
+@media (max-width:372px){ .toolrow{gap:4px} }
+@media (max-height:460px){ .toolk .kl{display:none} }
+/* Smear / Jitter: both words in a box of one width, so switching moves nothing in the row */
+.optrow .seg.fx button, .seg.fx button{width:60px; padding:0; flex:none}
+/* Colours: one rectangle of every colour in the row itself (colorfield.js) */
+#colors{display:block; position:relative; box-sizing:border-box; width:min(100%, 360px); height:46px; border:0; border-radius:8px; background:none; box-shadow:0 0 0 1px #3a4160; touch-action:none; cursor:crosshair; flex:none}
+#colors canvas{display:block; width:100%; height:100%; border-radius:8px}
+#colors .cfdot{position:absolute; box-sizing:border-box; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.7), 0 1px 4px rgba(0,0,0,.5); pointer-events:none}
+#colorGroup{min-height:46px}
+.app.wide #colors{width:100%; height:92px}
+@media (max-height:460px){ #colors{height:28px} #colorGroup{min-height:28px} .app.wide #colors{height:40px} }
+
+/* ===== The soft look (v49, Preferences > Look; from Wonky and Ricochet): one moulded surface. Raised keys and inset
+   wells are shaped by a light edge and a dark edge; what is on glows in the colour in hand. Colours, shadows and the
+   typeface only: no size changes, so the drawing sits exactly where it does in the flat look. The drawing is untouched. ===== */
+html.neu{
+  --bg:#2b2f47; --panel:#2b2f47; --raise:#2b2f47; --line:transparent; --fg:#e9ebf7; --muted:#8a90ad; --hi:#3d4366; --lo:#161927; --shadow:rgba(12,14,26,.7);
+  --ui:Archivo, 'Avenir Next', 'Segoe UI', system-ui, sans-serif; --display:Archivo, 'Avenir Next', 'Segoe UI', sans-serif; --mono:Archivo, 'Avenir Next', 'Segoe UI', sans-serif;
+  --up:3px 3px 6px var(--lo), -3px -3px 6px var(--hi); --up2:2px 2px 4px var(--lo), -2px -2px 4px var(--hi);
+  --dn:inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); --dn2:inset 2px 2px 4px var(--lo), inset -2px -2px 4px var(--hi);
+  --glow:drop-shadow(0 0 3px var(--ink));
+}
+@media (max-width:440px){ html.neu{--up:2px 2px 5px var(--lo), -2px -2px 5px var(--hi)} }
+html.neu body{font-weight:500}
+html.neu .brand{font-weight:800; letter-spacing:-.02em}
+html.neu .kl, html.neu .lab, html.neu .settings h3{font-weight:700}
+html.neu .kn .kv, html.neu .songchip, html.neu .bpm span, html.neu #mapInput, html.neu .settings output{font-weight:800; letter-spacing:.02em}
+/* keys */
+html.neu button{background:var(--bg); border-color:transparent !important; border-radius:12px; box-shadow:var(--up)}
+html.neu button:active:not(:disabled), html.neu button[aria-pressed="true"], html.neu button[aria-expanded="true"]{box-shadow:var(--dn)}
+html.neu button:disabled{box-shadow:none}
+html.neu .icon.round{border-radius:50%}
+html.neu .toggle[aria-pressed="true"] svg, html.neu .nav[aria-pressed="true"] svg, html.neu #clipBtn.saved svg{color:var(--ink); filter:var(--glow)}
+html.neu #playBtn:not(.paused){box-shadow:var(--dn)}
+html.neu #playBtn:not(.paused) svg{color:var(--ink); filter:drop-shadow(0 0 4px var(--ink))}
+html.neu .songchip i{background:var(--lo); box-shadow:1px 0 0 var(--hi)}
+html.neu .bpm{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--up)}
+html.neu .bpm.dragging{box-shadow:var(--dn)}
+html.neu #mapInput{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
+/* wells with a raised key for what is chosen */
+html.neu .seg{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
+html.neu .seg button{background:none; box-shadow:none; border-radius:9px; color:var(--muted)}
+html.neu .seg button[aria-pressed="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--up2); text-shadow:0 0 7px var(--ink)}
+html.neu .seg button[aria-pressed="true"] svg{color:var(--ink); filter:var(--glow)}
+html.neu .tool[aria-pressed="true"]{background:var(--bg); color:var(--fg)}
+html.neu .tool[aria-pressed="true"] svg{color:var(--ink); filter:var(--glow)}
+html.neu #swatches:not(.grid9), html.neu #fxSwatches{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
+html.neu .sw{box-shadow:none; background:none}
+html.neu #swatches:not(.grid9) .sw, html.neu #fxSwatches .sw{border-radius:9px}
+html.neu #swatches:not(.grid9) .sw[aria-pressed="true"], html.neu #fxSwatches .sw[aria-pressed="true"]{background:var(--bg); box-shadow:var(--up2)}
+html.neu #matGroup.solo #swatches{box-shadow:none} html.neu #matGroup.solo .sw{box-shadow:none}
+html.neu .drawrow .sizedot, html.neu .drawrow .sizedot.dragging{background:var(--bg); border-radius:12px; box-shadow:var(--dn)}
+html.neu #colors{border-radius:12px; box-shadow:1px 1px 1px var(--hi), -1px -1px 1px var(--lo)}
+html.neu #colors canvas{border-radius:12px}
+html.neu #colors::after{content:""; position:absolute; inset:0; border-radius:12px; pointer-events:none; box-shadow:inset 2px 2px 5px rgba(8,10,20,.6), inset -1px -1px 2px rgba(255,255,255,.22)}
+/* knobs: a groove cut in the surface; the lit part of the line glows */
+html.neu .kn svg > g:not(.ka){fill:#1a1d2f; filter:drop-shadow(.8px .8px .5px var(--hi))}
+html.neu .kn .ka{filter:drop-shadow(0 0 2.5px currentColor)}
+html.neu .kn.modded::after{box-shadow:0 0 6px var(--ink)}
+/* the drawing sits in a round well; the drawing itself is as it was */
+html.neu .stage::before{content:""; position:absolute; inset:-6px; border-radius:50%; background:var(--bg); box-shadow:inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); pointer-events:none}
+html.neu .app.visual .stage::before{display:none}
+/* lists, sheets, dialogs: a leaf of the same surface, lifted */
+html.neu .menu, html.neu .worlds, html.neu .songsheet, html.neu .dialog, html.neu .recpill{background:var(--bg); border-color:transparent; box-shadow:8px 8px 18px var(--lo), -5px -5px 14px var(--hi)}
+html.neu .menu button, html.neu .worlds button{background:none; box-shadow:none; border-radius:10px}
+html.neu .menu button[aria-selected="true"], html.neu .worlds button[aria-selected="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--up2); border-radius:10px}
+html.neu .dialog .go{background:var(--bg); color:var(--fg); text-shadow:0 0 8px var(--ink)}
+html.neu .opts button[aria-pressed="true"]{color:var(--fg); text-shadow:0 0 7px var(--ink)}
+html.neu .switch span{background:var(--bg); box-shadow:var(--dn2)}
+html.neu .switch span::after{background:var(--bg); box-shadow:var(--up2)}
+html.neu .switch input:checked + span{background:var(--bg)}
+html.neu .switch input:checked + span::after{background:var(--ink); box-shadow:0 0 8px var(--ink)}
+html.neu input[type=range]::-webkit-slider-runnable-track{background:var(--lo); box-shadow:0 1px 0 var(--hi)}
+html.neu input[type=range]::-moz-range-track{background:var(--lo); box-shadow:0 1px 0 var(--hi)}
+html.neu input[type=range]::-webkit-slider-thumb{background:var(--bg); box-shadow:var(--up2)}
+html.neu input[type=range]::-moz-range-thumb{background:var(--bg); box-shadow:var(--up2)}
+/* clips */
+html.neu .clips{padding:8px 8px 14px}
+html.neu .clipcard, html.neu .nowbar{background:var(--bg); border-color:transparent; border-radius:14px; box-shadow:var(--up)}
+html.neu .clipcard.playing{box-shadow:var(--dn)}
+html.neu .clipcard img{background:#0a0c13}
+html.neu .cbtns .del.armed{background:var(--warn); color:#1a1020; box-shadow:var(--dn2)}
+/* (the tool row and Tubes' preview swatch are no taller than the rows were, so the drawing is the same size in every style) */
+#eraseSlot{display:flex}
+#matGroup.solo #swatches{padding:0; border:0}
+@media (max-width:372px){ .drawrow .tool, #eraseSlot .tool{min-height:38px} }

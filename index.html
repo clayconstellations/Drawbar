@@ -7,7 +7,7 @@
 <title>Drawbar</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Manrope:wght@500;600;700&family=Syne:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@500&family=Manrope:wght@500;600;700&family=Syne:wght@600;700&display=swap">
 <link rel="stylesheet" href="src/app.css">
 <script type="module" src="src/main.js"></script>
 </head>
@@ -50,7 +50,7 @@
     </div>
   </div>
   <aside class="pane" id="drawPane" aria-label="Drawing controls">
-    <div class="drawrow" id="drawRow"><div class="kwrap sizek"><div class="sizedot" id="sizeBar" role="slider" tabindex="0" aria-label="Brush size" aria-valuemin="0" aria-valuemax="100" title="Brush size: drag up or down"><canvas id="sizeCv"></canvas></div><span class="kl" id="sizeLbl">Brush size</span></div><div class="kwrap ratek" id="pk4w" hidden><div class="kn" id="pk4" role="slider" tabindex="0" aria-label="Rate" aria-valuemin="1" aria-valuemax="100" title="Rate: how fast things move"></div><span class="kl">Rate</span></div><div class="tools" id="tools"></div><span id="eraseSlot"></span></div>
+    <div class="drawrow" id="drawRow"><div class="kwrap sizek"><div class="sizedot" id="sizeBar" role="slider" tabindex="0" aria-label="Brush size" aria-valuemin="0" aria-valuemax="100" title="Brush size: drag up or down"><canvas id="sizeCv"></canvas></div><span class="kl" id="sizeLbl">Brush size</span></div><div class="kwrap ratek" id="pk4w" hidden><div class="kn" id="pk4" role="slider" tabindex="0" aria-label="Rate" aria-valuemin="1" aria-valuemax="100" title="Rate: how fast things move"></div><span class="kl">Rate</span></div><div class="kwrap toolk"><div class="toolrow"><div class="tools" id="tools"></div><span id="eraseSlot"></span></div><span class="kl" id="toolLbl">Brush</span></div></div>
     <div class="slot" id="matGroup"><div class="swatches" id="swatches"></div><div class="swatches" id="fxSwatches" hidden aria-label="Effect brushes"></div></div>
     <div class="slot optrow"><section class="group" id="optGroup" hidden>
         <h2 id="optTitle" hidden>Brush</h2>
@@ -108,6 +108,8 @@
 <div class="settings" id="settings" role="dialog" aria-label="Preferences" hidden>
   <div class="shead"><h3>Full screen</h3><button id="closeSettings" class="icon" aria-label="Close preferences"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="vrow"><button id="visualBtn">Full screen</button><div class="seg" id="shapeSeg" role="group" aria-label="Full screen shape"><button data-v="circle">Circle</button><button data-v="wide">Fill</button></div></div>
+  <h3>Look</h3>
+  <div class="vrow"><div class="seg" id="lookSeg" role="group" aria-label="Look of the controls"><button data-v="soft">Soft</button><button data-v="flat">Flat</button></div></div>
   <h3>Drawing</h3>
   <label class="srow" for="prSmooth">Smooth lines<span class="switch"><input type="checkbox" id="prSmooth"><span></span></span></label>
   <h3>MIDI out</h3>

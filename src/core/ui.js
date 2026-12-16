@@ -16,7 +16,7 @@ import { MATS, PALETTE } from '../styles/index.js';
 import { accent } from '../worlds/index.js';
 import { switchWorld } from './settings.js';
 import { TABS, WORLDS, world } from '../worlds/index.js';
-import { closeWheel, openWheel, wheelOpen } from './colorwheel.js';
+import { colorField } from './colorfield.js';
 import { syncMod } from './modui.js';
 import { closeMenu, pickFrom, place, syncPicks } from './menu.js';
 import { applyMidiMute, midi, midiEnable, midiPanic, midiPort } from '../sound/midi.js';
@@ -31,7 +31,7 @@ export function setTab(tab) { ui.tab = tab; const a = $('app'); a.classList.togg
 // A wide screen shows both panes, either side of the drawing (the CSS reads the .wide class)
 const wideMq = window.matchMedia('(min-width:700px) and (min-aspect-ratio:5/4)');
 export function placeKnobs() { $('app').classList.toggle('wide', wideMq.matches); }
-let lastTool = 'glow', wasOn = false;
+let lastTool = 'glow', wasOn = false, field = null;
 export const change = fn => { checkpoint(); fn(); rebuild(); syncUI(); };
 // Preferences
 export const settings = $('settings');
@@ -43,6 +43,9 @@ export function fitSettings() {
 }
 export const openSettings = open => { if (open) fitSettings(); closeMenu(); settings.hidden = !open; for (const b of document.querySelectorAll('.cogbtn')) b.setAttribute('aria-expanded', String(open)); };
 export const applyLight = () => document.documentElement.classList.remove('light');   // light mode is no longer offered (v46)
+// v49: the look of the controls. 'soft' = moulded (raised keys and inset wells shaped by a light edge and a dark edge,
+// what is on glows); 'flat' = the look up to v48. Only colours, shadows and the typeface differ, never a size.
+export function applyLook() { document.documentElement.classList.toggle('neu', prefs.look !== 'flat'); for (const b of $('lookSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === (prefs.look === 'flat' ? 'flat' : 'soft'))); }
 export const showGlide = () => { $('prGlide').value = prefs.glide; $('prGlideOut').textContent = (prefs.glide / 1000).toFixed(1) + ' s'; };
 export function applyView() {
   for (const b of $('shapeSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === prefs.shape));
@@ -114,6 +117,7 @@ export function syncUI() {
   $('mirrorBtn').setAttribute('aria-pressed', String(mirrored()));
   $('rotBtn').setAttribute('aria-pressed', String(score.frot));
   for (const t of TOOLS) $('tool-' + t.id).setAttribute('aria-pressed', String(ui.tool === t.id));
+  $('toolLbl').textContent = ui.tool === 'erase' ? 'Eraser' : TOOL[ui.tool].name;   // v49: the tool in hand, named under the row
   // Colour picker (tabs with a palette): rebuilt when the tab changes; brush swatches are shown in the colour picked
   const cg = $('colors');
   $('colorGroup').classList.toggle('off', !w.colors);
@@ -123,16 +127,9 @@ export function syncUI() {
   $('swatches').classList.toggle('grid9', !!(w.options && w.options.gridMats));
   if (w.colors) {
     if (!/^#[0-9a-f]{6}$/i.test(ui.tint || '')) ui.tint = w.colors[0];   // v48: any colour may be in hand, not only the style's nine
-    if (cg.dataset.world !== w.id) {
-      cg.dataset.world = w.id; cg.innerHTML = '';
-      w.colors.forEach(c => { const b = document.createElement('button'); b.className = 'sw'; b.dataset.c = c; b.style.setProperty('--c', c); b.setAttribute('aria-label', 'Color ' + c); b.addEventListener('click', () => { ui.tint = c; if (ui.tool === 'erase') ui.tool = w.tools[0]; syncUI(); }); cg.appendChild(b); });
-      // the tenth cell: a wheel for any colour (v48)
-      const wb = document.createElement('button'); wb.className = 'sw wheel'; wb.setAttribute('aria-label', 'Any color'); wb.title = 'Any color';
-      wb.addEventListener('click', () => { if (wheelOpen()) { closeWheel(); return; } openWheel(wb, ui.tint, c => { ui.tint = c; if (ui.tool === 'erase') ui.tool = world().tools[0]; syncUI(); }); });
-      cg.appendChild(wb);
-    }
-    const own = !w.colors.includes(ui.tint);
-    for (const b of cg.children) { if (b.classList.contains('wheel')) { b.setAttribute('aria-pressed', String(own)); if (own) b.style.setProperty('--c', ui.tint); else b.style.removeProperty('--c'); } else b.setAttribute('aria-pressed', String(b.dataset.c === ui.tint)); }
+    // v49: one rectangle of every colour, in the row itself (the nine set colours and the pop-up wheel are gone)
+    if (!field) field = colorField(cg, c => { ui.tint = c; if (ui.tool === 'erase') ui.tool = world().tools[0]; syncUI(); });
+    field.set(ui.tint);
   }
   // Brushes show in the tab's own order (w.mats), whatever their place in MATS
   MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(ui.color === i)); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined) : M.swatch); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
@@ -307,6 +304,8 @@ export function initControls() {
     show(); if (prefs.midi) turn(true); }
   $('prGlide').addEventListener('input', e => { prefs.glide = +e.target.value; showGlide(); savePrefs(); });
   showGlide();
+  $('lookSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.look = v; savePrefs(); applyLook(); drawSizeBar(); requestAnimationFrame(layout); } });
+  applyLook();
   $('shapeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.shape = v; savePrefs(); applyView(); } });
   $('visualBtn').addEventListener('click', () => setVisual(true));
   $('left').addEventListener('click', () => { if (isVisual()) setVisual(false); });

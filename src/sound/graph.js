@@ -103,7 +103,6 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.dFbBase = 0.3;
   const dOut = gain(0.75); N.dlyFilt.connect(dOut); dOut.connect(N.wet); dOut.connect(gain(0.3)).connect(N.revSend);
   N.granSend = gain(0); N.granOut = gain(0.9);
-  N.granOut.connect(N.wet); N.granOut.connect(gain(0.5)).connect(N.revSend);
   N.taps = [];
   for (let i = 0; i < 6; i++) { const d = delay(0.2, 2.5), g = gain(0), p = panner((i % 2 ? 1 : -1) * (0.2 + 0.12 * i)); N.granSend.connect(d).connect(g).connect(p).connect(N.granOut); N.taps.push({ d, g }); }
   N.shimSend = gain(0);
@@ -150,16 +149,23 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
     src.connect(N.phAps[0]); N.phAps[0].connect(N.phAps[1]).connect(N.phAps[2]).connect(N.phAps[3]); N.phLfo.start();
     return N.phAps[3];
   });
-  N.vLossy = stage(N.vPh.out, src => {
+  const lossy = src => {
     const lp = filt('lowpass', 5200, 0.9), d = delay(0.0012, 0.02), ws = actx.createWaveShaper(), c = new Float32Array(1024), hp = filt('highpass', 160), warb = gain(0.8);
     for (let i = 0; i < 1024; i++) c[i] = Math.round((i / 511.5 - 1) * 14) / 14;
     ws.curve = c;
     const nz = noiseSrc(), nlp = filt('lowpass', 9, 0.7), nd = gain(0.012), ng = gain(12); nz.connect(nlp); nlp.connect(nd).connect(d.delayTime); nlp.connect(ng).connect(warb.gain); nz.start();
     src.connect(lp).connect(d).connect(ws).connect(hp).connect(warb);
     return warb;
-  });
+  };
+  N.vLossy = stage(N.vPh.out, lossy);
   N.vibeTap = N.vLossy.out;
-  N.vibeDry = gain(0.7); N.vibeTap.connect(N.vibeDry).connect(N.toneVol);   // 0.7: the lines bus's own level
+  // v49: three more lossy stages that come after a pitch shift instead of before it (see vibeOf): on the voices after
+  // the point the copies are taken from, on the copies themselves, and on what comes out of the granular delay
+  // (outside its shifted feedback loop). All three pass the sound through untouched until a map asks.
+  N.vLossy2 = stage(N.vibeTap, lossy);
+  N.vibeDry = gain(0.7); N.vLossy2.out.connect(N.vibeDry).connect(N.toneVol);   // 0.7: the lines bus's own level
+  N.hBus = gain(1); N.hLossy = stage(N.hBus, lossy); N.hLossy.out.connect(N.wet);
+  N.gLossy = stage(N.granOut, lossy); N.gLossy.out.connect(N.wet); N.gLossy.out.connect(gain(0.5)).connect(N.revSend);
   N.sh = {};
   N.texSend = gain(0); N.vibeTap.connect(N.texSend);
   N.texOut = filt('lowpass', 7000); N.texOut.connect(gain(0.8)).connect(N.wet);
@@ -245,25 +251,28 @@ export function swellBus() {
   N.swSend.connect(N.swDlyIn).connect(N.swDly).connect(hp).connect(fb).connect(N.swDly); hp.connect(N.swDlyOut).connect(N.swIn);
 }
 // v47: what the vibe chain is asked for, after two rules (not in the legacy worlds). (1) Pitch-shifted copies (octave or
-// fifth copies, or the granular delay's shifted feedback) never share voices with the saturation or the lossy stage:
-// the stepped, clipped sound gains overtones that the shift turns into clashes (map 003). The shift stays; the other
-// two go. (2) Saturation and a strong lossy stage together (map 174) are both cut back hard.
+// fifth copies, or the granular delay's shifted feedback) are never taken from saturated or lossy sound: the stepped,
+// clipped sound gains overtones that the shift turns into clashes (map 003). The shift stays and the saturation goes.
+// v49: the lossy stage stays too, moved to after the shift (`post`): on the voices and their copies where the map has
+// copies, on the granular delay's output where its feedback is shifted (there the voices themselves stay clean, since
+// they feed that delay). (2) Saturation and a strong lossy stage together (map 174) are both cut back hard.
 export function vibeOf(V, LU, legacy) {
-  if (legacy) return { V, LU };
-  if (V.harm || V.grainfb) return { V: { ...V, sat: 0, lossy: 0 }, LU: LU && { ...LU, lossy: 0 } };
+  if (legacy) return { V, LU, post: 0 };
   const ly = Math.max(V.lossy, LU ? LU.lossy : 0);
-  if (V.sat > 0 && ly > 0.5) return { V: { ...V, sat: V.sat * 0.4, lossy: V.lossy * 0.35 }, LU: LU && { ...LU, lossy: LU.lossy * 0.35 } };
-  return { V, LU };
+  if (V.harm || V.grainfb) return { V: { ...V, sat: 0, lossy: 0 }, LU: LU && { ...LU, lossy: 0 }, post: ly };
+  if (V.sat > 0 && ly > 0.5) return { V: { ...V, sat: V.sat * 0.4, lossy: V.lossy * 0.35 }, LU: LU && { ...LU, lossy: LU.lossy * 0.35 }, post: 0 };
+  return { V, LU, post: 0 };
 }
 export function applyVibe(tc = 0.25) {
   if (!audioReady || !N.vibeIn) return;
   const V0 = MAP.vibe, t = actx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, t, tc), tg = new Set(V0.targets), LU0 = world().legacy ? null : MAP.lush;
-  const { V, LU } = vibeOf(V0, LU0, world().legacy);
+  const { V, LU, post } = vibeOf(V0, LU0, world().legacy);
   for (const f of FAMS) if (f !== 'drums' && f !== 'drones') { const on = tg.has(f) || !!(LU && LU.lossy && LU.all); set(N.fam[f].send.gain, on ? 1 : 0); set(N.fam[f].dry.gain, on ? 0 : 1); }
   set(N.vSat.wet.gain, V.sat * 0.9); set(N.vSat.dry.gain, 1 - V.sat * 0.75);
   set(N.vPh.wet.gain, V.phaser); set(N.phLfo.frequency, V.phRate); set(N.phDepth.gain, V.phBase * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, V.phBase * (1 + i * 0.7)));
   { const ly = Math.max(V.lossy, LU ? LU.lossy : 0); set(N.vLossy.wet.gain, ly); set(N.vLossy.dry.gain, 1 - ly); }
-  for (const [key, semi] of [['up', 12], ['down', -12], ['fifth', 7]]) { const amt = (V.harm ? V.harm[key] : 0) * (world().legacy ? 1 : key === 'fifth' ? 0.3 : 0.5);   /* v46: the octave copies are halved too (maps 571, 180) */   /* v44: the fifth copy is halved: it clashed in most scales (map 198) */ if (amt > 0 || N.sh['h' + key]) set(shifter('h' + key, semi, N.vibeTap, N.wet).gain, amt); }
+  for (const [st, amt] of [[N.vLossy2, V.harm && !V.grainfb ? post : 0], [N.hLossy, V.harm ? post : 0], [N.gLossy, V.grainfb ? post : 0]]) { set(st.wet.gain, amt); set(st.dry.gain, 1 - amt); }
+  for (const [key, semi] of [['up', 12], ['down', -12], ['fifth', 7]]) { const amt = (V.harm ? V.harm[key] : 0) * (world().legacy ? 1 : key === 'fifth' ? 0.3 : 0.5);   /* v46: the octave copies are halved too (maps 571, 180) */   /* v44: the fifth copy is halved: it clashed in most scales (map 198) */ if (amt > 0 || N.sh['h' + key]) set(shifter('h' + key, semi, N.vibeTap, N.hBus).gain, amt); }
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);
