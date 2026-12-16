@@ -1,6 +1,7 @@
 // Realistic materials: soft, blurred shading (costly: each S layer is a blurred shadow draw, about 4x a plain fill)
 import { tint, shade, toRgb, rgbStr } from '../core/color.js';
-import { F, S, CLIP, END, SOFTDROP } from '../render/ops.js';
+import { F, S, CLIP, END, SOFTDROP, STROKE } from '../render/ops.js';
+import { rgba } from '../core/color.js';
 
 // For lines: soft bands that follow the line, so it reads as a rounded tube
 export const metal = () => [SOFTDROP(0.5), F(1, '#949ca8'), CLIP, S(1, '#2c3138', 0.12, 0.35), S(0.86, '#727a86', 0.2, 0.5), S(0.62, '#bcc3cb', 0.3, 0.45), S(0.4, '#e2e5e9', 0.38, 0.4, 0.9), S(0.28, '#2a2f36', -0.2, 0.3, 0.45), S(0.2, '#f5f6f8', 0.46, 0.4, 0.75), END];
@@ -93,3 +94,23 @@ const tubeSwatch = (c0, o = TUBE_DEF) => {
 export const tube = { name: 'Tube', label: 'Tube', accent: '#f39bbd', glow: '#f39bbd', glowA: 0, tube: true,
   make: () => tubeOps('#f39bbd', { shade: 35, gloss: 100, depth: 100, sheen: 100 }),   // every layer, so every width is built
   tintOps: c => tubeOps(c, TUBE_DEF), paramOps: tubeOps, swatch: tubeSwatch('#f39bbd'), swatchFor: tubeSwatch };
+
+// ----- v48: six more for the Materials style (with Cloud and Slime), none dearer than Slime (5 blurred layers)
+// Foam: small bubbles, pale, each with a faint rim and a glint. 2 blurred layers.
+const foamT = c => [SOFTDROP(0.25), F(1, tint(c, 0.45)), CLIP, S(1, shade(c, 0.12), -0.3, 0.5, 0.5), S(1, tint(c, 0.86), 0.36, 0.6, 0.9), STROKE('bubR', 0.07, rgba(shade(c, 0.4), 0.3)), F('bubHi', '#ffffff', 0, 0.9), END];
+// Jelly: see-through, with light gathered down its middle and a coloured shadow, like a gummy sweet. 4 blurred layers.
+const jellyT = c => [SOFTDROP(0.2), S(1, c, -0.5, 0.5, 0.32), F(1, c, 0, 0.5), CLIP, S(1, shade(c, 0.45), -0.32, 0.35, 0.55), S(0.5, tint(c, 0.55), 0.12, 0.4, 0.75), S('hi', '#ffffff', 0.5, 0.12, 0.95), END];
+// Fur: a soft body fringed with short hairs (plain fills; the fringe is drawn again, lighter, slid toward the light). 2 blurred layers.
+const furT = c => [SOFTDROP(0.3), F('fur', shade(c, 0.45)), F('fur', tint(c, 0.12), 0.14, 0.9), F(1, shade(c, 0.3)), CLIP, S(1, shade(c, 0.12), 0.14, 0.5), S(0.75, tint(c, 0.2), 0.3, 0.6), F('furIn', tint(c, 0.5), 0.1, 0.4), F('furIn', shade(c, 0.5), -0.12, 0.25), END];
+// Mochi: plump and matte under a dusting of powder; a very soft light side, no shine. 3 blurred layers.
+const mochiT = c => [SOFTDROP(0.35), F(1, tint(c, 0.25)), CLIP, S(1, shade(c, 0.2), 0.14, 0.5), S(0.82, tint(c, 0.5), 0.3, 0.6), F('dust', '#ffffff', 0, 0.8), S(0.45, tint(c, 0.82), 0.42, 0.55, 0.5), END];
+// Honey: glossy, pooled where the hand slowed, one long wet highlight and a glow on the far side. 5 blurred layers.
+const honeyT = c => [SOFTDROP(0.4), F(1, shade(c, 0.5)), CLIP, S(1, shade(c, 0.25), 0.1, 0.4), S(0.8, c, 0.22, 0.5), S(0.5, tint(c, 0.4), 0.34, 0.45, 0.85), S('hi', tint(c, 0.7), -0.42, 0.14, 0.5), S('hi', '#ffffff', 0.5, 0.1, 0.95), END];
+// Wool: yarn. A soft halo, a sparse fuzz, and slanted bands for the twist of its two strands. 3 blurred layers.
+const woolT = c => [SOFTDROP(0.3), S(1.25, c, 0, 0.45, 0.3), F('fuzz', tint(c, 0.2), 0, 0.75), F(1, shade(c, 0.25)), CLIP, S(1, shade(c, 0.3), 0.1, 0.45), S(0.78, tint(c, 0.18), 0.3, 0.55), F('twist', shade(c, 0.6), 0, 0.24), F('twistHi', tint(c, 0.65), 0.1, 0.18), END];
+export const foam = { ...more('Foam', 'Foam', '#eef1f6', foamT, c => `radial-gradient(circle at 34% 38%, #fff 0 5%, ${tint(c, 0.8)} 7% 20%, ${shade(c, 0.2)} 22% 24%, transparent 25%), radial-gradient(circle at 66% 34%, #fff 0 4%, ${tint(c, 0.8)} 6% 15%, ${shade(c, 0.2)} 17% 19%, transparent 20%), radial-gradient(circle at 56% 68%, #fff 0 5%, ${tint(c, 0.8)} 7% 22%, ${shade(c, 0.2)} 24% 26%, transparent 27%), ${tint(c, 0.45)}`), puffs: 'foam', extra: 'foam' };
+export const jelly = { ...more('Jelly', 'Jelly', '#f39bbd', jellyT, c => `radial-gradient(circle at 34% 30%, #fff 0 7%, transparent 10%), radial-gradient(circle at 54% 56%, ${tint(c, 0.6)} 0 14%, ${c} 44%, ${shade(c, 0.45)} 100%)`), clear: true, hi: 0.1 };
+export const fur = { ...more('Fur', 'Fur', '#e2b24a', furT, c => `repeating-conic-gradient(from 8deg, ${shade(c, 0.4)} 0 6deg, transparent 6deg 14deg), radial-gradient(circle at 40% 36%, ${tint(c, 0.3)} 0 20%, ${c} 50%, ${shade(c, 0.35)} 100%)`), extra: 'fur' };
+export const mochi = { ...more('Mochi', 'Mochi', '#94ddc6', mochiT, c => `radial-gradient(circle at 62% 64%, #fff 0 3%, transparent 4%), radial-gradient(circle at 44% 58%, #fff 0 2.5%, transparent 3.5%), radial-gradient(circle at 60% 36%, #fff 0 2.5%, transparent 3.5%), radial-gradient(circle at 38% 34%, ${tint(c, 0.8)} 0 16%, ${tint(c, 0.4)} 52%, ${shade(c, 0.15)} 100%)`), extra: 'mochi' };
+export const honey = { ...more('Honey', 'Honey', '#e2b24a', honeyT, c => `radial-gradient(ellipse 22% 9% at 40% 28%, #fff 0 90%, transparent 100%), radial-gradient(circle at 44% 40%, ${tint(c, 0.4)} 0 16%, ${c} 44%, ${shade(c, 0.5)} 100%)`), extra: 'honey', hi: 0.13 };
+export const wool = { ...more('Wool', 'Wool', '#b79cf0', woolT, c => `repeating-linear-gradient(60deg, ${shade(c, 0.45)} 0 2px, transparent 2px 6px), radial-gradient(circle at 40% 36%, ${tint(c, 0.25)} 0 20%, ${c} 55%, ${shade(c, 0.3)} 100%)`), extra: 'wool' };

@@ -119,17 +119,33 @@ export function prepare(s) {
       const pieces = growPlant(M.plant, M.keys, s.id, { xs, ys, nx, ny, w, L, n, w0 });
       s._shape = { paths: { ...pieces, 1: pieces.all }, w0: w0 * 0.9, wd: w0 * 0.9, ink: null };
     } else if (s.tool === 'glow') {
-      let caps = capsAlong(xs, ys, w, 0, n - 1, 2), circ = [], inkCaps = null, inkOf = null;
+      let caps = capsAlong(xs, ys, w, 0, n - 1, 2), circ = [], inkCaps = null, inkOf = null; const pools = [];
       if (M.extra === 'slime') {
         // Slime: lumpy, swelling and thinning along its length
         const rr = mulberry32(hash32(s.id, 17)), p1 = rr() * TAU, p2 = rr() * TAU, ws = new Float32Array(n);
         for (let i = 0; i < n; i++) ws[i] = w[i] * (1.1 + 0.22 * Math.sin(L[i] / (w0 * 1.6) + p1) + 0.12 * Math.sin(L[i] / (w0 * 0.7) + p2));
         caps = capsAlong(xs, ys, ws, 0, n - 1, 2);
       }
+      if (M.extra === 'mochi') {
+        // Mochi: plump, with slow gentle pinches
+        const rr = mulberry32(hash32(s.id, 18)), p1 = rr() * TAU, p2 = rr() * TAU, ws = new Float32Array(n);
+        for (let i = 0; i < n; i++) ws[i] = w[i] * (1.14 + 0.1 * Math.sin(L[i] / (w0 * 3.4) + p1) + 0.05 * Math.sin(L[i] / (w0 * 1.5) + p2));
+        caps = capsAlong(xs, ys, ws, 0, n - 1, 2);
+      }
+      if (M.extra === 'honey') {
+        // Honey: thin where the hand was quick, pooling into round blobs where it slowed
+        const ws = new Float32Array(n), slow = i => 1 - speedN(sp[i]);
+        for (let i = 0; i < n; i++) ws[i] = w[i] * (0.72 + 0.85 * slow(i) * slow(i));
+        for (let pass = 0; pass < 3; pass++) for (let i = 1; i < n - 1; i++) ws[i] = (ws[i - 1] + ws[i] * 2 + ws[i + 1]) / 4;
+        caps = capsAlong(xs, ys, ws, 0, n - 1, 2);
+        let lastL = -1;
+        for (let i = 3; i < n - 3; i++) if (slow(i) > 0.72 && sp[i] <= sp[i - 2] && sp[i] <= sp[i + 2] && L[i] - lastL > w0 * 7) { pools.push([xs[i], ys[i], ws[i] * 1.3]); lastL = L[i]; }
+      }
       if (M.extra === 'vine') caps = capsAlong(xs, ys, w.map(v => v * 0.34), 0, n - 1, 2);
       const inkT = M.comic ? 0.26 * (M.inkW || 1) * w0 : (M.ink || 0) * w0;
       if (M.puffs) { caps = []; circ = cloudPuffs(s, M.puffs); }
       else if (M.geo) { caps = []; circ = geoChain(xs, ys, w, 0, n - 1, M.geo); }
+      if (pools.length) circ = circ.concat(pools);
       else if (M.comic) {
         // Comic ink swells and thins a little along the line, like a brush pen, but never vanishes at the tips
         const rr = mulberry32(hash32(s.id, 33)), p1 = rr() * TAU, p2 = rr() * TAU;

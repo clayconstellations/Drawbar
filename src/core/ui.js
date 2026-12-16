@@ -16,6 +16,7 @@ import { MATS, PALETTE } from '../styles/index.js';
 import { accent } from '../worlds/index.js';
 import { switchWorld } from './settings.js';
 import { TABS, WORLDS, world } from '../worlds/index.js';
+import { closeWheel, openWheel, wheelOpen } from './colorwheel.js';
 import { syncMod } from './modui.js';
 import { closeMenu, pickFrom, place, syncPicks } from './menu.js';
 import { applyMidiMute, midi, midiEnable, midiPanic, midiPort } from '../sound/midi.js';
@@ -121,12 +122,17 @@ export function syncUI() {
   // A style whose brushes are plain colours (Geometric) shows them in the same 3 x 3 grid as the colour picker
   $('swatches').classList.toggle('grid9', !!(w.options && w.options.gridMats));
   if (w.colors) {
-    if (!w.colors.includes(ui.tint)) ui.tint = w.colors[0];
+    if (!/^#[0-9a-f]{6}$/i.test(ui.tint || '')) ui.tint = w.colors[0];   // v48: any colour may be in hand, not only the style's nine
     if (cg.dataset.world !== w.id) {
       cg.dataset.world = w.id; cg.innerHTML = '';
       w.colors.forEach(c => { const b = document.createElement('button'); b.className = 'sw'; b.dataset.c = c; b.style.setProperty('--c', c); b.setAttribute('aria-label', 'Color ' + c); b.addEventListener('click', () => { ui.tint = c; if (ui.tool === 'erase') ui.tool = w.tools[0]; syncUI(); }); cg.appendChild(b); });
+      // the tenth cell: a wheel for any colour (v48)
+      const wb = document.createElement('button'); wb.className = 'sw wheel'; wb.setAttribute('aria-label', 'Any color'); wb.title = 'Any color';
+      wb.addEventListener('click', () => { if (wheelOpen()) { closeWheel(); return; } openWheel(wb, ui.tint, c => { ui.tint = c; if (ui.tool === 'erase') ui.tool = world().tools[0]; syncUI(); }); });
+      cg.appendChild(wb);
     }
-    for (const b of cg.children) b.setAttribute('aria-pressed', String(b.dataset.c === ui.tint));
+    const own = !w.colors.includes(ui.tint);
+    for (const b of cg.children) { if (b.classList.contains('wheel')) { b.setAttribute('aria-pressed', String(own)); if (own) b.style.setProperty('--c', ui.tint); else b.style.removeProperty('--c'); } else b.setAttribute('aria-pressed', String(b.dataset.c === ui.tint)); }
   }
   // Brushes show in the tab's own order (w.mats), whatever their place in MATS
   MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(ui.color === i)); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined) : M.swatch); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });

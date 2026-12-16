@@ -411,7 +411,7 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 #swatches:not(.grid9) .sw[aria-pressed="true"]{background:var(--fg); border-color:transparent}
 #swatches:not(.grid9) .sw.fxfirst::before{left:-1px}
 /* Colours: one row of touching square cells */
-#colors, .swatches.grid9{display:grid; grid-template-columns:repeat(9, 32px); gap:0; border:1px solid #3a4160; border-radius:0; background:#3a4160}
+#colors, .swatches.grid9{display:grid; grid-template-columns:repeat(10, 32px); gap:0; border:1px solid #3a4160; border-radius:0; background:#3a4160}
 #colors .sw, .swatches.grid9 .sw{width:32px; height:28px; border-radius:0}
 #colors .sw::after, .swatches.grid9 .sw::after{border-radius:0 !important}
 /* Brush options (Glitch): the row keeps its place even when the brush in hand has none */
@@ -421,7 +421,7 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 #ptShape button{width:34px; min-height:32px}
 @media (max-width:440px){
   #swatches:not(.grid9) .sw{width:33px; height:33px; flex:0 0 33px}
-  #colors, .swatches.grid9{grid-template-columns:repeat(9, minmax(0, 34px))} #colors .sw, .swatches.grid9 .sw{width:auto; height:28px}
+  #colors, .swatches.grid9{grid-template-columns:repeat(10, minmax(0, 34px))} #colors .sw, .swatches.grid9 .sw{width:auto; height:28px}
   .top{flex-wrap:nowrap; gap:6px} .top .cluster{flex-wrap:nowrap; gap:5px; margin-left:auto} .top .icon{width:34px; min-height:36px}
   .songchip{font-size:15px; padding:0 8px; gap:6px; height:36px}
 }
@@ -433,11 +433,11 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 }
 @media (min-width:700px) and (min-aspect-ratio:5/4){
   #swatches:not(.grid9) .sw{width:29px; height:29px; flex-basis:29px}
-  #colors, .swatches.grid9{grid-template-columns:repeat(9, 32px)}
+  #colors, .swatches.grid9{grid-template-columns:repeat(10, 32px)}
 }
 @media (max-height:460px) and (min-aspect-ratio:5/4){
   #swatches:not(.grid9){display:flex} #swatches:not(.grid9) .sw{width:27px; height:27px; flex-basis:27px}
-  #colors, .swatches.grid9{grid-template-columns:repeat(9, 28px)} #colors .sw, .swatches.grid9 .sw{width:28px; height:22px}
+  #colors, .swatches.grid9{grid-template-columns:repeat(10, 28px)} #colors .sw, .swatches.grid9 .sw{width:28px; height:22px}
   .app.wide .panel{width:290px} #optGroup{min-height:32px} .tabseg button{min-height:28px} .pickcol{gap:5px}
 }
 .corner.playc svg{width:100%; height:100%}
@@ -510,7 +510,7 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .app.wide .bar1 .icon{width:36px}
 .app.wide .tabseg{display:none} .app.wide .bar2{justify-content:flex-start; flex-wrap:wrap}
 .app.wide #swatches:not(.grid9){flex-wrap:wrap; width:calc(5 * 40px + 8px)} .app.wide #swatches:not(.grid9) .sw{width:40px; height:40px; flex-basis:40px}
-.app.wide #colors, .app.wide .swatches.grid9{grid-template-columns:repeat(9, 25px)} .app.wide #colors .sw, .app.wide .swatches.grid9 .sw{width:25px; height:26px}
+.app.wide #colors, .app.wide .swatches.grid9{grid-template-columns:repeat(10, 23px)} .app.wide #colors .sw, .app.wide .swatches.grid9 .sw{width:23px; height:26px}
 .app.wide .drawrow{flex-wrap:wrap; row-gap:6px} .app.wide .optrow{flex-direction:column}
 .app.wide #ptShape button{width:30px}
 .app.wide #playPane .knobs.sound{gap:8px} .app.wide #playPane .kwrap.big{width:54px}
@@ -520,7 +520,7 @@ html.light{filter:invert(1) hue-rotate(180deg)}
   .app.wide{grid-template-columns:214px minmax(0, 1fr) 214px; row-gap:6px; column-gap:10px}
   .app.wide .bar1 .brand{display:none} .app.wide #drawPane{gap:5px} .app.wide #playPane{gap:5px}
   .app.wide #swatches:not(.grid9){width:calc(5 * 30px + 8px)} .app.wide #swatches:not(.grid9) .sw{width:30px; height:30px; flex-basis:30px}
-  .app.wide #colors, .app.wide .swatches.grid9{grid-template-columns:repeat(9, 22px)} .app.wide #colors .sw, .app.wide .swatches.grid9 .sw{width:22px; height:20px}
+  .app.wide #colors, .app.wide .swatches.grid9{grid-template-columns:repeat(10, 20px)} .app.wide #colors .sw, .app.wide .swatches.grid9 .sw{width:20px; height:20px}
   #matGroup{min-height:0} .optrow{min-height:0} .modknobs .kl{display:none} .app.wide .modknobs{row-gap:3px} .modknobs .kn{width:32px; height:32px}
   .drawrow .tool, #eraseSlot .tool, .drawrow .sizedot{width:34px; height:34px; flex-basis:34px}
   .app.wide #playPane .kn.big{width:36px; height:36px}
@@ -632,3 +632,12 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .scrim{place-items:start center; padding-top:max(16px, 14vh)}
 .lvls{display:flex; gap:14px; align-items:flex-start}
 .app.wide #playPane .playrow2 .kl{display:block}
+
+/* v48: any colour. The tenth cell opens a colour wheel (hue round the rim, paler toward the middle, a bar for dark to light) */
+#colors .sw.wheel::after{background:var(--c, conic-gradient(#f33, #fc3, #6d3, #3cc, #36f, #c3e, #f33))}
+.wheelpop{padding:12px; gap:10px; align-items:center; overflow:visible; touch-action:none}
+.wheelpop canvas{width:176px; height:176px; border-radius:50%; display:block; touch-action:none; cursor:crosshair}
+.wheelpop .wdisc{position:relative}
+.wheelpop .wdot{position:absolute; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.6); pointer-events:none}
+.wheelpop .wbar{position:relative; width:176px; height:22px; border-radius:11px; border:1px solid var(--line); touch-action:none; cursor:ew-resize}
+.wheelpop .wbar i{position:absolute; top:-3px; width:8px; height:26px; margin-left:-4px; border-radius:4px; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.6); pointer-events:none}

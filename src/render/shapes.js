@@ -92,6 +92,58 @@ export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0) {
       out.bubHi.moveTo(hx + hr, hy); out.bubHi.arc(hx, hy, hr, 0, TAU);
     }
   }
+  // v48, Materials: pieces for Foam, Mochi, Fur and Wool. The line runs along (ny, -nx).
+  const tri = (P, bx, by, tx, ty, hw, ux, uy) => { P.moveTo(bx - ux * hw, by - uy * hw); P.lineTo(tx, ty); P.lineTo(bx + ux * hw, by + uy * hw); P.closePath(); };
+  if (kind === 'foam') {
+    // each bubble's rim and a small glint (the same bubbles as the outline: cloudPuffs is seeded by the stroke)
+    out.bubR = new Path2D(); out.bubHi = new Path2D();
+    for (const [cx, cy, r] of cloudPuffs(s, 'foam')) {
+      out.bubR.moveTo(cx + r * 0.9, cy); out.bubR.arc(cx, cy, r * 0.9, 0, TAU);
+      const hr = r * 0.2; out.bubHi.moveTo(cx - r * 0.38 + hr, cy - r * 0.42); out.bubHi.arc(cx - r * 0.38, cy - r * 0.42, hr, 0, TAU);
+    }
+  }
+  if (kind === 'mochi') {
+    // a dusting of fine powder specks
+    const D = out.dust = new Path2D();
+    for (let i = 0; i < n; i++) for (let q = 0; q < 2; q++) {
+      if (rnd() > 0.55) continue;
+      const u = (rnd() * 2 - 1) * 0.95 * w[i], v = (rnd() - 0.5) * w0 * 0.6, rr = w0 * (0.025 + 0.05 * rnd() * rnd()), cx = xs[i] + nx[i] * u + ny[i] * v, cy = ys[i] + ny[i] * u - nx[i] * v;
+      D.moveTo(cx + rr, cy); D.arc(cx, cy, rr, 0, TAU);
+    }
+  }
+  if (kind === 'fur' || kind === 'wool') {
+    // Hairs: thin tapering slivers. Fur: a fringe off both edges, swept back along the line, and short strands lying
+    // on the body. Wool: a sparse, short fuzz pointing every way.
+    const fur = kind === 'fur', H = out[fur ? 'fur' : 'fuzz'] = new Path2D(), I = fur ? (out.furIn = new Path2D()) : null;
+    const gap = w0 * (fur ? 0.13 : 0.3);
+    let next = 0;
+    for (let i = 0; i < n; i++) {
+      if (L[i] < next) continue; next = L[i] + gap * (0.7 + 0.6 * rnd());
+      const tx = ny[i], ty = -nx[i];
+      for (const side of [-1, 1]) {
+        if (!fur && rnd() < 0.4) continue;
+        const len = w[i] * (fur ? 0.55 + 0.75 * rnd() : 0.22 + 0.4 * rnd()), back = fur ? 0.35 + 0.5 * rnd() : (rnd() * 2 - 1) * 1.1, base = fur ? 0.78 : 0.92;
+        let dx = nx[i] * side - tx * back, dy = ny[i] * side - ty * back; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+        const bx = xs[i] + nx[i] * side * w[i] * base, by = ys[i] + ny[i] * side * w[i] * base;
+        tri(H, bx, by, bx + dx * (len + w[i] * (1 - base)), by + dy * (len + w[i] * (1 - base)), w0 * (fur ? 0.075 : 0.035), tx, ty);
+      }
+      if (I) for (let q = 0; q < 2; q++) {
+        const u = (rnd() * 2 - 1) * 0.72, len = w[i] * (0.35 + 0.4 * rnd()), bx = xs[i] + nx[i] * u * w[i], by = ys[i] + ny[i] * u * w[i];
+        let dx = nx[i] * u * 0.9 - tx, dy = ny[i] * u * 0.9 - ty; const dl = Math.hypot(dx, dy) || 1;
+        tri(I, bx, by, bx + dx / dl * len, by + dy / dl * len, w0 * 0.04, tx, ty);
+      }
+    }
+  }
+  if (kind === 'wool') {
+    // Twist: slanted bands across the yarn, as two strands wound round each other show
+    const T = out.twist = new Path2D(), Th = out.twistHi = new Path2D(), len = L[n - 1], pitch = w0 * 1.15;
+    let j = 0;
+    const at = d => { d = Math.max(0, Math.min(len, d)); while (j < n - 2 && L[j + 1] < d) j++; while (j > 0 && L[j] > d) j--; const u = Math.max(0, Math.min(1, (d - L[j]) / ((L[j + 1] - L[j]) || 1e-6))), k = Math.min(j + 1, n - 1);
+      return [xs[j] + (xs[k] - xs[j]) * u, ys[j] + (ys[k] - ys[j]) * u, nx[j], ny[j], w[j] * 1.1]; };
+    const band = (P, d0, th) => { const a = at(d0), b = at(d0 + th), c = at(d0 + th + pitch * 0.9), e = at(d0 + pitch * 0.9);
+      P.moveTo(a[0] - a[2] * a[4], a[1] - a[3] * a[4]); P.lineTo(b[0] - b[2] * b[4], b[1] - b[3] * b[4]); P.lineTo(c[0] + c[2] * c[4], c[1] + c[3] * c[4]); P.lineTo(e[0] + e[2] * e[4], e[1] + e[3] * e[4]); P.closePath(); };
+    for (let d = -pitch; d < len && d < pitch * 600; d += pitch) { band(T, d, pitch * 0.42); band(Th, d + pitch * 0.5, pitch * 0.16); }
+  }
   if (kind === 'bristle') {
     // Brush ink: the whole mark is brush hairs, no solid body. About 24 hairs lie side by side across the width, wide
     // enough to close up where the brush is wet. How much ink a hair lays down at a point ("m" below) falls as its
@@ -181,7 +233,12 @@ export function cloudPuffs(s, kind = 'comic') {
   while (d <= s._len) {
     while (j < n - 1 && L[j] < d) j++;
     const w = s._w[j], x = s._xs[j], y = s._ys[j], nx = s._nx[j], ny = s._ny[j];
-    if (kind === 'cloud') {
+    if (kind === 'foam') {
+      // Foam: small bubbles crowding either side of the line, a few large ones, gaps left where none landed
+      const k = 3;
+      for (let q = 0; q < k; q++) { const u = (rnd() * 2 - 1) * 0.8 * w, r = w * (0.34 + 0.55 * rnd() * rnd()); puffs.push([x + nx * u, y + ny * u, r]); }
+      d += Math.max(w * (0.42 + 0.3 * rnd()), 0.003);
+    } else if (kind === 'cloud') {
       // Billows: big puffs, bigger on top, with a flatter underside
       puffs.push([x, y + w * 0.15, w * (0.95 + 0.2 * rnd())]);
       puffs.push([x + rnd() * w * 0.3, y - w * (0.35 + 0.35 * rnd()), w * (0.7 + 0.45 * rnd())]);

@@ -92,6 +92,7 @@ function effectPass(cands, steps) {
 // the map's four voices scores highest for it: on what its stroke is like (place, length, speed, bends, colour,
 // size), on how high the note is, and on a slow wave along the pattern. So one stroke can feed several instruments,
 // and any brush or colour can reach any of them. Seeded and fixed per map. Not in the legacy Classic world.
+const GENTLE = new Set(['pad', 'glass', 'wave', 'wt', 'add']);
 function assignVoices(lanes) {
   if (world().legacy || !MAP.voices) return;
   for (const lane of lanes) if (lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'seq' && lane.role !== 'swell' && lane.role !== 'chord') for (const ev of lane.events) {
@@ -252,6 +253,12 @@ export function arrange() {
   // Index events so density can thin them in a repeatable pattern
   for (const lane of lanes) { lane.events.sort((a, b) => a.ph - b.ph); lane.events.forEach((e, i) => e.idx = i); }
   assignVoices(lanes);
+  if (MAP.lean && !world().legacy) {
+    // v48: lean acid maps drop the notes that fell to a gentle voice, and a pad-like chord part
+    for (let i = lanes.length - 1; i >= 0; i--) { const l = lanes[i];
+      if (l.role === 'chord') { if (MAP.chords.style === 'pad' || GENTLE.has(MAP.chords.inst)) lanes.splice(i, 1); continue; }
+      if (l.events.some(e => GENTLE.has(e.inst))) { l.events = l.events.filter(e => !GENTLE.has(e.inst)); l.events.forEach((e, k) => e.idx = k); } }
+  }
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
   const overflow = dropped / Math.max(kept + dropped, 1e-6);
   const targets = world().legacy ? MAP.targets : MAP.targets.filter(t => t !== 'drum.cut');   // v42: no filter sweep on the drums (owner's request)

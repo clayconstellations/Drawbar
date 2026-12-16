@@ -88,7 +88,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
       const c = osc('sine', f), m = osc('sine', f * MAP.fmRatio), mg = gain(0);
       mg.gain.setValueAtTime(f * MAP.fmRatio * 1.1 * bright, t); mg.gain.exponentialRampToValueAtTime(f * 0.05 + 1, t + 1.4);
       m.connect(mg).connect(c.frequency);
-      c.connect(env(t, 0.003, vel * 0.18, 3)).connect(out); src.push(c, m);
+      c.connect(env(t, 0.003, vel * (world().legacy ? 0.18 : 0.14), 3)).connect(out); src.push(c, m);   // v48: bells about 2 dB down (map 349)
       break;
     }
     case 'glass': {
@@ -331,7 +331,7 @@ export function seqVoice(Q, hz, t, vel, dur, pan) {
   seqEnds = seqEnds.filter(e => e > now);
   if (seqEnds.length > 14) return;
   while (hz > 2600) hz /= 2;
-  const src = [], out = gain(1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.36 : 0.15)   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
+  const src = [], out = gain(1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.25 : 0.15)   /* v48: the bell-like FM kind 3 dB down (map 349) */   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
   out.connect(pn).connect(N.linesBus);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.setTargetAtTime(0, t + 0.002 + dur * 0.5, dec / 2);
   g.connect(out);

@@ -187,6 +187,9 @@ export function makeMap(n) {
   const sq = mulberry32(hash32(n, 0x5e3d)), sp = a => a[Math.floor(sq() * a.length)], SQ = (a, b) => a + sq() * (b - a), su = sq();
   const seq = { type: sp(['fm', 'fm', 'square', 'sawtooth']), k: 7 + Math.floor(sq() * 8), span: 4 + Math.floor(sq() * 7), cyc: sp([1, 2, 3, 5]), grp: sp([3, 3, 5, 7]), rot2: sp([0, 3, 5, 8]), ratP: SQ(0.05, 0.3), dec: SQ(0.05, 0.22), ratio: sp([1, 2, 3, 3.5, 7]), index: SQ(1, 6), res: SQ(2, 9), oct: sp([0, 1]), pan: SQ(0.2, 0.7), every: sp([1, 1, 2]) };
   out.seq = su < 0.25 ? seq : null;
+  // v48 lean: a third of the acid maps play without their gentle, atmospheric voices (pad, glass, the stroke's own
+  // wave, wavetable, additive) and without a held or soft chord part: drums, the acid line and whatever is left.
+  out.lean = !!(out.bass && out.bass.kind === 'acid') && mulberry32(hash32(n, 0x5e46))() < 1 / 3;
   return out;
 }
 export function applyKeyScale() { MAP.root = score.key; MAP.scale = SCALE_DEFS[score.scale]; }
