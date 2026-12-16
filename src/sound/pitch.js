@@ -20,7 +20,29 @@ function activeSet(step, L) {
   }
   return set;
 }
+// Chords (v45, MAP.chords): the progression the drawing has chosen (set by rearrange). Roots and chord shapes are kept
+// as steps of a seven-note scale and fitted to whatever scale is selected when they are read.
+let PROG = null;
+const pcache = new Map();
+export const setProg = p => { PROG = p; pcache.clear(); };
+export function chordAt(beat) {
+  if (!PROG || beat == null || world().legacy) return null;
+  const n = PROG.list.length, k = ((Math.floor(beat / 4 / PROG.bars + 1e-6) % n) + n) % n, L = MAP.scale.length, key = k + ':' + L;
+  let c = pcache.get(key);
+  if (!c) {
+    const q = x => Math.round(x * L / 7), ch = PROG.list[k], r = q(ch.r) % L, root = r > L / 2 ? r - L : r;
+    let degs = [...new Set(ch.steps.map(x => root + q(x)))].sort((a, b) => a - b);
+    for (let i = 0; i < ch.inv && degs.length > 2; i++) degs = [...degs.slice(1), degs[0] + L];
+    const set = new Set(degs.map(d => ((d % L) + L) % L));
+    if (PROG.loose) set.add((((root + 1) % L) + L) % L);
+    pcache.set(key, c = { root, degs, set });
+  }
+  return c;
+}
+const nearest = (set, d, L) => { for (let k = 0; k < L; k++) for (const o of k ? [-k, k] : [0]) if (set.has((((d + o) % L) + L) % L)) return d + o; return d; };
 export function activeDeg(d, beat) {
+  const ch = chordAt(beat);
+  if (ch) return nearest(ch.set, d, MAP.scale.length);   // chords come before active notes
   const H = MAP.harm;
   if (!H || beat == null || world().legacy) return d;
   const L = MAP.scale.length, set = activeSet(H.steps[((Math.floor(beat / 4 / H.bars) % H.steps.length) + H.steps.length) % H.steps.length], L);

@@ -595,3 +595,9 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .sizek .kl{white-space:nowrap}
 @media (max-width:372px){ .drawrow .sizedot{width:72px; border-radius:19px} }
 @media (max-height:460px){ .drawrow .sizedot{width:64px; border-radius:17px} }
+
+/* v45: the size slider is a box like the tool buttons; its line and tip are drawn inside (sizebar.js) */
+.drawrow .sizedot{background:var(--raise); box-shadow:inset 0 0 0 1px var(--line); border-radius:8px; overflow:hidden}   /* an inset line, not a border: the box's height sets the largest brush */
+.drawrow .sizedot.dragging{box-shadow:inset 0 0 0 1px var(--ink); background:#20253a}
+@media (max-width:372px){ .drawrow .sizedot{border-radius:8px} }
+@media (max-height:460px){ .drawrow .sizedot{border-radius:8px} }

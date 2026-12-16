@@ -62,6 +62,7 @@ export function randomize() {
   const r = Math.random, w = world(), L = w.limits;
   let map = Math.floor(r() * 1000);
   if (map === score.map) map = (map + 1 + Math.floor(r() * 998)) % 1000;
+  if (prefs.rMap === false) map = score.map;
   const target = {
     map, timing: score.timing, inst: score.inst,
     tempo: prefs.rTempo ? 56 + Math.floor(r() * 94) : score.tempo,   // 56 to 149, every tempo as likely as any other

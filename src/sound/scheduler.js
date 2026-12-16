@@ -9,7 +9,7 @@ import { actx, spaceAmt, toneEnv } from './graph.js';
 import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
 import { MAP } from './maps.js';
 import { N } from './nodes.js';
-import { activeDeg, lineNote, scaleMidi } from './pitch.js';
+import { activeDeg, chordAt, lineNote, scaleMidi } from './pitch.js';
 import { TOOL } from '../core/tools.js';
 import { world } from '../worlds/index.js';
 import { notePulse } from './pulse.js';
@@ -27,10 +27,24 @@ export function playEvent(lane, ev, S) {
     swellVoice(W, ev.degs.map(d => mtof(scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct))), t, ev.len * pSec, ev.w, 60 / score.tempo);
     return;
   }
+  if (lane.role === 'chord') {
+    // v45: the chord in force at this beat, in the map's chord instrument (MIDI channel 8)
+    const C = MAP.chords, ch = chordAt(beatAt(S) + 0.02), L = MAP.scale.length;
+    if (!C || !ch) return;
+    const base = 48 + 12 * C.oct + (C.style === 'arp' ? 12 : 0), nn = ch.degs.length, dur = clamp(ev.len * pSec, 0.1, 12), bright = ARR.P.bright * toneEnv(C.inst);
+    const degs = ev.ai != null ? [ch.degs[ev.ai % nn] + L * Math.floor(ev.ai / nn)] : ch.degs, vel = ev.w * C.lvl * (C.inst === 'pad' ? 0.62 : 0.5) / Math.sqrt(degs.length);
+    degs.forEach((d, i) => {
+      const hz = mtof(scaleMidi(d, base)), tn = t + (ev.strum || 0) * i;
+      midiNote(7, 69 + 12 * Math.log2(hz / 440), ev.w, tn, dur);
+      voice(C.inst, hz, tn, vel, dur, degs.length > 1 ? (i / (degs.length - 1) - 0.5) * 2 * C.spread : 0, bright, ev.s);
+    });
+    return;
+  }
   if (lane.role === 'bass' || lane.role === 'seq') {
     // v42: the bass (MIDI channel 6) and the busy synth (channel 7), from scale steps counted up from the key note
     const bass = lane.role === 'bass', B = bass ? MAP.bass : MAP.seq, L = MAP.scale.length, beat = beatAt(S), base = bass ? (B.kind === 'sub' || B.kind === 'pad' ? 24 : 36 + 12 * B.oct) : MAP.low + 12 + 12 * B.oct;
-    const hzOf = d => mtof(scaleMidi(activeDeg(d + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
+    const cr = bass && B.kind !== 'acid' ? chordAt(beat + 0.02) : null;   // subs and dark pads follow the chord's root
+    const hzOf = d => mtof(scaleMidi(activeDeg(d + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
     if (bass) bassVoice(B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
     return;
@@ -148,7 +162,7 @@ export function schedule() {
       if (ev.not2 && mod(c, ev.not2[0]) === ev.not2[1]) continue;   // a snare that makes way for the roll
       if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) continue; }   // belongs to one section of the drum form
       // Phrase variation (some maps): on every second, third or fourth turn a few notes move a step, jump an octave or rest
-      if (VY && lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'swell' && mod(c, VY.every) === VY.every - 1) {
+      if (VY && lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'swell' && lane.role !== 'chord' && mod(c, VY.every) === VY.every - 1) {
         const u = hashFrac(MAP.n, ev.s.id, ev.idx, c, 311);
         if (u < VY.p) { const k = Math.floor(u / VY.p * 4); if (k === 0) continue; ev = { ...ev, shift: (ev.shift || 0) + (k === 1 ? 1 : k === 2 ? -1 : 0), oct: (ev.oct || 0) + (k === 3 ? 1 : 0) }; }
       }
@@ -159,7 +173,7 @@ export function schedule() {
         if (!dl || !dl.events.includes(h) || !sounds(dl, di, h, hc)) continue;
         playEvent(lane, ev, secAt(tt + lane.origin)); continue;
       }
-      const ix = ev.gidx ?? ev.idx;   // a roll is kept or dropped as one
+      const ix = ev.idx;
       if (keepK < n && !euclid(keepK, n, ix, 0)) continue;
       if (live.prob < 1 && hashFrac(ev.s.id, ix, c, li, 913) >= live.prob) continue;
       let Sev = beat ? secAt(tt + lane.origin) : tt + lane.origin;

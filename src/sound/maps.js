@@ -152,12 +152,31 @@ export function makeMap(n) {
   const swell = { kind: wk(['synth', 'synth', 'synth', 'air', 'rev', 'rev', 'dly']), wave: wk(['sawtooth', 'sawtooth', 'triangle', 'square']), notes: wk([1, 2, 3, 3, 4]), det: WZ(4, 22), bend: wz2() < 0.55 ? wk([2, 5, 7, 12, 12, 24]) * (wz2() < 0.65 ? 1 : -1) : 0,
     curve: WZ(1.5, 4), every: wk([1, 2, 2, 4]), count: wk([1, 1, 2]), long: WZ(0, 1), ott: wz2() < 0.4 ? WZ(0.4, 1) : 0, lvl: WZ(0.75, 1.1), fb: WZ(0.55, 0.8), dt: wk([0.75, 0.5, 1.5, 1]), oct: wk([0, 1, 1, 2]) };
   out.swell = swOn ? swell : null;
+  // v45: more throws. Of the maps with no swell, about 15% get a reverb or delay throw, drawn from a generator of its own,
+  // so every older map's swell is as it was. Throws: about a quarter of all maps.
+  if (!swOn) {
+    const tz = mulberry32(hash32(n, 0x5e42)), TZ = (a, b) => a + tz() * (b - a), tk = a => a[Math.floor(tz() * a.length)];
+    if (tz() < 0.153) out.swell = { kind: tk(['rev', 'rev', 'rev', 'dly', 'dly']), wave: 'sawtooth', notes: 1, det: 10, bend: 0, curve: TZ(1.5, 4), every: tk([1, 2, 2, 4]), count: tk([1, 1, 2]), long: TZ(0, 1),
+      ott: tz() < 0.4 ? TZ(0.4, 1) : 0, lvl: TZ(0.75, 1.1), fb: TZ(0.55, 0.8), dt: tk([0.75, 0.5, 1.5, 1]), oct: 0 };
+  }
   // v44 lush (40% of maps): the tones are plainly wet. Two to four of: echoes, the granular cloud, the lossy stage,
   // tape wow and flutter, each held at least this high whatever the drawing asks for.
   const lz = mulberry32(hash32(n, 0x5e41)), LZ = (a, b) => a + lz() * (b - a), lOn = lz() < 0.4;
   const lush = { delay: lz() < 0.65 ? LZ(0.38, 0.62) : 0, fb: LZ(0.4, 0.6), gran: lz() < 0.55 ? LZ(0.45, 0.8) : 0, lossy: lz() < 0.5 ? LZ(0.45, 0.85) : 0, tape: lz() < 0.6 ? LZ(0.5, 1) : 0, all: lz() < 0.7 };
   if (!lush.delay && !lush.gran) lush.delay = 0.5;
   out.lush = lOn ? lush : null;
+  // v45 chords (a quarter of maps): not a progression but what one may be made of: a pool of root degrees and chord
+  // shapes (in steps of a seven-note scale, fitted to the selected scale when played), how long a chord lasts, how
+  // many there are and how they are played. The drawing picks the progression (buildChords in arranger.js).
+  const cz = mulberry32(hash32(n, 0x5e43)), ck = a => a[Math.floor(cz() * a.length)], CZ = (a, b) => a + cz() * (b - a), cOn = cz() < 0.25;
+  const CT = [[0, 2, 4], [0, 2, 4], [0, 2, 4, 6], [0, 2, 4, 6], [0, 3, 4], [0, 1, 4], [0, 4], [0, 2, 4, 5], [0, 2, 4, 8], [0, 2, 6]];
+  const cr = [0], cR = [3, 4, 5, 1, 2, 6, 3, 4, 5], cn = 2 + Math.floor(cz() * 3), ct = [], ctn = 2 + Math.floor(cz() * 2);
+  for (let k = 0; k < 12; k++) { const r = ck(cR); if (cr.length <= cn && !cr.includes(r)) cr.push(r); }
+  for (let k = 0; k < 8; k++) { const t = ck(CT); if (ct.length < ctn && !ct.includes(t)) ct.push(t); }
+  const cst = ck(['pad', 'pad', 'stab', 'arp', 'arp', 'strum']), ci = [ck(['piano', 'pluck', 'glass']), ck(['pluck', 'glass', 'piano', 'bell']), ck(['pluck', 'piano'])];
+  const chords = { roots: cr, types: ct, bars: ck([1, 2, 2, 4]), count: ck([2, 3, 3, 4]), style: cst, inst: cst === 'pad' ? 'pad' : cst === 'stab' ? ci[0] : cst === 'arp' ? ci[1] : ci[2],
+    k: ck([2, 3, 3, 4, 5]), step: ck([2, 2, 1, 4]), arp: ck([[0, 1, 2, 3], [0, 1, 2, 3, 2, 1], [0, 2, 1, 3], [0, 1, 2, 4, 2, 1]]), re: cz() < 0.5, strum: CZ(0.015, 0.05), spread: CZ(0.2, 0.7), oct: ck([0, 0, 1]), lvl: CZ(0.8, 1.1), loose: cz() < 0.4 };
+  out.chords = cOn ? chords : null;
   const sq = mulberry32(hash32(n, 0x5e3d)), sp = a => a[Math.floor(sq() * a.length)], SQ = (a, b) => a + sq() * (b - a), su = sq();
   const seq = { type: sp(['fm', 'fm', 'square', 'sawtooth']), k: 7 + Math.floor(sq() * 8), span: 4 + Math.floor(sq() * 7), cyc: sp([1, 2, 3, 5]), grp: sp([3, 3, 5, 7]), rot2: sp([0, 3, 5, 8]), ratP: SQ(0.05, 0.3), dec: SQ(0.05, 0.22), ratio: sp([1, 2, 3, 3.5, 7]), index: SQ(1, 6), res: SQ(2, 9), oct: sp([0, 1]), pan: SQ(0.2, 0.7), every: sp([1, 1, 2]) };
   out.seq = su < 0.25 ? seq : null;

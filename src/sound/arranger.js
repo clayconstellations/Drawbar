@@ -8,12 +8,13 @@ import { TOOL } from '../core/tools.js';
 import { HIDDEN } from '../render/compose.js';
 import { BREAKS, K316, MAP, S316 } from './maps.js';
 import { BUDGET, FX } from './vocab.js';
+import { setProg } from './pitch.js';
 import { world } from '../worlds/index.js';
 
 // Material colour as an angle. Fixed at the 15 materials of v18, so adding materials never changes the music of a drawing.
 const HUE_STEPS = 15;
 export let ARR = null, LANES = [];
-export function rearrange() { ARR = arrange(); LANES = ARR.lanes; }
+export function rearrange() { ARR = arrange(); LANES = ARR.lanes; setProg(ARR.prog); }
 // The stroke being drawn right now, heard as it grows (v38): arrange() reads it as if it were the newest stroke
 let liveStroke = null;
 export const setLiveStroke = s => { liveStroke = s; };
@@ -93,7 +94,7 @@ function effectPass(cands, steps) {
 // and any brush or colour can reach any of them. Seeded and fixed per map. Not in the legacy Classic world.
 function assignVoices(lanes) {
   if (world().legacy || !MAP.voices) return;
-  for (const lane of lanes) if (lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'seq' && lane.role !== 'swell') for (const ev of lane.events) {
+  for (const lane of lanes) if (lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'seq' && lane.role !== 'swell' && lane.role !== 'chord') for (const ev of lane.events) {
     const f = ev.s._f;
     let best = 0, top = -1e9;
     for (let v = 0; v < MAP.voices.length; v++) {
@@ -205,6 +206,11 @@ export function arrange() {
     if (MAP.seq) lanes.push(buildSeq(S, P));
     if (MAP.swell && dl) { const sw = buildSwells(S, P, dl); if (sw) lanes.push(sw); }
   }
+  let prog = null;
+  if (tonal && n && !world().legacy && MAP.chords) {
+    const ch = buildChords(S, P); prog = ch.prog; lanes.push(ch.lane);
+    for (const l of lanes) if (l.role === 'lines') l.gateBeats = ch.lane.period;   // the lines follow the chords, so they repeat when the progression does
+  }
   const loops = S.filter(s => TOOL[s.tool].kind === 'anim');
   const others = loops.slice(0, -1), slots = Math.max(1, MAP.maxLoops - 1), G = Math.max(1, Math.ceil(others.length / slots));
   const C = COPIES[score.copies];
@@ -233,7 +239,7 @@ export function arrange() {
     lanes.push({ role: 'loop', base, period, origin, events: r.keep, gate: isNewest || G === 1 ? null : bar => mod(Math.floor(bar / 2), G) === j % G, gateBeats: isNewest || G === 1 ? 0 : 8 * G });
   });
   // Index events so density can thin them in a repeatable pattern
-  for (const lane of lanes) { lane.events.sort((a, b) => a.ph - b.ph); lane.events.forEach((e, i) => e.idx = i); const lead = {}; for (const e of lane.events) if (e.grp) { if (lead[e.grp] == null) lead[e.grp] = e.idx; e.gidx = lead[e.grp]; } }
+  for (const lane of lanes) { lane.events.sort((a, b) => a.ph - b.ph); lane.events.forEach((e, i) => e.idx = i); }
   assignVoices(lanes);
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
   const overflow = dropped / Math.max(kept + dropped, 1e-6);
@@ -244,7 +250,7 @@ export function arrange() {
     const s = S[n - 1 - k];
     mods.push({ target: targets[k], rateBars: [8, 4, 2, 1, 0.5][Math.min(4, Math.floor(s._f[2] * 5))], depth: clamp((0.3 + 0.7 * s._f[1]) * MAP.modMul * (1 + overflow), 0, 1.4) });
   }
-  return { P, amt, lanes, drones, mods, overflow };
+  return { P, amt, lanes, drones, mods, overflow, ...(prog ? { prog } : {}) };
 }
 
 export function buildDrums(list, P, solo) {
@@ -359,10 +365,10 @@ export function buildDrums(list, P, solo) {
   if (X.roll) {
     // The roll: thirty-second notes up to the end of the second bar, from quiet to full. In some maps only every other time round.
     // v44: on the turns when the roll sounds, any other snare inside it rests (swung ghosts made the roll limp), and
-    // the roll is kept or dropped whole by Density and Probability (grp), never note by note
+    // (v45) Density and Probability may drop single roll notes again: nothing else sounds inside the roll now
     const r0 = (32 - X.roll / 2) / 32 - 1e-6, rE = X.rollEvery > 1 ? X.rollEvery : 1;
     for (const e of ev) if (e.piece === 1 && e.ph >= r0) e.not2 = [rE, rE - 1];
-    for (let q = 0; q < X.roll; q++) ev.push({ grp: 'roll', ph: (32 - (X.roll - q) / 2) / 32, piece: 1, w: pcs[1].v * (0.22 + 0.78 * (q + 1) / X.roll), s: list[0], open: false, cyc: X.rollEvery > 1 ? [X.rollEvery, X.rollEvery - 1] : undefined });
+    for (let q = 0; q < X.roll; q++) ev.push({ ph: (32 - (X.roll - q) / 2) / 32, piece: 1, w: pcs[1].v * (0.22 + 0.78 * (q + 1) / X.roll), s: list[0], open: false, cyc: X.rollEvery > 1 ? [X.rollEvery, X.rollEvery - 1] : undefined });
   }
   // Some maps (MAP.form): the turn before the end of the form loses its kick and snare
   const Fm = MAP.form;
@@ -438,6 +444,34 @@ export function buildSeq(S, P) {
     if (hashFrac(sig, st, 0x65) < Q.ratP) ev.push({ ...e, ph: e.ph + 0.5 / 32, w: e.w * 0.6, len: 0.4 / 32 });
   }
   return { role: 'seq', base: 'beat', period: 8, origin: 0, events: ev };
+}
+
+// v45 chords: the map holds a pool of roots and chord shapes; the drawing picks the progression. Each place in the
+// progression reads its own few aspects of the canvas (how many strokes, how high they sit, how much line there is,
+// how many colours, the pattern settings, Zoom), so changing one thing changes a chord or two, not everything.
+// Lines, the busy synth and swells are moved onto the chord's notes; subs and dark pads follow its root (pitch.js).
+export function buildChords(S, P) {
+  const C = MAP.chords, n = S.length, hues = new Set();
+  let len = 0, hm = 0;
+  for (const s of S) { len += s._len; hm += s._hm; hues.add(toneIdx(s)); }
+  const z = (v, k) => clamp(Math.floor(v * k), 0, k - 1);
+  const F = [n, z(hm / n, 5), z(len / 12, 6), hues.size, Math.round(patternAmount() * 6) * 8 + (mirrored() ? 4 : 0) + (score.mode === 'free' ? 0 : score.mode === 'kaleido' ? 1 : 2), z(score.fscale / 101, 5), Math.round(strokePhase(S[n - 1]) * 8)];
+  const count = clamp(C.count + (n >= 5 ? 1 : 0), 2, 4), list = [];
+  for (let k = 0, prev = -1; k < count; k++) {
+    let pool = C.roots.filter(r => r !== prev); if (k === count - 1 && pool.length > 1) pool = pool.filter(r => r !== C.roots[0]);   // no chord twice running, round the turn included
+    const r = k === 0 ? C.roots[0] : pool[hash32(MAP.n, 0xc40 + k, F[k % 7], F[(k * 2 + 3) % 7]) % pool.length];   // the first chord sits on the pool's home note
+    list.push({ r, steps: C.types[hash32(MAP.n, 0xc80 + k, F[(k + 2) % 7], F[(k * 2 + 5) % 7]) % C.types.length], inv: [0, 0, 1, 2][hash32(MAP.n, 0xcc0 + k, F[1], F[5]) % 4] });
+    prev = r;
+  }
+  const TB = C.bars * count, ev = [], at = (bar, st) => (bar * 16 + st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / (TB * 16), rot = F[6] * 2;
+  for (let k = 0; k < count; k++) for (let b = 0; b < C.bars; b++) {
+    const bar = k * C.bars + b, s = S[k % n];
+    if (C.style === 'pad') { if (b === 0) ev.push({ ph: at(bar, 0), w: 0.7, s, len: C.bars / TB }); }
+    else if (C.style === 'strum') { if (b === 0 || C.re) ev.push({ ph: at(bar, 0), w: b === 0 ? 0.75 : 0.55, s, len: 1 / TB, strum: C.strum }); }
+    else if (C.style === 'stab') { for (let st = 0; st < 16; st++) if (euclid(C.k, 16, st, rot)) ev.push({ ph: at(bar, st), w: 0.5 + 0.3 * metric(st), s, len: 1.5 / 16 / TB }); }
+    else for (let st = 0, j = 0; st < 16; st += C.step, j++) ev.push({ ph: at(bar, st), w: 0.45 + 0.3 * metric(st), s, len: C.step * 0.9 / 16 / TB, ai: C.arp[(j + (b ? F[6] : 0)) % C.arp.length] });
+  }
+  return { prog: { bars: C.bars, list, loose: C.loose }, lane: { role: 'chord', base: 'beat', period: 4 * TB, origin: 0, events: ev } };
 }
 
 // v43 swells: each rises for a sixteenth up to a whole bar and stops on a kick or snare. The drawing chooses which

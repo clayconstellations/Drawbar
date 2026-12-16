@@ -262,7 +262,7 @@ export function initControls() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { openSettings(false); openSong(false); openStyles(false); $('exportDlg').hidden = true; setVisual(false); } });
   // Light mode turns every colour in the app over (dark to light, hues kept). Picture only: the sound never changes.
   applyLight();
-  for (const [id, k] of [['prKey', 'rKey'], ['prScale', 'rScale'], ['prTempo', 'rTempo'], ['prMode', 'rMode'], ['prFolds', 'rFolds'], ['prSmooth', 'smooth'], ['prLight', 'light']]) {
+  for (const [id, k] of [['prMap', 'rMap'], ['prKey', 'rKey'], ['prScale', 'rScale'], ['prTempo', 'rTempo'], ['prMode', 'rMode'], ['prFolds', 'rFolds'], ['prSmooth', 'smooth'], ['prLight', 'light']]) {
     $(id).checked = !!prefs[k];
     $(id).addEventListener('change', e => { prefs[k] = e.target.checked; savePrefs(); applyLight(); });
   }

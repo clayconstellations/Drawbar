@@ -204,7 +204,7 @@ export function drumHit(piece, t, v, open, tw) {
     const body = pcHz(rt + sc[Math.min(4, L - 1)], 150) * (1 - 0.22 * Sn.beef) * tn;
     // v44: the clap snares (three or four bursts) were harsh: their top is rolled off and they are a little quieter
     const clap = kit !== 'acoustic' && Sn.claps >= 3;
-    if (clap) { const lp = filt('lowpass', 5200, 0.6), g = gain(0.6); lp.connect(g).connect(dest); dest = lp; }
+    if (clap) { const lp = filt('lowpass', 5200, 0.6), g = gain(0.477); lp.connect(g).connect(dest); dest = lp; }
     const nAmt = v * 0.44 * (1 - 0.55 * Sn.tone) * (1 - 0.5 * Sn.rim);
     tone(body * 1.5, body, 0.03, Sn.toneDec * (1 + Sn.beef), v * 0.4 * (0.25 + Sn.tone) * (0.6 + 0.5 * Sn.beef), 'triangle', dest);
     const nClaps = kit === 'acoustic' ? 1 : Sn.claps, gapT = 0.0105;
