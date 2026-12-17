@@ -216,6 +216,9 @@ function gen(n) {
   if (n === 59) { out.lush = { ...out.lush, lossy: 0.2 }; out.dfx = { ...out.dfx, vibe: 0.3 }; out.dr = { ...out.dr, drive: 0.3, kick: { ...out.dr.kick, drive: 0.3 } }; out.vibe = { ...out.vibe, glitch: null }; }   // less crush
   if (n === 955) out.swell = { kind: 'rev', wave: 'sawtooth', notes: 1, det: 10, bend: 0, curve: 2.4, every: 2, count: 1, long: 0.7, ott: 0, lvl: 0.55, fb: 0.6, dt: 0.75, oct: 0 };   // subtle reverb swells
   if (n === 442) out.tnMax = 1.02;   // its snare may be tuned down by the drawing, hardly up
+  // v54. 922: the acid line and the other synths take turns, never together (arranger.js, MAP.solo). 059: voices up about 2 dB
+  if (n === 922) out.solo = true;
+  if (n === 59) out.vmix = Object.fromEntries(out.voices.map(v => [v, { lvl: 1.26 }]));
   if (n === 129) { out.thin = 0.5; out.instOct = { bell: 0, glass: 0 }; }   // sparser, and nothing in the upper octave
   return out;
 }

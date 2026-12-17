@@ -8,7 +8,7 @@ import { geo } from '../render/compose.js';
 import { ink } from '../worlds/index.js';
 
 export const sizeCv = $('sizeCv');
-export const DEF_BRUSH = 50, DEF_ERASE = 50;
+export const DEF_BRUSH = 70.6, DEF_ERASE = 50;   // 70.6: what 75 on the scale before v54 gave
 // Real size on screen. The eraser can be bigger than the control, so its whole range is scaled to fit instead.
 export function sizeDia() {
   const maxD = $('sizeBar').clientHeight - 4, er = ui.tool === 'erase';

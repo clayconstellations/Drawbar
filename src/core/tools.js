@@ -24,7 +24,8 @@ export const TOOL = Object.fromEntries(TOOLS.map(t => [t.id, t]));
 export const LINE = 0.0068 * 1.1;   // a 1x line's half-width, in drawing units (NEON_W x 1.1)
 let brushMax = 12;
 export const setBrushMax = m => { brushMax = Math.min(24, Math.max(3, m)); };
-export const brushSize = v => 1.5 * Math.pow(brushMax / 1.5, v / 100);
+// v54: the smallest brush is what 15 on the old scale gave (the sizes under it were too thin to use)
+export const brushSize = v => 1.5 * Math.pow(brushMax / 1.5, (15 + 0.85 * v) / 100);
 export const eraseRadius = v => 0.025 * Math.pow(6, v / 100);    // 0.025 to 0.15 of the drawing radius
 // Stamp size from the size control, in drawing units: the same width on screen as a brush at that setting
 // (drag while stamping for anything bigger)

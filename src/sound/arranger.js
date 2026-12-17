@@ -295,6 +295,18 @@ export function arrange() {
       if (l.role === 'chord') { if (MAP.chords.style === 'pad' || GENTLE.has(MAP.chords.inst)) lanes.splice(i, 1); continue; }
       if (l.events.some(e => GENTLE.has(e.inst))) { l.events = l.events.filter(e => !GENTLE.has(e.inst)); l.events.forEach((e, k) => e.idx = k); } }
   }
+  if (MAP.solo && !world().legacy && lanes.some(l => l.role === 'bass')) {
+    // v54 (map 922): the acid line plays alone and the other synths play together, in turns of 2 or 4 bars. The
+    // drawing sets the turns: the more of it sits low, the more of the eight turns are the acid's (2 to 6), the
+    // stroke count sets their length, and the strokes' own shapes set the order. Drums play throughout.
+    const lowN = S.filter(s => s._hm < 0.5).length, k = clamp(Math.round(2 + 4 * lowN / n), 2, 6), slot = n % 2 ? 4 : 2, sg = sigOf(S.slice(-3), 0x51), rot = sg % 8;
+    const acid = bar => euclid(k, 8, mod(Math.floor(bar / slot), 8), rot), span = 32 * slot;
+    const lcm = (a, b) => { if (!a) return b; let x = a, y = b; while (y > 1e-6) [x, y] = [y, x % y]; return a * b / x; };
+    for (const l of lanes) if (l.role !== 'drums') {
+      const g0 = l.gate, bass = l.role === 'bass';
+      l.gate = bar => acid(bar) === bass && (!g0 || g0(bar)); l.gateBeats = lcm(l.gateBeats || 0, span);
+    }
+  }
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
   const overflow = dropped / Math.max(kept + dropped, 1e-6);
   const targets = world().legacy ? MAP.targets : MAP.targets.filter(t => t !== 'drum.cut');   // v42: no filter sweep on the drums (owner's request)
