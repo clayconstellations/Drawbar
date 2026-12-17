@@ -195,7 +195,8 @@ export function drumHit(piece, t, v, open, tw) {
     const f1 = world().legacy ? (kit === 'electro' ? kick : kick * 1.1) : MAP.kickFifth && sc.includes(7) ? pcHz(rt + 7, 40) : kick;
     // Longer, deeper kicks carry more energy, so they're turned down to sit at the same level as short ones
     const kd = K.dec * (kit === 'electro' ? 1.25 : 0.75);
-    tone(f1 * K.mul, f1, K.sweep, kd, v * 0.78 * clamp(Math.sqrt(0.3 / kd), 0.6, 1.1), K.tri ? 'triangle' : 'sine', dest);
+    const kUp = kit !== 'acoustic' && Sn.claps >= 3 && Sn.rim > 0.6 && !world().legacy ? 1.19 : 1;   // v50: and the kick 1.5 dB up in those maps
+    tone(f1 * K.mul, f1, K.sweep, kd, v * 0.78 * kUp * clamp(Math.sqrt(0.3 / kd), 0.6, 1.1), K.tri ? 'triangle' : 'sine', dest);
     if (K.click > 0.03) nz(0.006 + 0.01 * K.click, v * 0.4 * K.click, 'highpass', 2200, 0.7, 0.0005, t, out);
   } else if (piece === 1) {
     // Snare world: tonal or noisy, snappy or beefy, rim-like or clap-like, clean or dusty
@@ -207,14 +208,15 @@ export function drumHit(piece, t, v, open, tw) {
     const body = pcHz(rt + sc[Math.min(4, L - 1)], 150) * (1 - 0.22 * Sn.beef) * tn;
     // v44: the clap snares (three or four bursts) were harsh: their top is rolled off and they are a little quieter
     const clap = kit !== 'acoustic' && Sn.claps >= 3;
-    if (clap) { const lp = filt('lowpass', 5200, 0.6), g = gain(0.477); lp.connect(g).connect(dest); dest = lp; }
+    const hardRim = clap && Sn.rim > 0.6;   // v50 (maps 695, 649): a clap with a strong rim tone was harsh: darker top, the rim tone softer and wider
+    if (clap) { const lp = filt('lowpass', hardRim ? 5200 - 3000 * (Sn.rim - 0.6) : 5200, 0.6), g = gain(0.477); lp.connect(g).connect(dest); dest = lp; }
     const nAmt = v * 0.44 * (1 - 0.55 * Sn.tone) * (1 - 0.5 * Sn.rim);
     tone(body * 1.5, body, 0.03, Sn.toneDec * (1 + Sn.beef), v * 0.4 * (0.25 + Sn.tone) * (0.6 + 0.5 * Sn.beef), 'triangle', dest);
     const nClaps = kit === 'acoustic' ? 1 : Sn.claps, gapT = 0.0105;
     for (let i = 0; i < nClaps - 1; i++) nz(0.01, nAmt * 0.9, 'bandpass', Sn.nFreq * 0.8, 1.2, 0.001, t + i * gapT, dest);
     nz(Sn.nDec * (1 + 0.5 * Sn.beef), nAmt, 'bandpass', Sn.nFreq, Sn.nQ, 0.001, t + (nClaps - 1) * gapT, dest);
     if (Sn.snap > 0.1) nz(0.005 + 0.008 * Sn.snap, v * 0.3 * Sn.snap, 'highpass', 4000, 0.7, 0.0005, t, dest);
-    if (Sn.rim > 0.25) { const bp = filt('bandpass', 1900, 6); bp.connect(dest); tone(pcHz(rt + 7, 700), pcHz(rt + 7, 700), 0.001, 0.02 + 0.03 * Sn.rim, v * 0.5 * Sn.rim, 'square', bp); }
+    if (Sn.rim > 0.25) { const bp = filt('bandpass', 1900, hardRim ? 2.5 : 6); bp.connect(dest); tone(pcHz(rt + 7, 700), pcHz(rt + 7, 700), 0.001, 0.02 + 0.03 * Sn.rim, v * 0.5 * Sn.rim * (hardRim ? 0.45 : 1), 'square', bp); }
     if (kit === 'lofi' && Sn.dust > 0.15) nz(0.12 + 0.1 * Sn.dust, v * 0.05 * Sn.dust, 'highpass', 5000, 0.7, 0.001, t, dest);
   } else if (piece === 2) {
     let dest = out;
@@ -279,7 +281,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc) {
     end = t + dur + rel * 3;
     lp.frequency.setValueAtTime(cut * 0.5, t); lp.frequency.linearRampToValueAtTime(cut * (1 + B.drift), t + Math.min(dur, att * 3)); lp.frequency.setTargetAtTime(cut * 0.5, t + dur, rel / 2);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + att); g.gain.setTargetAtTime(0, t + dur, rel / 2.5);
-    for (const [type, mul, cents, amp, thru] of [[B.wave, 2, B.det, 0.5, 0], [B.wave, 2, -B.det, 0.5, 0], ['sine', 1, 0, 0.6 + 0.6 * B.sub, 1]]) {
+    for (const [type, mul, cents, amp, thru] of [[B.wave, 2, B.det, 0.5, 0], [B.wave, 2, -B.det, 0.5, 0], ['sine', 1, 0, (0.6 + 0.6 * B.sub) * (B.up ? 0.35 : 1), 1]]) {
       const o = osc(type, hz * mul), a = gain(amp); o.detune.value = cents;
       o.connect(a).connect(thru ? g : lp); src.push(o);
     }
@@ -300,7 +302,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc) {
     else if (kind === 'dual') { add(osc('sawtooth', hz), 1, 0.6); add(osc('sawtooth', hz), 1, 0.6).detune.value = P.spread; }
     else add(osc(kind, hz), 1, kind === 'triangle' ? 1.3 : 1);
     const band = P.filt === 'bandpass', hpf = P.filt === 'highpass';
-    const lp = filt(P.filt, 300, P.filt === 'notch' ? 2 : band ? Math.min(B.res, 4) : hpf ? Math.min(B.res, 7) : B.res), lp2 = P.poles > 1 ? filt(P.filt === 'notch' ? 'lowpass' : P.filt, 300, 0.7) : null, g = gain(0), ws = softClip(B.drive), post = gain(0.36 * (band ? 1.6 : hpf ? 0.8 : 1) * (kind === 'fold' ? 0.75 : kind === 'triangle' || kind === 'fm' ? 1.5 : 1) * (P.dist ? 0.8 : 1));   // far quieter than v42; evened out by measurement
+    const lp = filt(P.filt, 300, P.filt === 'notch' ? 2 : band ? Math.min(B.res, 4) : hpf ? Math.min(B.res, 7) : B.res), lp2 = P.poles > 1 ? filt(P.filt === 'notch' ? 'lowpass' : P.filt, 300, 0.7) : null, g = gain(0), ws = softClip(B.drive), post = gain(0.36 * (band ? 1.6 : hpf ? 0.8 : 1) * (kind === 'fold' ? 0.75 : kind === 'triangle' || kind === 'fm' ? 1.2 : 1) * (P.dist ? 0.8 * (1 - 0.5 * P.dist) : 1));   // far quieter than v42; evened out by measurement
     const peak = vel * (kind === 'square' ? 0.15 : 0.18);
     // low-pass and notch rest where the Tone knob puts them; a band-pass or high-pass has to stay near the note or nothing gets through
     const rest = band ? hz * (1 + P.base * (0.5 + 1.5 * live.tone)) : hpf ? hz * 0.35 * P.base : 160 * Math.pow(18, live.tone * 0.9) * P.base;
@@ -330,8 +332,9 @@ export function seqVoice(Q, hz, t, vel, dur, pan) {
   const now = actx.currentTime;
   seqEnds = seqEnds.filter(e => e > now);
   if (seqEnds.length > 14) return;
-  while (hz > 2600) hz /= 2;
-  const src = [], out = gain(1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.25 : 0.15)   /* v48: the bell-like FM kind 3 dB down (map 349) */   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
+  while (hz > (Q.type === 'fm' ? 2600 : 1400)) hz /= 2;
+  // v50: a square measured 4.5 dB over a saw at the same peak (maps 271, 378), more with a sharp filter
+  const src = [], out = gain(1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.25 : Q.type === 'square' ? 0.085 / (1 + 0.04 * Math.max(0, Q.res - 4)) : 0.15)   /* v48: the bell-like FM kind 3 dB down (map 349) */   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
   out.connect(pn).connect(N.linesBus);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.setTargetAtTime(0, t + 0.002 + dur * 0.5, dec / 2);
   g.connect(out);

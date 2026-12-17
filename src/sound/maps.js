@@ -183,10 +183,17 @@ export function makeMap(n) {
   //      which voice plays. Each with its own direction and strength; vb: the lean per voice.
   out.kickFifth = mulberry32(hash32(n, 0x5e44))() < 0.2;
   const tb = mulberry32(hash32(n, 0x5e45)), tT = ['bright', 'len', 'vel', 'deg', 'pan', 'voice'].map(k => [k, tb()]).sort((a, b) => a[1] - b[1]).slice(0, 4).map(a => a[0]);
-  out.tube = { to: tT, amt: tT.map(() => (tb() < 0.5 ? -1 : 1) * (0.5 + 0.5 * tb())), vb: [0, 1, 2, 3].map(() => tb() * 2 - 1) };
+  out.tube = { to: tT, amt: tT.map(() => (tb() < 0.5 ? -1 : 1) * (0.5 + 0.5 * tb())), vb: [0, 1, 2, 3].map(() => tb() * 2 - 1), alt: hash32(n, 0x5e48) % 3 };
   const sq = mulberry32(hash32(n, 0x5e3d)), sp = a => a[Math.floor(sq() * a.length)], SQ = (a, b) => a + sq() * (b - a), su = sq();
   const seq = { type: sp(['fm', 'fm', 'square', 'sawtooth']), k: 7 + Math.floor(sq() * 8), span: 4 + Math.floor(sq() * 7), cyc: sp([1, 2, 3, 5]), grp: sp([3, 3, 5, 7]), rot2: sp([0, 3, 5, 8]), ratP: SQ(0.05, 0.3), dec: SQ(0.05, 0.22), ratio: sp([1, 2, 3, 3.5, 7]), index: SQ(1, 6), res: SQ(2, 9), oct: sp([0, 1]), pan: SQ(0.2, 0.7), every: sp([1, 1, 2]) };
   out.seq = su < 0.25 ? seq : null;
+  // v50: a sub under the dark pad (map 378: the pad alone did not read as a bass): every pad-bass map that has a busy
+  // synth, and a third of the others. The pad then plays an octave up with less of its own low sine.
+  { const b2 = mulberry32(hash32(n, 0x5e47)), p2 = a => a[Math.floor(b2() * a.length)], B2 = (a, b) => a + b2() * (b - a), u2 = b2();
+    const sub2 = { kind: 'sub', pool: p2([[0, 0, 4, 3], [0, 0, 3, 5], [0, 0, 4, 6, 2], [0, 4, 0, 5, 2], [0, 0, 0, 4]]), cyc: p2([1, 1, 2]), hold: p2([4, 6, 8, 12]), dec: B2(0.25, 0.8), punch: B2(0.2, 1.1), drive: B2(0.1, 0.6), glide: b2() < 0.4 ? B2(0.05, 0.14) : 0 };
+    out.bass2 = out.bass && out.bass.kind === 'pad' && (out.seq || u2 < 0.33) ? sub2 : null;
+    if (out.bass2) out.bass = { ...out.bass, up: 1 }; }
+  if (n === 139) out.chords = null;   // owner: this map plays without a chord progression
   // v48 lean: a third of the acid maps play without their gentle, atmospheric voices (pad, glass, the stroke's own
   // wave, wavetable, additive) and without a held or soft chord part: drums, the acid line and whatever is left.
   out.lean = !!(out.bass && out.bass.kind === 'acid') && mulberry32(hash32(n, 0x5e46))() < 1 / 3;

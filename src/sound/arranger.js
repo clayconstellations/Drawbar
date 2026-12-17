@@ -115,7 +115,8 @@ export function tubeFeed(s) {
   if (!p || p.shade == null || !MAP.tube || world().legacy) return null;
   if (s._tf && s._tf.n === MAP.n) return s._tf;
   const o = { n: MAP.n };
-  ['shade', 'gloss', 'depth', 'sheen'].forEach((k, i) => { const x = clamp(((p[k] ?? 50) - 50) / 50, -1, 1), to = MAP.tube.to[i]; o[to] = (o[to] || 0) + x * MAP.tube.amt[i]; });
+  // v50: three knobs. What the Color knob fed is handed to one of the three (MAP.tube.alt), so each map still reaches four things.
+  [['shade', 0], ['gloss', 1], ['sheen', 3], [['shade', 'gloss', 'sheen'][MAP.tube.alt], 2]].forEach(([k, i]) => { const x = clamp(((p[k] ?? 50) - 50) / 50, -1, 1), to = MAP.tube.to[i]; o[to] = (o[to] || 0) + x * MAP.tube.amt[i]; });
   return s._tf = o;
 }
 export function arrange() {
@@ -215,6 +216,7 @@ export function arrange() {
   if (tonal && n && !world().legacy) {
     const dl = lanes.find(l => l.role === 'drums');
     if (MAP.bass) lanes.push(buildBass(S, P, dl));
+    if (MAP.bass2) lanes.push({ ...buildBass(S, P, dl, MAP.bass2), b2: true });
     if (MAP.seq) lanes.push(buildSeq(S, P));
     if (MAP.swell && dl) { const sw = buildSwells(S, P, dl); if (sw) lanes.push(sw); }
   }
@@ -420,8 +422,8 @@ function contour(s) {
 }
 const sigOf = (list, salt) => hash32(MAP.n, salt, list.length, ...list.slice(0, 2).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61)));
 const swung = (st, P) => (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32;
-export function buildBass(S, P, drums) {
-  const B = MAP.bass, low = S.slice().sort((a, b) => a._hm - b._hm), src = [low[0], low[1] || low[0]], C = src.map(contour), sig = sigOf(src, 0xb5), ev = [];
+export function buildBass(S, P, drums, B = MAP.bass) {
+  const  low = S.slice().sort((a, b) => a._hm - b._hm), src = [low[0], low[1] || low[0]], C = src.map(contour), sig = sigOf(src, 0xb5), ev = [];
   if (B.kind === 'sub') {
     // Lands where the kick does (section A of the drum form); without drums, an even spread set by the stroke
     let steps = drums ? [...new Set(drums.events.filter(e => e.piece === 0 && !e.cyc && (!e.sec || e.sec[1] === 0)).map(e => Math.round(e.ph * 32) % 32))].sort((a, b) => a - b) : [];

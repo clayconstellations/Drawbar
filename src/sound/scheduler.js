@@ -42,7 +42,7 @@ export function playEvent(lane, ev, S) {
   }
   if (lane.role === 'bass' || lane.role === 'seq') {
     // v42: the bass (MIDI channel 6) and the busy synth (channel 7), from scale steps counted up from the key note
-    const bass = lane.role === 'bass', B = bass ? MAP.bass : MAP.seq, L = MAP.scale.length, beat = beatAt(S), base = bass ? (B.kind === 'sub' || B.kind === 'pad' ? 24 : 36 + 12 * B.oct) : MAP.low + 12 + 12 * B.oct;
+    const bass = lane.role === 'bass', B = bass ? (lane.b2 ? MAP.bass2 : MAP.bass) : MAP.seq, L = MAP.scale.length, beat = beatAt(S), base = bass ? (B.kind === 'sub' ? 24 : B.kind === 'pad' ? (B.up ? 36 : 24) : 36 + 12 * B.oct) : MAP.low + 12 + (B.type === 'fm' ? 12 * B.oct : 0);   // v50: the square and saw busy synths sat too high (map 378): never the upper octave
     const cr = bass && B.kind !== 'acid' ? chordAt(beat + 0.02) : null;   // subs and dark pads follow the chord's root
     const hzOf = d => mtof(scaleMidi(activeDeg(d + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);

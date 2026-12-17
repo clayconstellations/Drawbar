@@ -175,7 +175,9 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.vibeTap.connect(N.glIn).connect(N.glD); N.glD.connect(N.glFb).connect(N.glD); N.glD.connect(N.glWet).connect(N.toneVol);
   // Drum effects (v38, MAP.dfx): echoes into the delay line, and a copy into the vibe chain
   N.drumDly = gain(0); N.drumVol.connect(N.drumDly).connect(N.dly);
-  N.drumVibe = gain(0); N.drumVol.connect(N.drumVibe).connect(N.vibeIn);
+  // v50: taken before the drums' 15 ms delay. The copy goes on through the tone bus, which has the same delay of its own;
+  // taken after, it landed 15 ms behind the drums (map 245: a flam). Its gain carries the kit trim and the drums' level.
+  N.drumVibe = gain(0); N.drumFilt.connect(N.drumVibe).connect(N.vibeIn);
   // Bass (v42): straight to the mix, so a sub stays dry and solid; an acid line also feeds the map's delay a little
   N.bassVol = gain(1); N.bassVol.connect(N.mix); N.bassIn = gain(1); N.bassIn.connect(N.bassVol);
   N.bassDly = gain(0); N.bassIn.connect(N.bassDly).connect(N.dly);
@@ -218,7 +220,8 @@ export const toneEnv = f => { const pr = MAP.tone[f]; return pr && pr.m === 'env
 // Space sets how loud the effects are and, a little, how deep they go: longer echoes, a fuller shimmer, a brighter smear
 export const spaceAmt = () => 0.55 + 0.9 * live.space;
 export const volGain = v => Math.pow(v / 80, 2);
-export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); N.drumVol.gain.setTargetAtTime(volGain(prefs.volDrums), t, 0.03); if (N.bassVol) N.bassVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); }
+const drumVibeGain = () => ((MAP.dfx || {}).vibe || 0) * Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20) * volGain(prefs.volDrums);
+export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); N.drumVol.gain.setTargetAtTime(volGain(prefs.volDrums), t, 0.03); N.drumVibe.gain.setTargetAtTime(drumVibeGain(), t, 0.03); if (N.bassVol) N.bassVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); }
 export function applySpace() {
   if (!audioReady) return;
   const t = actx.currentTime, f = spaceAmt();
@@ -276,7 +279,7 @@ export function applyVibe(tc = 0.25) {
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);
-  { const D = MAP.dfx || {}; set(N.drumDly.gain, D.delay || 0); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, D.vibe || 0); }
+  { const D = MAP.dfx || {}; set(N.drumDly.gain, D.delay || 0); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
   if (N.bassDly) set(N.bassDly.gain, MAP.bass && MAP.bass.kind === 'acid' ? 0.12 : 0);
   { const W = world().legacy ? null : MAP.swell, thr = W && (W.kind === 'rev' || W.kind === 'dly');
     if (thr) swellBus();

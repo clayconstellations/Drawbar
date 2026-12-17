@@ -663,7 +663,7 @@ html.light{filter:invert(1) hue-rotate(180deg)}
    wells are shaped by a light edge and a dark edge; what is on glows in the colour in hand. Colours, shadows and the
    typeface only: no size changes, so the drawing sits exactly where it does in the flat look. The drawing is untouched. ===== */
 html.neu{
-  --bg:#2b2f47; --panel:#2b2f47; --raise:#2b2f47; --line:transparent; --fg:#e9ebf7; --muted:#8a90ad; --hi:#3d4366; --lo:#161927; --shadow:rgba(12,14,26,.7);
+  --bg:#1c1f31; --panel:#1c1f31; --raise:#1c1f31; --line:transparent; --fg:#e9ebf7; --muted:#8188a8; --hi:#2a2e49; --lo:#0c0e18; --shadow:rgba(6,7,14,.75);
   --ui:Archivo, 'Avenir Next', 'Segoe UI', system-ui, sans-serif; --display:Archivo, 'Avenir Next', 'Segoe UI', sans-serif; --mono:Archivo, 'Avenir Next', 'Segoe UI', sans-serif;
   --up:3px 3px 6px var(--lo), -3px -3px 6px var(--hi); --up2:2px 2px 4px var(--lo), -2px -2px 4px var(--hi);
   --dn:inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); --dn2:inset 2px 2px 4px var(--lo), inset -2px -2px 4px var(--hi);
