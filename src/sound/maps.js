@@ -13,7 +13,7 @@ export const BREAKS = [
   { k: [0, 2, 10, 16, 19, 26], s: [4, 12, 20, 28], g: [6, 9, 15, 22, 25] },
   { k: [0, 6, 10, 16, 22, 27], s: [4, 12, 20, 30], g: [9, 15, 25] },
 ];
-export function makeMap(n) {
+function gen(n) {
   const r = mulberry32(hash32(n, 0x9e37)), R = (a, b) => a + r() * (b - a);
   const pick = a => a[Math.floor(r() * a.length)];
   const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
@@ -197,9 +197,28 @@ export function makeMap(n) {
   // v48 lean: a third of the acid maps play without their gentle, atmospheric voices (pad, glass, the stroke's own
   // wave, wavetable, additive) and without a held or soft chord part: drums, the acid line and whatever is left.
   out.lean = !!(out.bass && out.bass.kind === 'acid') && mulberry32(hash32(n, 0x5e46))() < 1 / 3;
+  // ----- v51
+  // The pad as a line voice sits an octave under everything; over a sub or an acid line it clashed with the bass and
+  // came and went as notes fell to it (map 740). In those maps its notes go to the map's other voices (assignVoices).
+  out.mute = out.bass && out.bass.kind !== 'pad' && out.voices.includes('pad') ? ['pad'] : [];
+  // No more than one swell per four bars (map 649 had one every two)
+  if (out.swell && (out.swell.every === 1 || (out.swell.every === 2 && out.swell.count > 1))) out.swell = { ...out.swell, every: 2, count: 1 };
+  // One-map changes asked for by the owner
+  if (n === 139) { out.mute.push('bell'); out.swell = { kind: 'dly', wave: 'sawtooth', notes: 1, det: 10, bend: 0, curve: 2.6, every: 2, count: 1, long: 0.8, ott: 0.4, lvl: 1.05, fb: 0.66, dt: 0.75, oct: 0 }; }
+  if (n === 378) { out.vibe = { ...out.vibe, targets: [...new Set([...out.vibe.targets, 'pad'])], phaser: 0.65, lossy: 0.5, texture: 0.45 }; out.lush = { ...out.lush, tape: 0.55 }; }
+  if (n === 708) out.swell = { ...out.swell, kind: 'rev', count: 1, ott: 0.45, long: 0.8 };
+  if (n === 129) { out.thin = 0.5; out.instOct = { bell: 0, glass: 0 }; }   // sparser, and nothing in the upper octave
   return out;
 }
-export function applyKeyScale() { MAP.root = score.key; MAP.scale = SCALE_DEFS[score.scale]; }
+// v51: maps that trade drums (708's drums and tones were liked, but not together: 566 has few, slow hits)
+const DRUM_KEYS = ['kit', 'dr', 'dx', 'snare', 'form', 'drumPerm', 'drumK', 'dfx', 'kickFifth'], DRUM_SWAP = { 708: 566, 566: 708 };
+export function makeMap(n) {
+  const out = gen(n), o = DRUM_SWAP[n];
+  if (o != null) { const m = gen(o); for (const k of DRUM_KEYS) out[k] = m[k]; out.dn = o; out.dDens = m.density / out.density; }
+  return out;
+}
+// Dorian (2) and Mixolydian (5) are no longer offered (v51): pieces saved in them play in Minor and Major
+export function applyKeyScale() { if (score.scale === 2) score.scale = 1; else if (score.scale === 5) score.scale = 0; MAP.root = score.key; MAP.scale = SCALE_DEFS[score.scale]; }
 export let MAP = makeMap(score.map);
 export function useMap(n) { MAP = makeMap(n); }
 applyKeyScale();

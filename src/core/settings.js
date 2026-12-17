@@ -65,8 +65,8 @@ export function randomize() {
   if (prefs.rMap === false) map = score.map;
   const target = {
     map, timing: score.timing, inst: score.inst,
-    tempo: prefs.rTempo ? 62 + Math.floor(r() * 88) : score.tempo,   // 62 to 149, every tempo as likely as any other
-    key: prefs.rKey !== false ? Math.floor(r() * 12) : score.key, scale: prefs.rScale !== false ? Math.floor(r() * SCALE_DEFS.length) : score.scale,
+    tempo: prefs.rTempo ? (() => { const ok = []; for (let b = 62; b <= 149; b++) if (Math.abs(b - score.tempo) > 10) ok.push(b); return ok[Math.floor(r() * ok.length)]; })() : score.tempo,   // 62 to 149, always more than 10 away from the tempo now
+    key: prefs.rKey !== false ? Math.floor(r() * 12) : score.key, scale: prefs.rScale !== false ? [0, 1, 3, 4, 6, 7, 8, 9, 10][Math.floor(r() * 9)] : score.scale,
     mode: prefs.rMode ? w.modes[Math.floor(r() * w.modes.length)] : score.mode,
     copies: prefs.rFolds ? Math.floor(Math.pow(r(), 1.6) * (L.copies + 1)) : score.copies,
     spiral: prefs.rFolds ? (r() < 0.5 ? 0 : Math.round(r() * 100) / 100) : score.spiral,

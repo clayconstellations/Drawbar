@@ -22,13 +22,17 @@ export const slimeMat = { name: 'Slime', accent: '#79c832', glow: '#a8e05a', glo
 // ----- Brush and colour picked separately in the Materials style (v28). One colour in, the whole material out.
 const metalT = c => [SOFTDROP(0.5), F(1, shade(c, 0.3)), CLIP, S(1, shade(c, 0.8), 0.12, 0.35), S(0.86, shade(c, 0.45), 0.2, 0.5), S(0.62, tint(c, 0.3), 0.3, 0.45), S(0.4, tint(c, 0.65), 0.38, 0.4, 0.9), S(0.28, shade(c, 0.82), -0.2, 0.3, 0.45), S(0.2, tint(c, 0.9), 0.46, 0.4, 0.75), END];
 const slimeT = c => [SOFTDROP(0.4), F(1, shade(c, 0.6)), CLIP, S(1, shade(c, 0.25), 0.1, 0.4), S(0.85, c, 0.2, 0.5), S(0.6, tint(c, 0.3), 0.3, 0.45), F('bub', tint(c, 0.5), 0, 0.6), F('bubHi', '#ffffff', 0, 0.85), S(0.3, tint(c, 0.8), 0.4, 0.35, 0.8), S('hi', '#ffffff', 0.5, 0.12, 0.9), END];
-const cloudT = c => softPuffs(shade(c, 0.32), tint(c, 0.1), tint(c, 0.45), tint(c, 0.78), '#ffffff')();
+const cloudT = c => softPuffs(shade(c, 0.5), shade(c, 0.22), c, tint(c, 0.25), tint(c, 0.6))();   // v51: more of the picked colour (the body was nearly white)
 const ball = (c, a, b) => `radial-gradient(circle at 36% 32%, ${a} 0 8%, ${c} 46%, ${b} 100%)`;
 liquidMetal.label = 'Metal'; liquidMetal.tintOps = metalT;
 liquidMetal.swatchFor = c => `radial-gradient(circle at 36% 32%, ${tint(c, 0.9)} 0 6%, ${tint(c, 0.3)} 22%, ${shade(c, 0.45)} 48%, ${shade(c, 0.82)} 70%, ${shade(c, 0.3)} 100%)`;
 creams[0].label = 'Cream'; creams[0].tintOps = c => cream(c)(); creams[0].swatchFor = c => ball(c, tint(c, 0.4), shade(c, 0.3));
 softCloud.label = 'Cloud'; softCloud.tintOps = cloudT;
-softCloud.swatchFor = c => `radial-gradient(circle at 30% 46%, ${tint(c, 0.78)} 0 18%, ${tint(c, 0.1)} 30%, transparent 32%), radial-gradient(circle at 60% 40%, #fff 0 18%, ${tint(c, 0.45)} 32%, transparent 34%), radial-gradient(circle at 50% 62%, ${tint(c, 0.78)} 0 20%, ${shade(c, 0.32)} 40%, transparent 42%)`;
+softCloud.swatchFor = c => {
+  // v51: what it draws: a line of puffs, each lit from the upper left
+  const puff = (x, y, r) => `radial-gradient(circle at ${x - r * 0.3}% ${y - r * 0.35}%, ${tint(c, 0.6)} 0, ${tint(c, 0.25)} ${r * 0.45}%, transparent ${r * 0.8}%), radial-gradient(circle at ${x}% ${y}%, ${c} 0 ${r * 0.55}%, ${shade(c, 0.22)} ${r * 0.85}%, ${shade(c, 0.5)} ${r}%, transparent ${r + 1.5}%)`;
+  return [[80, 40, 15], [62, 54, 19], [42, 44, 21], [23, 58, 16]].map(p => puff(...p)).join(', ');
+};
 slimeMat.label = 'Slime'; slimeMat.tintOps = slimeT;
 slimeMat.swatchFor = c => `radial-gradient(circle at 62% 64%, ${tint(c, 0.5)} 0 10%, transparent 12%), radial-gradient(circle at 34% 30%, #fff 0 8%, transparent 10%), radial-gradient(circle at 50% 50%, ${tint(c, 0.3)} 0 30%, ${c} 50%, ${shade(c, 0.6)} 90%)`;
 // Clay (v28): matte. One soft shadow side and one soft light side, no shine: 3 blurred layers where Cream has 5.

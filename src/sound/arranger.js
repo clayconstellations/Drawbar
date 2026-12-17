@@ -99,6 +99,7 @@ function assignVoices(lanes) {
     const f = ev.s._f, tf = tubeFeed(ev.s);
     let best = 0, top = -1e9;
     for (let v = 0; v < MAP.voices.length; v++) {
+      if (MAP.mute && MAP.mute.includes(MAP.voices[v])) continue;   // v51: a voice this map leaves out
       const W = MAP.vw[v];
       let sc = W[11] * 0.5 + W[9] * (ev.h - 0.5) * 2.4 + W[10] * 0.8 * Math.sin(TAU * (ev.ph * MAP.vk[v] + MAP.vph[v]));
       for (let i = 0; i < 7; i++) sc += W[i] * (f[i] - 0.4) * 0.9;
@@ -208,7 +209,7 @@ export function arrange() {
     }
     const bars = base === 'beat' ? period / 4 : period * score.tempo / 240;
     effectPass(cands, steps);
-    const r = select(cands, BUDGET.lines * P.dens * bars, steps, true, clocked, P.swing);
+    const r = select(cands, BUDGET.lines * P.dens * bars * (MAP.thin && !world().legacy ? MAP.thin : 1), steps, true, clocked, P.swing);
     kept += r.kw; dropped += r.dw;
     lanes.push({ role: 'lines', base, period, origin, events: r.keep, free: score.mode === 'free', ...(MAP.harm && !world().legacy ? { gateBeats: 4 * MAP.harm.bars * MAP.harm.steps.length } : {}) });
   }
@@ -240,7 +241,7 @@ export function arrange() {
       return { sx: pt[0], sy: pt[1], ph: pt[2] / s._dur, h: relH(rawH(pt[0], pt[1])), w: 0.4 + 0.5 * (1 - sn), s, rec, m: false, pan: clamp(pt[0] * zoom, -1, 1) * 0.6 };
     });
     effectPass(cands, steps);
-    const r = select(cands, Math.max(3, 8 * P.dens), steps, true, clocked, P.swing);
+    const r = select(cands, Math.max(3, 8 * P.dens * (MAP.thin && !world().legacy ? MAP.thin : 1)), steps, true, clocked, P.swing);
     kept += r.kw; dropped += r.dw;
     if (kale && C > 1 && C <= 7 && score.spiral < 0.3) {
       // Canon: fainter echoes a fold later, transposed or mirrored
@@ -273,7 +274,8 @@ export function arrange() {
   return { P, amt, lanes, drones, mods, overflow, ...(prog ? { prog } : {}) };
 }
 
-export function buildDrums(list, P, solo) {
+export function buildDrums(list, P0, solo) {
+  const P = MAP.dDens ? { ...P0, dens: P0.dens * MAP.dDens } : P0, DN = MAP.dn ?? MAP.n;   // v51: drums borrowed from another map keep that map's patterns
   // Alongside tones: soft and sparse. On their own: fuller, but still shaped by the whole drawing
   const pcs = solo ? [{ k: 2, rot: 0, v: 0.6 }, { k: 1, rot: 4, v: 0.5 }, { k: 4, rot: 2, v: 0.42 }, { k: 0, rot: 0, v: 0.45 }]
     : [{ k: 1, rot: 0, v: 0.42 }, { k: 0, rot: 4, v: 0.36 }, { k: 2, rot: 2, v: 0.3 }, { k: 0, rot: 0, v: 0.34 }];
@@ -319,7 +321,7 @@ export function buildDrums(list, P, solo) {
   // One two-bar pattern from a set of pieces. salt: which section it is for (ghost notes differ between sections).
   // v43: the drawing also sets each drum's tone for a section (tuning and length: tw, read by drumHit) and how
   // surely the lighter hits sound (pr: off-beat hats, percussion and ghosts roll a seeded die each time round)
-  const tsig = legacy ? 0 : hash32(MAP.n, 0x7d, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(s._f[2] * 9) * 7));
+  const tsig = legacy ? 0 : hash32(DN, 0x7d, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(s._f[2] * 9) * 7));
   const TW = salt => legacy ? null : [0, 1, 2, 3].map(i => ({ tn: i ? Math.pow(2, (hashFrac(tsig, salt, i, 1) - 0.5) * [0, 0.5, 0.7, 0.6][i]) : 1, dc: 0.7 + 0.7 * hashFrac(tsig, salt, i, 2) }));
   const PR = salt => legacy ? null : [1, 1, 0.72 + 0.28 * hashFrac(tsig, salt, 3), 0.6 + 0.4 * hashFrac(tsig, salt, 4), 0.65 + 0.35 * hashFrac(tsig, salt, 5)];
   const pattern = (pcs, salt) => {
@@ -331,22 +333,22 @@ export function buildDrums(list, P, solo) {
       for (let st = 0; st < 16; st++) if (brk ? brk.includes(bar * 16 + st) : fixed ? fixed.includes(st) : euclid(k, 16, st, p.rot)) {
         let ph = (bar * 16 + st) / 32;
         if (P.swing && st % 2) ph += P.swing * 0.5 / 32;
-        const busy = i === 2 && X.hatK, w = p.v * (st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(MAP.n, st, 67) : 1);
-        ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && hashFrac(MAP.n, bar, st) < MAP.dr.hat.openProb, ...(tw ? { tw: tw[i], pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}) });
+        const busy = i === 2 && X.hatK, w = p.v * (st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(DN, st, 67) : 1);
+        ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && hashFrac(DN, bar, st) < MAP.dr.hat.openProb, ...(tw ? { tw: tw[i], pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}) });
         if (i === 1) mainS.push(bar * 16 + st);
         // Ratchet: now and then a hat is followed at once by one or two quieter ones inside the same sixteenth
-        if (busy && X.ratchet && hashFrac(MAP.n, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false, tw: tw && tw[2] });
+        if (busy && X.ratchet && hashFrac(DN, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false, tw: tw && tw[2] });
       }
     });
     // v41, snare syncopation (MAP.snare): quiet ghost notes around the main snares
     if (SN && mainS.length) {
       const gw = Math.max(0.1, pcs[1].v * 0.3), ghosts = new Set();
       // a ghost one sixteenth before or after a snare on beat 2 or 4
-      if (SN.adj) for (const st of mainS) if (st % 8 === 4 && hashFrac(MAP.n, st, salt, 71) < 0.8) ghosts.add(st + (SN.adj === 2 ? ((st >> 4) + salt) % 2 ? 1 : -1 : SN.adj));
+      if (SN.adj) for (const st of mainS) if (st % 8 === 4 && hashFrac(DN, st, salt, 71) < 0.8) ghosts.add(st + (SN.adj === 2 ? ((st >> 4) + salt) % 2 ? 1 : -1 : SN.adj));
       // ghosts on a three-sixteenth pulse running across both bars
-      if (SN.g316) for (let st = SN.g316 - 1 + salt % 3; st < 32; st += 3) if (hashFrac(MAP.n, st, salt, 73) < SN.gp) ghosts.add(st);
-      if (BR) for (const st of BR.g) if (hashFrac(MAP.n, st, salt, 75) < 0.85) ghosts.add(st);
-      for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st)) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(MAP.n, st, 77)), s: list[0], open: false, tw: tw && tw[1], pr: pr ? pr[4] : undefined });
+      if (SN.g316) for (let st = SN.g316 - 1 + salt % 3; st < 32; st += 3) if (hashFrac(DN, st, salt, 73) < SN.gp) ghosts.add(st);
+      if (BR) for (const st of BR.g) if (hashFrac(DN, st, salt, 75) < 0.85) ghosts.add(st);
+      for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st)) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(DN, st, 77)), s: list[0], open: false, tw: tw && tw[1], pr: pr ? pr[4] : undefined });
     }
     return ev;
   };
@@ -358,7 +360,7 @@ export function buildDrums(list, P, solo) {
   // high) decides whether the pattern stays, comes back varied, or changes to a different one, and whether that
   // happens after 8 bars or 16. Section A is the pattern as before; section B is built from the same strokes read
   // another way. Nothing here touches a filter.
-  const sig = hash32(MAP.n, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(strokePhase(s) * 16) * 17));
+  const sig = hash32(DN, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(strokePhase(s) * 16) * 17));
   const H = k => hashFrac(sig, k, 0x51), turns = H(1) < 0.5 ? 4 : 8, kindU = H(2), kind = kindU < 0.2 ? 'same' : kindU < 0.62 ? 'varied' : 'different';
   const N = kind === 'same' ? turns : 2 * turns;
   let ev = pattern(pcs, 0);

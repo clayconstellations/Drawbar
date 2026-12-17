@@ -157,7 +157,7 @@ export function drumHit(piece, t, v, open, tw) {
   const now = actx.currentTime;
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 56) return;
-  const D = MAP.dr, kit = MAP.kit, out = gain(pieceTrim(piece, MAP.n, world().legacy)); out.connect(N.fam.drums.inp);
+  const D = MAP.dr, kit = MAP.kit, out = gain(pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy)); out.connect(N.fam.drums.inp);
   const src = [];
   let end = t + 0.3;
   const tone = (f0, f1, sw, dec, amp, type, dest) => {
@@ -181,7 +181,7 @@ export function drumHit(piece, t, v, open, tw) {
   const kick = pcHz(rt, 40), fifth = pcHz(rt + sc[Math.min(4, L - 1)], 100), third = pcHz(rt + sc[2 % L], 380);
   const K = { ...D.kick, dec: D.kick.dec * dc }, Sn = { ...D.snare, nDec: D.snare.nDec * dc, toneDec: D.snare.toneDec * dc, nFreq: D.snare.nFreq * tn }, H = { ...D.hat, freq: D.hat.freq * tn, dec: D.hat.dec * dc, open: D.hat.open * dc };
   // metal hats at a low pitch let far more through, and open ones ring long: both are turned down (map 577)
-  const hLev = 0.32 * clamp(Math.pow(H.freq / 9000, 0.9), 0.5, 1) * (open ? 0.75 : 1);
+  const hLev = 0.32 * clamp(Math.pow(H.freq / 9000, 0.9), 0.5, 1) * (open ? 0.75 : 1) * (kit === 'hand' && !world().legacy ? 0.75 : 1);   // v51: the hand kit's hats 2.5 dB down (map 378; the kit is trimmed up as a whole)
   if (kit === 'hand') {
     if (piece === 0) { const cg = pcHz(rt + sc[Math.min(4, L - 1)], 150); tone(cg * 1.15, cg, 0.04, 0.22 + 0.35 * K.dec, v * 0.65); nz(0.02, v * 0.12, 'bandpass', 1600, 1.5); }
     else if (piece === 1) { const sl = pcHz(rt, 260); tone(sl * 1.12, sl, 0.02, 0.06 + 0.12 * Sn.beef, v * 0.35); nz(0.03 + 0.06 * Sn.nDec * 3, v * 0.42, 'bandpass', 1800 + Sn.nFreq * 0.3, 1.3); }
@@ -223,11 +223,11 @@ export function drumHit(piece, t, v, open, tw) {
     if (kit === 'lofi') { const lp = filt('lowpass', Math.min(H.freq * 0.75, 7000), 0.7); lp.connect(out); dest = lp; }
     const dec = open ? H.open : H.dec;
     if (H.metal > 0.2 || kit === 'electro') metal(dec, v * hLev * Math.max(H.metal, 0.4), H.freq, dest);   // v42: hats were 0.2 and sat far under the kick and snare
-    if (H.metal < 0.8) nz(dec, v * (open ? 0.24 : 0.32) * (1 - H.metal * 0.6), 'bandpass', H.freq, H.q, 0.001, t, dest);
+    if (H.metal < 0.8) nz(dec, v * (open ? 0.24 : 0.32) * (kit === 'hand' && !world().legacy ? 0.75 : 1) * (1 - H.metal * 0.6), 'bandpass', H.freq, H.q, 0.001, t, dest);
   } else {
     if (kit === 'acoustic') tone(fifth * 1.35, fifth, 0.1, 0.35, v * 0.6);
     else if (kit === 'electro') { const cb = pcHz(rt + 7, 500), bp = filt('bandpass', cb * 1.25, 1.5); bp.connect(env(t, 0.001, v * 0.15, 0.14)).connect(out); /* v42: the cowbell was 0.3, too loud (map 971) */ for (const fr of [cb, cb * 1.5]) { const o = osc('square', fr); o.connect(bp); src.push(o); } end = t + 0.25; }
-    else if (D.perc === 'shaker') nz(0.07, v * 0.2, 'bandpass', 6500, 1.6, 0.015);
+    else if (D.perc === 'shaker') nz(0.07, v * 0.13, 'bandpass', 6500, 1.6, 0.015);   // v51: the shaker was 0.2 (map 378)
     else if (D.perc === 'rim') { const bp = filt('bandpass', 1800, 5); bp.connect(out); tone(pcHz(rt + 7, 700), pcHz(rt + 7, 700), 0.001, 0.035, v * 0.45, 'square', bp); }
     else tone(fifth * 1.3, fifth, 0.08, 0.3, v * 0.55);
   }
@@ -381,7 +381,7 @@ export function swellVoice(W, hzs, t, dur, w, beatSec) {
       if (W.bend) { o.detune.setValueAtTime(c - W.bend * 100, t); o.detune.linearRampToValueAtTime(c, end); } else o.detune.value = c;
       o.connect(lp); src.push(o);
     }
-    lp.connect(out); rise(out.gain, w * W.lvl * 0.09 / Math.sqrt(hzs.length));
+    lp.connect(out); rise(out.gain, w * W.lvl * 0.09 / Math.sqrt(hzs.length) * (W.wave === 'square' ? 0.6 : 1) * (1 - 0.35 * (W.ott || 0)));   // v51 (map 979): a square is the loudest wave, and the squeeze adds level
   }
   if (W.ott) { rise(N.swWet.gain, W.ott); try { N.swDry.gain.cancelScheduledValues(t); N.swDry.gain.setValueAtTime(1, t); N.swDry.gain.linearRampToValueAtTime(1 - 0.7 * W.ott, end); N.swDry.gain.linearRampToValueAtTime(1, end + 0.03); } catch (e) {} }
   src.forEach(o => { o.start(t); o.stop(end + 0.06); });

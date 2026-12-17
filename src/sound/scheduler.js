@@ -32,7 +32,7 @@ export function playEvent(lane, ev, S) {
     const C = MAP.chords, ch = chordAt(beatAt(S) + 0.02), L = MAP.scale.length;
     if (!C || !ch) return;
     const base = 48 + 12 * C.oct + (C.style === 'arp' ? 12 : 0), nn = ch.degs.length, dur = clamp(ev.len * pSec, 0.1, 12), bright = ARR.P.bright * toneEnv(C.inst);
-    const degs = ev.ai != null ? [ch.degs[ev.ai % nn] + L * Math.floor(ev.ai / nn)] : ch.degs, vel = ev.w * C.lvl * (C.inst === 'pad' ? 0.62 : 0.5) / Math.sqrt(degs.length);
+    const degs = ev.ai != null ? [ch.degs[ev.ai % nn] + L * Math.floor(ev.ai / nn)] : ch.degs, vel = ev.w * C.lvl * (C.inst === 'pad' || C.inst === 'piano' ? 0.62 : 0.5) / Math.sqrt(degs.length);   // v51: piano chords about 2 dB up (map 901)
     degs.forEach((d, i) => {
       const hz = mtof(scaleMidi(d, base)), tn = t + (ev.strum || 0) * i;
       midiNote(7, 69 + 12 * Math.log2(hz / 440), ev.w, tn, dur);

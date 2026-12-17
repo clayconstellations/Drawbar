@@ -61,5 +61,5 @@ export function activeDeg(d, beat) {
 export function lineNote(ev, inst, beat) {
   const L = MAP.scale.length, cm = MAP.colorMod[toneIdx(ev.s) % 7];
   const d = Math.round((MAP.invert ? 1 - ev.h : ev.h) * MAP.span) + cm.deg + (cm.oct + (ev.oct || 0)) * L + (ev.shift || 0);
-  return scaleMidi(activeDeg(d, beat), MAP.low + 12 * (INST_OCT[inst] || 0));
+  return scaleMidi(activeDeg(d, beat), MAP.low + 12 * (MAP.instOct && MAP.instOct[inst] != null ? MAP.instOct[inst] : INST_OCT[inst] || 0));
 }
