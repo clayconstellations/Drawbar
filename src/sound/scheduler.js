@@ -15,6 +15,14 @@ import { world } from '../worlds/index.js';
 import { notePulse } from './pulse.js';
 import { midiClock, midiDrum, midiKnobs, midiNote } from './midi.js';
 
+// v53, the acid filter's slow moves (lane.mv, from acidMove in arranger.js): hold a level for a section, sweep to the
+// next over a section, hold that, and so on round; a pure function of the beat, so it never jumps
+function moveAt(M, beat) {
+  let b = mod(beat, M.total), i = 0;
+  while (b >= M.secs[i]) b -= M.secs[i++];
+  const K = M.lv.length, a = M.lv[(i >> 1) % K], v = i % 2 ? a + (M.lv[((i >> 1) + 1) % K] - a) * (b / M.secs[i]) : a;
+  return { c: M.what !== 1 ? v : 0, e: M.what !== 0 ? v : 0 };
+}
 export function playEvent(lane, ev, S) {
   const at = S + pausedTotal - audioOffset;
   if (at < actx.currentTime - 0.02) return;
@@ -46,7 +54,7 @@ export function playEvent(lane, ev, S) {
     const cr = bass && B.kind !== 'acid' ? chordAt(beat + 0.02) : null;   // subs and dark pads follow the chord's root
     const hzOf = d => mtof(scaleMidi(activeDeg(d + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
-    if (bass) bassVoice(B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
+    if (bass) bassVoice(B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? moveAt(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
     return;
   }
   const dur = clamp((ev.len || 0.1) * pSec, 0.08, 3);

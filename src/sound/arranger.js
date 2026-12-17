@@ -32,7 +32,7 @@ export function select(cands, budget, steps, poly, clocked, swing) {
     if (clocked) { step = Math.round(c.ph * steps) % steps; c.ph = step / steps; } else step = Math.floor(c.ph * steps * 2);
     c.step = step;
     const ms = metric(clocked ? step : step >> 1);
-    c.score = c.w * (0.55 + 0.45 * ms) * (1 + 0.8 * c.rec) * (0.8 + 0.4 * hashFrac(c.s.id, step, c.m ? 7 : 3));
+    c.score = c.w * (0.55 + 0.45 * ms) * (1 + 0.8 * c.rec) * (0.8 + 0.4 * hashFrac(c.s.id, step, c.m ? 7 : 3)) * (clocked && MAP.tre && !world().legacy && (step + MAP.tre) % 3 === 0 ? 1.7 : 1);   // v53: tre maps favour the 3/16 pulse
     const key = poly ? step + '|' + c.s.id : step;
     const prev = best.get(key);
     if (!prev || c.score > prev.score) best.set(key, c);
@@ -59,6 +59,38 @@ export function select(cands, budget, steps, poly, clocked, swing) {
 //   Sort:   the covered notes keep their times but their pitches are put in order (the last part of them, by Threshold)
 //   Mosh:   they stutter: each short run of notes holds the first one's pitch (longer runs with more Hold)
 //   Blocks: runs of notes slip in time, or jump an octave (further with more Slip)
+// v53: only what can be seen is heard, point by point. A note is dropped when the point of the stroke it is read
+// from lies outside the circle (Zoom; not in Tiles, where the motif wraps) or under a newer, opaque, still stroke
+// (tested against that stroke's outline in the drawing's own space, so cover by another stroke's copies is not seen).
+let probe = null;
+function seenPass(cands) {
+  if (world().legacy || !cands.length || typeof document === 'undefined') return;
+  const zoom = fs(), round = score.mode !== 'tiles', all = strokesNow(), at = new Map(all.map((s, i) => [s, i]));
+  const tops = all.filter(s => s._shape && !s._shape.noHide && !HIDDEN.has(s) && TOOL[s.tool].kind === 'static' && s._bb && s._shape.paths && s._shape.paths[1] instanceof Path2D && !MATS[s.color].under && !MATS[s.color].live);
+  probe = probe || document.createElement('canvas').getContext('2d');
+  let j = 0;
+  for (const c of cands) {
+    let ok = c.sx == null || !(round && Math.hypot(c.sx, c.sy) * zoom > 1.03);
+    if (ok && c.sx != null) { const i = at.get(c.s); for (const t of tops) if (at.get(t) > i && c.sx >= t._bb[0] && c.sx <= t._bb[2] && c.sy >= t._bb[1] && c.sy <= t._bb[3] && probe.isPointInPath(t._shape.paths[1], c.sx, c.sy)) { ok = false; break; } }
+    if (ok) cands[j++] = c;
+  }
+  cands.length = j;
+}
+// v53: slow moves of the acid filter, written by the drawing. Two or three levels (each read from one aspect of the
+// canvas, which one and which way round picked per map), each held for a section and joined by a section-long sweep;
+// sections are 8, 16 or 32 bars. The map also picks what moves: the cutoff, the envelope's reach, or both.
+function acidMove(S, sig) {
+  const n = S.length, h = MAP.acidMv >>> 0, len = S.reduce((a, s) => a + s._len, 0), hues = new Set(S.map(s => toneIdx(s) % HUE_STEPS)).size;
+  const F = [S.reduce((a, s) => a + s._hm, 0) / n, Math.min(len / 10, 1), Math.min(n / 8, 1), S.reduce((a, s) => a + s._f[2], 0) / n, patternAmount(), Math.min((hues - 1) / 3, 1)];
+  const K = n >= 4 ? 3 : 2, lv = [];
+  for (let i = 0; i < K; i++) {
+    let v = clamp(F[(h >>> (3 + 3 * i)) % 6] * 2 - 1, -1, 1) * ((h >>> (14 + i)) & 1 ? 1 : -1);
+    if (i && Math.abs(v - lv[i - 1]) < 0.7) v = lv[i - 1] > 0 ? lv[i - 1] - 1 : lv[i - 1] + 1;   // neighbours are never close: every sweep is heard
+    lv.push(clamp(v, -1, 1));
+  }
+  const secs = Array.from({ length: 2 * K }, (_, i) => [32, 64, 128][Math.floor(hashFrac(sig, i, 0x6a) * 3)]);
+  return { what: h % 3, lv, secs, total: secs.reduce((a, b) => a + b, 0) };
+}
 function effectPass(cands, steps) {
   const fx = score.strokes.filter(s => MATS[s.color].under && !HIDDEN.has(s) && s._xs);
   if (!fx.length || !cands.length) return;
@@ -123,7 +155,8 @@ export function tubeFeed(s) {
 export function arrange() {
   // Strokes hidden under newer ones are out of the music too
   const zoom = fs();   // Size: what you hear is read from the drawing as it appears
-  const S = strokesNow().filter(s => !HIDDEN.has(s) && !MATS[s.color].under),   // effect strokes (Glitch) change the picture only
+  const offView = s => !world().legacy && score.mode !== 'tiles' && !s.pts.some(p => Math.hypot(p[0], p[1]) * zoom <= 1.03);   // v53: zoomed wholly out of the circle: silent
+  const S = strokesNow().filter(s => !HIDDEN.has(s) && !MATS[s.color].under && !offView(s)),   // effect strokes (Glitch) change the picture only
   n = S.length, kale = score.mode === 'kaleido', clocked = score.timing === 'clocked';
   let hmin = 1, hmax = 0;
   for (const s of S) for (let i = 0; i < s.pts.length; i += 3) { const h = rawH(s.pts[i][0], s.pts[i][1]); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); }
@@ -208,7 +241,7 @@ export function arrange() {
       steps = clocked ? Math.round(off * 4) : Math.max(8, Math.round(off * 8));
     }
     const bars = base === 'beat' ? period / 4 : period * score.tempo / 240;
-    effectPass(cands, steps);
+    seenPass(cands); effectPass(cands, steps);
     const r = select(cands, BUDGET.lines * P.dens * bars * (MAP.thin && !world().legacy ? MAP.thin : 1), steps, true, clocked, P.swing);
     kept += r.kw; dropped += r.dw;
     lanes.push({ role: 'lines', base, period, origin, events: r.keep, free: score.mode === 'free', ...(MAP.harm && !world().legacy ? { gateBeats: 4 * MAP.harm.bars * MAP.harm.steps.length } : {}) });
@@ -240,7 +273,7 @@ export function arrange() {
       const pt = s.pts[i], sn = Math.min(s._sp[i] / 2.2, 1);
       return { sx: pt[0], sy: pt[1], ph: pt[2] / s._dur, h: relH(rawH(pt[0], pt[1])), w: 0.4 + 0.5 * (1 - sn), s, rec, m: false, pan: clamp(pt[0] * zoom, -1, 1) * 0.6 };
     });
-    effectPass(cands, steps);
+    seenPass(cands); effectPass(cands, steps);
     const r = select(cands, Math.max(3, 8 * P.dens * (MAP.thin && !world().legacy ? MAP.thin : 1)), steps, true, clocked, P.swing);
     kept += r.kw; dropped += r.dw;
     if (kale && C > 1 && C <= 7 && score.spiral < 0.3) {
@@ -322,7 +355,10 @@ export function buildDrums(list, P0, solo) {
   if (X.kick316) { X.kick316 = K316[(K316.indexOf(MAP.dx.kick316) + cnt[0] + cvn) % K316.length]; X.snare316 = S316[(S316.indexOf(MAP.dx.snare316) + cnt[1] + cvn) % S316.length]; }
   if (X.hatK) pcs[2].k = Math.max(pcs[2].k, solo ? X.hatK : Math.min(X.hatK, 12));
   if (X.kick316) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
-  const SN = legacy ? null : MAP.snare, BR = SN && SN.brk ? BREAKS[(SN.bi + cnt[0] + cnt[1] + cvn) % BREAKS.length] : null;
+  // v53, tre maps: kick and snare always on a 3/16 pattern (in place of a breakbeat or the even spread), hats accented on the pulse
+  const TRE = legacy ? 0 : MAP.tre;
+  if (TRE && !X.kick316) { const h = hash32(DN, 0x5e49, 7); X.kick316 = K316[(h + cnt[0] + cvn) % K316.length]; X.snare316 = S316[((h >>> 8) + cnt[1] + cvn) % S316.length]; pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
+  const SN = legacy ? null : MAP.snare, BR = !TRE && SN && SN.brk ? BREAKS[(SN.bi + cnt[0] + cnt[1] + cvn) % BREAKS.length] : null;
   if (BR) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
   // One two-bar pattern from a set of pieces. salt: which section it is for (ghost notes differ between sections).
   // v43: the drawing also sets each drum's tone for a section (tuning and length: tw, read by drumHit) and how
@@ -339,7 +375,7 @@ export function buildDrums(list, P0, solo) {
       for (let st = 0; st < 16; st++) if (brk ? brk.includes(bar * 16 + st) : fixed ? fixed.includes(st) : euclid(k, 16, st, p.rot)) {
         let ph = (bar * 16 + st) / 32;
         if (P.swing && st % 2) ph += P.swing * 0.5 / 32;
-        const busy = i === 2 && X.hatK, w = p.v * (st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(DN, st, 67) : 1);
+        const busy = i === 2 && X.hatK, w = p.v * (TRE && i === 2 ? ((st + TRE) % 3 === 0 ? 1.05 : 0.66) : st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(DN, st, 67) : 1);
         ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && hashFrac(DN, bar, st) < MAP.dr.hat.openProb, ...(tw ? { tw: tw[i], pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}) });
         if (i === 1) mainS.push(bar * 16 + st);
         // Ratchet: now and then a hat is followed at once by one or two quieter ones inside the same sixteenth
@@ -451,22 +487,30 @@ export function buildBass(S, P, drums, B = MAP.bass) {
     });
   } else {
     const k = clamp(Math.round(B.k * (0.6 + 0.5 * Math.min(P.dens, 1))) + S.length % 3, 5, 14), rot = Math.round(strokePhase(src[0]) * 16);
-    const on = st => euclid(k, 16, st % 16, rot + (st >> 4 ? B.rot2 : 0)), deg = st => Math.round(C[st >> 4]((st % 16) / 16 * B.cyc) * B.span);
+    const tre = MAP.tre, p3 = st => tre && mod(st - rot - tre, 3) === 0, on = st => tre ? p3(st) || euclid(Math.max(1, k >> 2), 16, st % 16, rot + 1) : euclid(k, 16, st % 16, rot + (st >> 4 ? B.rot2 : 0)), deg = st => Math.round(C[st >> 4]((st % 16) / 16 * B.cyc) * B.span);
     for (let st = 0, tied = false; st < 32; st++) {
       if (!on(st) || tied) { tied = false; continue; }
-      const slide = st < 31 && on(st + 1) && hashFrac(sig, st, 0x63) < B.slideP, acc = hashFrac(sig, st, 0x62) < B.accP;
+      const slide = st < 31 && on(st + 1) && hashFrac(sig, st, 0x63) < B.slideP, acc = tre ? p3(st) && hashFrac(sig, st, 0x62) < 0.3 + B.accP : hashFrac(sig, st, 0x62) < B.accP;
       ev.push({ ph: swung(st, P), w: acc ? 0.85 : 0.55, s: src[st >> 4], deg: deg(st), oct: hashFrac(sig, st, 0x61) < B.octP ? 1 : 0, acc, to: slide ? deg(st + 1) : undefined, len: (slide ? 1 + B.gate : B.gate) / 32 });
       tied = slide;
     }
   }
-  return { role: 'bass', base: 'beat', period: 8, origin: 0, events: ev };
+  const mv = B.kind === 'acid' && !world().legacy ? acidMove(S, sig) : null;
+  return { role: 'bass', base: 'beat', period: 8, origin: 0, events: ev, ...(mv ? { mv, gateBeats: mv.total } : {}) };
 }
 export function buildSeq(S, P) {
   const Q = MAP.seq, high = S.slice().sort((a, b) => b._hm - a._hm), src = [high[0], high[1] || high[0]], C = src.map(contour), sig = sigOf(src, 0xc7), ev = [];
   const k = clamp(Math.round(Q.k * (0.6 + 0.5 * Math.min(P.dens, 1))) + S.length % 2, 5, 15), rot = Math.round(strokePhase(src[0]) * 16);
+  // v53: tre maps put the notes on the 3/16 pulse. The bell-like FM kind (maps 015, 922) sat on one note when the
+  // line it reads is level: now a small figure written by the drawing rides on the line's shape, and a note that
+  // would be the third of the same in a row steps aside.
+  const tre = MAP.tre, p3 = st => tre && mod(st - rot - tre, 3) === 0, fm = Q.type === 'fm', fig = Array.from({ length: 5 + (sig >>> 4) % 3 }, (_, i) => Math.floor(hashFrac(sig, i, 0x69) * 5) - 2);
+  let last = null, run = 0, nth = 0;
   for (let st = 0; st < 32; st++) {
-    if (!euclid(k, 16, st % 16, rot + (st >> 4 ? Q.rot2 : 0))) continue;
-    const e = { ph: swung(st, P), w: st % Q.grp === 0 ? 0.75 : 0.45, s: src[st >> 4], deg: Math.round(C[st >> 4]((st % 16) / 16 * Q.cyc) * Q.span), len: 0.8 / 32, pan: (st % 2 ? 1 : -1) * Q.pan * (0.4 + 0.6 * hashFrac(sig, st, 0x66)), cyc: Q.every > 1 ? [Q.every, hashFrac(sig, st >> 3, 0x67) < 0.5 ? 0 : 1] : undefined };
+    if (tre ? !(p3(st) || euclid(Math.max(1, k >> 2), 16, st % 16, rot + 1)) : !euclid(k, 16, st % 16, rot + (st >> 4 ? Q.rot2 : 0))) continue;
+    let dg = Math.round(C[st >> 4]((st % 16) / 16 * Q.cyc) * Q.span) + (fm ? fig[nth++ % fig.length] : 0);
+    if (fm) { if (dg === last) { if (++run >= 2) { dg += hashFrac(sig, st, 0x6b) < 0.5 ? 2 : -1; run = 0; } } else run = 0; last = dg; }
+    const e = { ph: swung(st, P), w: (tre ? p3(st) : st % Q.grp === 0) ? 0.75 : 0.45, s: src[st >> 4], deg: dg, len: 0.8 / 32, pan: (st % 2 ? 1 : -1) * Q.pan * (0.4 + 0.6 * hashFrac(sig, st, 0x66)), cyc: Q.every > 1 ? [Q.every, hashFrac(sig, st >> 3, 0x67) < 0.5 ? 0 : 1] : undefined };
     ev.push(e);
     // now and then a note is followed at once by a quieter one, a thirty-second later (not the bell-like FM: v46)
     if (Q.type !== 'fm' && hashFrac(sig, st, 0x65) < Q.ratP) ev.push({ ...e, ph: e.ph + 0.5 / 32, w: e.w * 0.6, len: 0.4 / 32 });

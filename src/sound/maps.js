@@ -210,6 +210,12 @@ function gen(n) {
   // v52: 649's bell sits in the background: dark, quiet, clean (out of the vibe chain, so no lossy stage), with some echo
   if (n === 649) { out.vibe = { ...out.vibe, targets: out.vibe.targets.filter(v => v !== 'bell') }; out.vmix = { bell: { lvl: 0.4, cut: 1.6, dly: 0.35 } }; }
   if (n === 708) out.swell = { ...out.swell, kind: 'rev', count: 1, ott: 0.45, long: 0.8 };
+  // v53. tre: in a fifth of maps (a generator of its own) the 3/16 pulse is pushed in drums, bass, busy synth and lines
+  out.tre = hash32(n, 0x5e49) % 5 === 0 ? 1 + (hash32(n, 0x5e49) >>> 8) % 3 : 0;   // 1 to 3: where the pulse sits
+  out.acidMv = hash32(n, 0x5e4a);   // which drawing features move the acid filter, and which way (arranger.js acidMove)
+  if (n === 59) { out.lush = { ...out.lush, lossy: 0.2 }; out.dfx = { ...out.dfx, vibe: 0.3 }; out.dr = { ...out.dr, drive: 0.3, kick: { ...out.dr.kick, drive: 0.3 } }; out.vibe = { ...out.vibe, glitch: null }; }   // less crush
+  if (n === 955) out.swell = { kind: 'rev', wave: 'sawtooth', notes: 1, det: 10, bend: 0, curve: 2.4, every: 2, count: 1, long: 0.7, ott: 0, lvl: 0.55, fb: 0.6, dt: 0.75, oct: 0 };   // subtle reverb swells
+  if (n === 442) out.tnMax = 1.02;   // its snare may be tuned down by the drawing, hardly up
   if (n === 129) { out.thin = 0.5; out.instOct = { bell: 0, glass: 0 }; }   // sparser, and nothing in the upper octave
   return out;
 }

@@ -40,6 +40,8 @@ export function chordAt(beat) {
       if (kept.some(k => { const g = (((pc - k.pc) % 12) + 12) % 12; return (g === 1 || g === 11) && !(x === 6 && k.x === 0 && g === 11); })) continue;
       kept.push({ d, pc, x });
     }
+    // v53: never a dominant seventh (major third with a minor seventh over the root): the seventh is left out
+    { const r0 = kept.find(k => k.x === 0), iv = k => r0 ? (((k.pc - r0.pc) % 12) + 12) % 12 : -1; if (kept.some(k => iv(k) === 4)) { const i = kept.findIndex(k => iv(k) === 10); if (i >= 0) kept.splice(i, 1); } }
     let degs = kept.map(k => k.d).sort((a, b) => a - b);
     for (let i = 0; i < ch.inv && degs.length > 2; i++) degs = [...degs.slice(1), degs[0] + L];
     const set = new Set(degs.map(d => ((d % L) + L) % L));
