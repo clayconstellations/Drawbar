@@ -143,7 +143,7 @@ export function arrange() {
   const m = n ? hsum / n : 0.5, sd = n ? Math.sqrt(Math.max(h2 / n - m * m, 0)) : 0;
   const f = [Math.min(n / 14, 1), Math.min(len / 18, 1), m, Math.min(sd * 3, 1), patternAmount(), mirrored() ? 1 : 0, n ? anim / n : 0, n ? Math.hypot(cc, cs) / n : 0, n ? spd / n : 0];
   const g = MAP.W.map(row => row.reduce((a, w, i) => a + w * (f[i] - 0.4), 0));
-  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density, swing: clocked ? MAP.swing * th(g[4]) : 0 };
+  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, len), swing: clocked ? MAP.swing * th(g[4]) : 0 };
   const amt = {};
   FX.forEach((e, i) => amt[e] = MAP.fx.includes(e) ? 0.2 + 0.7 * th(g[5 + i]) : 0);
 
@@ -274,6 +274,11 @@ export function arrange() {
   return { P, amt, lanes, drones, mods, overflow, ...(prog ? { prog } : {}) };
 }
 
+// v52: how busy the canvas is sets how dense the music is, directly (before, only through the map's hidden mix of
+// features, so in many maps a full canvas was no busier than one line). Strokes, how much line, how much pattern:
+// one short line gives about 0.6 of the map's density, a full canvas about 1.3. The Density knob then thins whatever
+// this gives (scheduler.js); it never enters here. Not in the legacy worlds.
+const busyDens = (n, len) => world().legacy ? 1 : 0.55 + 0.75 * clamp(0.45 * Math.min(n / 10, 1) + 0.4 * Math.min(len / 12, 1) + 0.15 * patternAmount(), 0, 1);
 export function buildDrums(list, P0, solo) {
   const P = MAP.dDens ? { ...P0, dens: P0.dens * MAP.dDens } : P0, DN = MAP.dn ?? MAP.n;   // v51: drums borrowed from another map keep that map's patterns
   // Alongside tones: soft and sparse. On their own: fuller, but still shaped by the whole drawing
@@ -306,6 +311,7 @@ export function buildDrums(list, P0, solo) {
     (solo ? [5, 4, 12, 6] : [4, 3, 8, 4]).forEach((c, i) => pcs[i].k = Math.min(pcs[i].k, c));
     const budget = solo ? Math.max(8, 18 * P.dens) : Math.max(6, 12 * P.dens), floor = [1, Math.min(pcs[1].k, 1), Math.min(pcs[2].k, 3), 0];
     let tot = pcs.reduce((a, p) => a + p.k, 0);
+    if (MAP.kickK) { pcs[0].k = Math.max(pcs[0].k, MAP.kickK); floor[0] = MAP.kickK; }   // v52 (map 378): a kick rhythm whatever is drawn
     for (let g = 0; tot > budget && g < 64; g++) { const i = [3, 2, 0, 3, 2, 1][g % 6]; if (pcs[i].k > floor[i]) { pcs[i].k--; tot--; } else if (pcs.every((p, j) => p.k <= floor[j])) break; }
   }
   // v35, per map (MAP.dx; not in the legacy Classic world, which must keep matching v18):
@@ -522,7 +528,10 @@ export function buildSwells(S, P, drums) {
     let len = want; while (len > 1 && pick.at * 32 - len < 0) len = SW_LEN[SW_LEN.indexOf(len) - 1];
     if (pick.at * 32 - len < 0) continue;
     const degs = Array.from({ length: W.notes }, (_, q) => Math.round(C(H(j, 4)) * 4) + q * 2);
-    ev.push({ ph: pick.at - len / 32, len: len / 32, w: 0.6 + 0.4 * H(j, 5), s: high[0], degs, tgt: pick.e, next: pick.at >= 1, cyc: [form, turn], idx: j });
+    // v52: every third time round it takes another length (shorter or longer, picked by the drawing), where one fits.
+    // And one level for every swell (was 0.6 to 1 by the drawing, 4.4 dB: map 979's odd loud one).
+    let alt = len; { const i0 = SW_LEN.indexOf(len), opts = SW_LEN.filter((l, i) => i !== i0 && Math.abs(i - i0) <= 3 && pick.at * 32 - l >= 0); if (opts.length) alt = opts[Math.floor(H(j, 6) * opts.length)]; }
+    for (let v = 0; v < 3; v++) { const l = v === 2 ? alt : len; ev.push({ ph: pick.at - l / 32, len: l / 32, w: 0.78, s: high[0], degs, tgt: pick.e, next: pick.at >= 1, cyc: [form * 3, turn + form * v], idx: j }); }
   }
-  return ev.length ? { role: 'swell', base: 'beat', period: 8, origin: 0, events: ev, gateBeats: 8 * form } : null;
+  return ev.length ? { role: 'swell', base: 'beat', period: 8, origin: 0, events: ev, gateBeats: 8 * form * 3 } : null;
 }

@@ -36,7 +36,7 @@ rearrange();
 if (!prefs.paint27) { prefs.paint27 = true; prefs.world = 'paint'; savePrefs(); }
 switchWorld(TABS.some(w => w.id === prefs.world) ? prefs.world : 'paint');
 // A different map every visit (the dice's kind of randomness: it only picks which map)
-applySettings({ ...snap().set, map: Math.floor(Math.random() * 1000) });
+applySettings({ ...snap().set, map: Math.floor(Math.random() * 1000), tempo: 62 + Math.floor(Math.random() * 88) });   // v52: and a tempo, 62 to 149 as the dice give
 applyView();
 layout();
 syncUI();

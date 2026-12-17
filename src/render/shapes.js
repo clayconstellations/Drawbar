@@ -133,6 +133,21 @@ export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0) {
         tri(I, bx, by, bx + dx / dl * len, by + dy / dl * len, w0 * 0.04, tx, ty);
       }
     }
+    // v52: a tap (hardly any line) left a bare ball: the fringe above needs a line to hang from. Hairs all the way
+    // round instead, swept one way, and strands on the body.
+    if (fur && n && L[n - 1] < w0 * 1.2) {
+      const cx = (xs[0] + xs[n - 1]) / 2, cy = (ys[0] + ys[n - 1]) / 2, R = Math.max(w[0], w[n - 1]) + L[n - 1] / 2, cnt = 34;
+      for (let q = 0; q < cnt; q++) {
+        const a = TAU * (q + rnd() * 0.8) / cnt, ca = Math.cos(a), sa = Math.sin(a), sw = 0.3 + 0.5 * rnd(), len = R * (0.5 + 0.7 * rnd());
+        let dx = ca - sa * sw, dy = sa + ca * sw; const dl = Math.hypot(dx, dy); dx /= dl; dy /= dl;
+        const bx = cx + ca * R * 0.8, by = cy + sa * R * 0.8;
+        tri(H, bx, by, bx + dx * (len + R * 0.2), by + dy * (len + R * 0.2), w0 * 0.075, -sa, ca);
+      }
+      for (let q = 0; q < 16; q++) {
+        const a = TAU * rnd(), u = 0.7 * Math.sqrt(rnd()), bx = cx + Math.cos(a) * R * u, by = cy + Math.sin(a) * R * u, len = R * (0.3 + 0.35 * rnd()), d = a + 0.6;
+        tri(I, bx, by, bx + Math.cos(d) * len, by + Math.sin(d) * len, w0 * 0.04, -Math.sin(d), Math.cos(d));
+      }
+    }
   }
   if (kind === 'wool') {
     // Twist: slanted bands across the yarn, as two strands wound round each other show

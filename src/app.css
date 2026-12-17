@@ -696,7 +696,7 @@ html.neu .tool[aria-pressed="true"] svg{color:var(--ink); filter:var(--glow)}
 html.neu #swatches:not(.grid9), html.neu #fxSwatches{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
 html.neu .sw{box-shadow:none; background:none}
 html.neu #swatches:not(.grid9) .sw, html.neu #fxSwatches .sw{border-radius:9px}
-html.neu #swatches:not(.grid9) .sw[aria-pressed="true"], html.neu #fxSwatches .sw[aria-pressed="true"]{background:var(--bg); box-shadow:var(--up2)}
+html.neu #swatches:not(.grid9) .sw[aria-pressed="true"], html.neu #fxSwatches .sw[aria-pressed="true"]{background:var(--bg); box-shadow:var(--up2), inset 0 0 0 2px var(--ink), 0 0 9px -1px var(--ink)}   /* v52: a lit ring in the colour in hand; the raised key alone did not show which brush was picked */
 html.neu #matGroup.solo #swatches{box-shadow:none} html.neu #matGroup.solo .sw{box-shadow:none}
 html.neu .drawrow .sizedot, html.neu .drawrow .sizedot.dragging{background:var(--bg); border-radius:12px; box-shadow:var(--dn)}
 html.neu #colors{border-radius:12px; box-shadow:1px 1px 1px var(--hi), -1px -1px 1px var(--lo)}

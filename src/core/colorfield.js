@@ -3,7 +3,7 @@
 // at the left end; top to bottom goes from white through the full colour to nearly black. It replaces v48's nine set
 // colours and pop-up wheel. (In the music a picked colour counts by its hue, in twelve steps, with pale and dark greys
 // as two more: see tintStep in styles/index.js. So a new shade of the same hue does not change the notes.)
-const GREY = 0.07, TOP = 0.42, BOT = 0.58, DARK = 0.14;   // greys' share of the width; the full colour's band; the darkest value
+const GREY = 0.07, TOP = 0.42, BOT = 0.58, DARK = 0.42;   // greys' share of the width; the full colour's band; the darkest value (v52: 0.42, was 0.14, which could not be seen on the dark canvas)
 const hex = v => Math.round(v).toString(16).padStart(2, '0');
 const rgb = (h, s, v) => { const f = n => { const k = (n + h * 6) % 6; return 255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))); }; return [f(5), f(3), f(1)]; };
 // where in the rectangle (0 to 1 each way) -> hue, saturation, value

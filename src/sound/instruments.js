@@ -47,7 +47,12 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 48) return;
   const out = gain(1), pn = panner(pan || 0);
-  out.connect(pn).connect(N.fam[type].inp);
+  // v52, MAP.vmix: one map's own mix for one voice: level, a low-pass that follows the note (cut x its pitch), a send
+  // to the map's delay, and a tape wobble (wob) on that voice alone
+  const X = !world().legacy && MAP.vmix ? MAP.vmix[type] : null;
+  if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
+  else out.connect(pn);
+  pn.connect(N.fam[type].inp);
   const src = [];
   let end = t + 2;
   dur = Math.max(dur, 0.08);
@@ -146,6 +151,10 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
       a.connect(lp); b.connect(lp); lp.connect(adsr(t, 0.45, vel * 0.075, 0.85, dur, 1.2)).connect(out); src.push(a, b);
       break;
     }
+  }
+  if (X && X.wob) {   // slow wow and a quick flutter, on this voice's pitch only (each note's wow at its own pace, set by its pitch)
+    const tuned = src.filter(o => o.detune);
+    for (const [hz, cents] of [[0.35 + (f % 11) / 28, 26 * X.wob], [5.7 + (f % 5) / 4, 5 * X.wob]]) { const l = osc('sine', hz), g = gain(cents); l.connect(g); tuned.forEach(o => g.connect(o.detune)); src.push(l); }
   }
   src.forEach(o => { o.start(t); o.stop(end); });
   voiceEnds.push(end);

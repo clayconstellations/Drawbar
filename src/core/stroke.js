@@ -231,6 +231,8 @@ export function prepare(s) {
   }
   if (s._dot && (M.glyph || M.plant || M.space || M.micro)) { shapeFromBeads(s, M, [{ x: p[0][0], y: p[0][1], r: (s.tool === 'beads' ? BEAD_R * 2.2 : NEON_W * 1.4) * sz, tap: s.tool !== 'beads' }]); return; }
   if (s._dot) { const rr = (s.tool === 'beads' ? BEAD_R * 2.2 : NEON_W * 1.4) * sz; s._shape = buildShape([], [M.geo ? [p[0][0], p[0][1], rr * M.geo.bead, M.geo.sides, M.geo.spin] : [p[0][0], p[0][1], rr]], M.ks, rr, M.comic ? 0.26 * rr : (M.ink || 0) * rr); }
+  // v52: a tapped Fur dot is furry too (hairs all round: extraPieces), and a Mochi dot gets its powder
+  if (s._dot && (M.extra === 'fur' || M.extra === 'mochi')) { const rr = NEON_W * 1.4 * sz; Object.assign(s._shape.paths, extraPieces(s, M.extra, [p[0][0]], [p[0][1]], [0], [1], [rr], [0], 1, rr)); }
   if (s._dot && M.extra === 'bristle') s._shape.paths.br = dabPath(p[0][0], p[0][1], NEON_W * 1.4 * sz, hash32(s.id, 6)), s._shape.noHide = true;   // a dab of the brush
 }
 // Code cells or garden blooms at points (Beads, and single dots)

@@ -205,7 +205,10 @@ function gen(n) {
   if (out.swell && (out.swell.every === 1 || (out.swell.every === 2 && out.swell.count > 1))) out.swell = { ...out.swell, every: 2, count: 1 };
   // One-map changes asked for by the owner
   if (n === 139) { out.mute.push('bell'); out.swell = { kind: 'dly', wave: 'sawtooth', notes: 1, det: 10, bend: 0, curve: 2.6, every: 2, count: 1, long: 0.8, ott: 0.4, lvl: 1.05, fb: 0.66, dt: 0.75, oct: 0 }; }
-  if (n === 378) { out.vibe = { ...out.vibe, targets: [...new Set([...out.vibe.targets, 'pad'])], phaser: 0.65, lossy: 0.5, texture: 0.45 }; out.lush = { ...out.lush, tape: 0.55 }; }
+  // v52: 378 gets a kick rhythm (kickK: at least that many a bar), its pad a tape wobble of its own (vmix.wob) and no grain texture
+  if (n === 378) { out.vibe = { ...out.vibe, targets: [...new Set([...out.vibe.targets, 'pad'])], phaser: 0.65, lossy: 0.5, texture: 0 }; out.lush = { ...out.lush, tape: 0.55 }; out.kickK = 3; out.vmix = { pad: { wob: 1 } }; }
+  // v52: 649's bell sits in the background: dark, quiet, clean (out of the vibe chain, so no lossy stage), with some echo
+  if (n === 649) { out.vibe = { ...out.vibe, targets: out.vibe.targets.filter(v => v !== 'bell') }; out.vmix = { bell: { lvl: 0.4, cut: 1.6, dly: 0.35 } }; }
   if (n === 708) out.swell = { ...out.swell, kind: 'rev', count: 1, ott: 0.45, long: 0.8 };
   if (n === 129) { out.thin = 0.5; out.instOct = { bell: 0, glass: 0 }; }   // sparser, and nothing in the upper octave
   return out;
