@@ -4,7 +4,7 @@ import { fs } from '../canvas/index.js';
 import { clamp, fold, hash32, hashFrac, lerp, mod, mtof, mulberry32 } from '../core/math.js';
 import { live, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
-import { ARR, LANES, euclid, tubeFeed } from './arranger.js';
+import { ARR, LANES, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv } from './graph.js';
 import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
 import { MAP } from './maps.js';
@@ -28,7 +28,12 @@ export function playEvent(lane, ev, S) {
   if (at < actx.currentTime - 0.02) return;
   const t = Math.max(at, actx.currentTime);
   notePulse(S, ev.w, lane.role === 'drums', ev.s && ev.s.id);   // for visuals that react to the music
-  if (lane.role === 'drums') { midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, ev.tw); return; }
+  if (lane.role === 'drums') {
+    let tw = ev.tw;
+    // v56 (map 429, MAP.hx.tmod): the hats' tone drifts: pitch on a 13-bar wave, how metallic on a 19-bar one
+    if (ev.piece === 2 && !world().legacy && MAP.hx && MAP.hx.tmod) { const b = beatAt(S), o = tw || { tn: 1, dc: 1 }; tw = { ...o, tn: o.tn * Math.pow(2, 0.45 * Math.sin(Math.PI * 2 * b / 52)), mt: 0.35 * Math.sin(Math.PI * 2 * b / 76) }; }
+    midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, tw); return;
+  }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
   if (lane.role === 'swell') {
     const W = ev.sw || MAP.swell, L = MAP.scale.length, beat = beatAt(S) + ev.len * lane.period;   // the notes in play where it lands
@@ -70,6 +75,8 @@ export function playEvent(lane, ev, S) {
   if (tf) ev = { ...ev, shift: (ev.shift || 0) + Math.round(2.4 * (tf.deg || 0)), pan: clamp((ev.pan || 0) + 0.5 * (tf.pan || 0), -1, 1), w: ev.w * Math.pow(2, 0.6 * (tf.vel || 0)) };
   const tdur = tf && tf.len ? clamp(dur * Math.pow(2, tf.len), 0.06, 4) : dur;
   const bright = ARR.P.bright * MAP.colorMod[toneIdx(ev.s) % 7].bright * toneEnv(inst) * (tf && tf.bright ? Math.pow(2, 0.9 * tf.bright) : 1);
+  // v56 (map 503, MAP.rpan): some notes land at a place of their own in the stereo field (each note has its own panner)
+  if (MAP.rpan && !world().legacy) { const q = Math.floor(beatAt(S) * 4); if (hashFrac(MAP.n, ev.idx, q, 0xa7) < MAP.rpan.p) ev = { ...ev, pan: (hashFrac(MAP.n, ev.idx, q, 0xa8) * 2 - 1) * MAP.rpan.w }; }
   const hz = fold(mtof(lineNote(ev, inst, beatAt(S))));   // the beat decides which notes are in play (maps with active notes)
   midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, tdur);   // the same pitch the built-in voice plays, on that voice's channel
   voice(inst, hz, t, ev.w * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' ? Math.max(tdur, 1.2) : tdur, ev.pan, bright, ev.s);
@@ -171,6 +178,7 @@ function sounds(lane, li, ev, c) {
   if (ev.not && mod(c, ev.not[0]) === ev.not[1]) return false;
   if (ev.not2 && mod(c, ev.not2[0]) === ev.not2[1]) return false;
   if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) return false; }
+  if (ev.out && resting(ev, c)) return false;
   if (keepK < n && !euclid(keepK, n, ev.idx, 0)) return false;
   if (live.prob < 1 && hashFrac(ev.s.id, ev.idx, c, li, 913) >= live.prob) return false;
   return true;
@@ -199,6 +207,7 @@ export function schedule() {
       if (ev.not && mod(c, ev.not[0]) === ev.not[1]) continue;   // rests on one turn of a longer drum form
       if (ev.not2 && mod(c, ev.not2[0]) === ev.not2[1]) continue;   // a snare that makes way for the roll
       if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) continue; }   // belongs to one section of the drum form
+      if (ev.out && resting(ev, c)) continue;
       // Phrase variation (some maps): on every second, third or fourth turn a few notes move a step, jump an octave or rest
       if (VY && lane.role !== 'drums' && lane.role !== 'bass' && lane.role !== 'swell' && lane.role !== 'chord' && mod(c, VY.every) === VY.every - 1) {
         const u = hashFrac(MAP.n, ev.s.id, ev.idx, c, 311);

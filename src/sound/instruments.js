@@ -189,7 +189,7 @@ export function drumHit(piece, t, v, open, tw) {
   const sc = MAP.scale, L = sc.length, rt = MAP.root;
   const pcHz = (pc, lo) => { let f = mtof(12 + mod(pc, 12)); while (f < lo) f *= 2; return f; };
   const kick = pcHz(rt, 40), fifth = pcHz(rt + sc[Math.min(4, L - 1)], 100), third = pcHz(rt + sc[2 % L], 380);
-  const K = { ...D.kick, dec: D.kick.dec * dc }, Sn = { ...D.snare, nDec: D.snare.nDec * dc, toneDec: D.snare.toneDec * dc, nFreq: D.snare.nFreq * tn }, H = { ...D.hat, freq: D.hat.freq * tn, dec: D.hat.dec * dc, open: D.hat.open * dc };
+  const K = { ...D.kick, dec: D.kick.dec * dc }, Sn = { ...D.snare, nDec: D.snare.nDec * dc, toneDec: D.snare.toneDec * dc, nFreq: D.snare.nFreq * tn }, H = { ...D.hat, freq: D.hat.freq * tn, dec: D.hat.dec * dc, open: D.hat.open * dc, metal: clamp(D.hat.metal + ((tw && tw.mt) || 0), 0, 1) };
   // metal hats at a low pitch let far more through, and open ones ring long: both are turned down (map 577)
   const hLev = 0.32 * clamp(Math.pow(H.freq / 9000, 0.9), 0.5, 1) * (open ? 0.75 : 1) * (kit === 'hand' && !world().legacy ? 0.75 : 1) * (H.metal > 0.7 && !world().legacy ? 0.7 : 1);   /* v53 (map 348): very metallic hats 3 dB down */   // v51: the hand kit's hats 2.5 dB down (map 378; the kit is trimmed up as a whole)
   if (kit === 'hand') {
@@ -312,7 +312,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
     else if (kind === 'dual') { add(osc('sawtooth', hz), 1, 0.6); add(osc('sawtooth', hz), 1, 0.6).detune.value = P.spread; }
     else add(osc(kind, hz), 1, kind === 'triangle' ? 1.3 : 1);
     const band = P.filt === 'bandpass', hpf = P.filt === 'highpass';
-    const lp = filt(P.filt, 300, P.filt === 'notch' ? 2 : band ? Math.min(B.res, 4) : hpf ? Math.min(B.res, 7) : B.res), lp2 = P.poles > 1 ? filt(P.filt === 'notch' ? 'lowpass' : P.filt, 300, 0.7) : null, g = gain(0), ws = softClip(B.drive), post = gain(0.36 * (band ? 1.6 : hpf ? 0.8 : 1) * (kind === 'fold' ? 0.75 : kind === 'triangle' || kind === 'fm' ? 1.2 : 1) * (P.dist ? 0.8 * (1 - 0.5 * P.dist) : 1));   // far quieter than v42; evened out by measurement
+    const lp = filt(P.filt, 300, P.filt === 'notch' ? 2 : band ? Math.min(B.res, 4) : hpf ? Math.min(B.res, 7) : B.res), lp2 = P.poles > 1 ? filt(P.filt === 'notch' ? 'lowpass' : P.filt, 300, 0.7) : null, g = gain(0), ws = softClip(B.drive), post = gain(0.453 * (band ? 1.6 : hpf ? 0.8 : 1) * (kind === 'fold' ? 0.75 : kind === 'triangle' || kind === 'fm' ? 1.2 : 1) * (P.dist ? 0.8 * (1 - 0.5 * P.dist) : 1));   // far quieter than v42; evened out by measurement; v56: every acid line 2 dB up (0.36 before)
     const peak = vel * (kind === 'square' ? 0.15 : 0.18);
     // low-pass and notch rest where the Tone knob puts them; a band-pass or high-pass has to stay near the note or nothing gets through
     const rest = clamp((band ? hz * (1 + P.base * (0.5 + 1.5 * live.tone)) : hpf ? hz * 0.35 * P.base : 160 * Math.pow(18, live.tone * 0.9) * P.base) * Math.pow(2, (mv ? mv.c : 0) * (band || hpf ? 0.8 : 1.5)), 50, 9000);

@@ -218,13 +218,9 @@ function gen(n) {
   if (n === 442) out.tnMax = 1.02;   // its snare may be tuned down by the drawing, hardly up
   // v54. 922: the acid line and the other synths take turns, never together (arranger.js, MAP.solo). 059: voices up about 2 dB
   if (n === 922) out.solo = { slots: [2, 4] };
-  // v55. One-map changes asked for by the owner (and one rule for maps like 924 and 280).
+  // v55. One-map changes asked for by the owner (v56: the rule for maps like 924 and 280 is gone again).
   const SW = (kind, o = {}) => ({ kind, wave: 'sawtooth', notes: 1, det: 10, bend: 0, curve: 2.4, every: 2, count: 1, long: 0.6, ott: 0, lvl: 0.8, fb: 0.66, dt: 0.75, oct: 0, ...o });
   const subB = (o = {}) => ({ kind: 'sub', pool: [0, 0, 4, 3], cyc: 1, hold: 6, dec: 0.45, punch: 0.6, drive: 0.15, glide: 0, ...o });
-  // 924, 280 and maps like them (a wide pitch range with a voice that plays an octave up: 205 maps): those voices
-  // come down an octave and lose their top (a low-pass at four times the note)
-  { const hi = out.voices.filter(v => (v === 'bell' || v === 'glass' || v === 'wood') && !(out.mute || []).includes(v));
-    if (out.span >= 15 && hi.length) { out.instOct = { ...Object.fromEntries(hi.map(v => [v, 0])), ...(out.instOct || {}) }; out.vmix = { ...(out.vmix || {}) }; for (const v of hi) out.vmix[v] = { cut: 4, ...(out.vmix[v] || {}) }; } }
   // dmix: one map's own low-pass (lp, Hz) and level (lvl) per drum: kick, snare, hat, percussion
   if (n === 348) out.dmix = { lp: [0, 3200, 5200, 0] };
   if (n === 442) { out.bass = subB(); out.bass2 = null; out.dmix = { lp: [0, 3000, 0, 0] }; }
@@ -252,6 +248,29 @@ function gen(n) {
   if (n === 376 || n === 950) out.phr = true;   // busy lines in phrases with spaces, two synths answering each other
   if (n === 59) out.vmix = Object.fromEntries(out.voices.map(v => [v, { lvl: 1.26 }]));
   if (n === 129) { out.thin = 0.5; out.instOct = { bell: 0, glass: 0 }; }   // sparser, and nothing in the upper octave
+  // ----- v56. One-map changes asked for by the owner.
+  if (n === 758) { out.bass = subB(); out.bass2 = null; out.lean = false; }
+  if (n === 726) out.chords = chords;   // one of the maps with a chord progression
+  // revLp: a low-pass on the reverb's return (Hz), for maps whose reverb was too bright
+  if ([637, 70, 941, 442, 348].includes(n)) out.revLp = 2600;
+  // 054: the snare a little brighter (its own low-pass and the drum bus's), the voices darker
+  if (n === 54) { out.dr = { ...out.dr, busLP: 2700, snare: { ...out.dr.snare, lp: 6500 } }; out.vmix = Object.fromEntries(out.voices.map(v => [v, { cut: 3 }])); }
+  // 429: less low end in the drums' echoes (dfx.hp), a distorted acid line, hats whose tone drifts (hx.tmod) and
+  // stretches without ratchets (hx.ratSec)
+  if (n === 429) { out.dfx = { ...out.dfx, hp: 450 }; out.tvar = { ...out.tvar, bass: out.tvar.bass.map(b => ({ ...b, pal: { ...b.pal, dist: 0.6 } })) }; out.bass = out.tvar.bass[0]; out.hx = { tmod: true, ratSec: true }; }
+  if (n === 503) out.rpan = { p: 0.6, w: 0.8 };   // some notes land at a place of their own in the stereo field, never at the far edge
+  // 930: a quieter kick, a sixteenth-note arp in place of the wood voice, louder throws
+  if (n === 930) { out.dmix = { lvl: [0.7, 1, 1, 1] }; out.mute = [...out.mute, 'wood'];
+    out.seq = { type: 'sawtooth', arp: true, k: 16, span: 0, cyc: 1, grp: 4, rot2: 0, ratP: 0, dec: 0.09, ratio: 1, index: 1, res: 5, oct: 0, pan: 0.25, every: 1 };
+    out.swell = SW('rev', { count: 2, long: 0.85 }); out.swells = [SW('rev', { lvl: 1.1 }), SW('dly', { lvl: 1.1, ott: 0.3 })]; }
+  // 183: other effects on the synths (was: tremolo, wow, delay, smear, a lossy stage and the glitcher)
+  if (n === 183) { out.fx = ['granular', 'shimmer', 'vibrato']; out.targets = out.targets.filter(k => !MODT[k].fx || out.fx.includes(MODT[k].fx));
+    out.vibe = { ...out.vibe, targets: [...out.voices], phaser: 0.6, sat: 0.3, lossy: 0, texture: 0.45, glitch: null }; out.lush = { delay: 0.3, fb: 0.4, gran: 0.6, lossy: 0, tape: 0.6, all: false }; }
+  // 924, 280: the top of the range comes down a fifth (four scale steps), and the synths answer each other in phrases
+  if (n === 924 || n === 280) { out.span -= 4; out.phr = true; }
+  // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
+  { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;
+    out.swell = noAir(out.swell, 0); if (out.swells) out.swells = out.swells.map((w, i) => noAir(w, i + 1)); }
   return out;
 }
 // v51: maps that trade drums (708's drums and tones were liked, but not together: 566 has few, slow hits)

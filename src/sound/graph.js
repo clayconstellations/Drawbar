@@ -97,7 +97,8 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   // All wet returns meet here; the Space knob turns this one gain, so it answers instantly
   N.wet = gain(1); N.wet.connect(N.mix);
   N.revSend = gain(1);
-  N.revSend.connect(convolver(makeIR(3.2, false, 4242))).connect(gain(0.9)).connect(N.wet);
+  N.revLP = filt('lowpass', 18000, 0.5);   // v56, MAP.revLp: a darker reverb in a few maps
+  N.revSend.connect(convolver(makeIR(3.2, false, 4242))).connect(N.revLP).connect(gain(0.9)).connect(N.wet);
   N.dlySend = gain(0); N.dly = delay(0.5, 4); N.dlyFilt = filt('lowpass', 3200); N.dlyFb = gain(0.3);
   N.dlySend.connect(N.dly).connect(N.dlyFilt).connect(N.dlyFb).connect(N.dly);
   N.dFbBase = 0.3;
@@ -176,7 +177,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.glIn = gain(1); N.glD = delay(0.15, 1.5); N.glFb = gain(0); N.glWet = gain(0);
   N.vibeTap.connect(N.glIn).connect(N.glD); N.glD.connect(N.glFb).connect(N.glD); N.glD.connect(N.glWet).connect(N.dryTone);
   // Drum effects (v38, MAP.dfx): echoes into the delay line, and a copy into the vibe chain
-  N.drumDly = gain(0); N.drumVol.connect(N.drumDly).connect(N.dly);
+  N.drumDly = gain(0); N.drumDlyHP = filt('highpass', 20, 0.6); N.drumVol.connect(N.drumDly).connect(N.drumDlyHP).connect(N.dly);   // v56, MAP.dfx.hp: less low end in the drums' echoes
   // v50: taken before the drums' 15 ms delay. The copy goes on through the tone bus, which has the same delay of its own;
   // taken after, it landed 15 ms behind the drums (map 245: a flam). Its gain carries the kit trim and the drums' level.
   N.drumVibe = gain(0); N.drumFilt.connect(N.drumVibe).connect(N.vibeIn);
@@ -251,6 +252,7 @@ export function swellBus() {
     n.connect(c).connect(gain(make)).connect(N.swWet);
   }
   N.swSend = gain(0); N.linesBus.connect(N.swSend);
+  N.vibeSw = gain(0); N.vibeDry.connect(N.vibeSw).connect(N.swSend);   // v56: the throws hear the voices that go through the vibe chain too (map 930: three of its four voices do, so its throws had almost nothing to work on)
   N.ghostSend = gain(0); N.vibeDry.connect(N.ghostSend).connect(N.swSend); N.bassIn.connect(N.ghostSend);   // ghost maps: the throws also hear the vibe-chain voices and the bass N.drumVol.connect(gain(0.25)).connect(N.swSend);
   N.swRevIn = gain(0); N.swRevOut = gain(0); N.swSend.connect(N.swRevIn).connect(convolver(makeIR(2.8, false, 6161))).connect(N.swRevOut).connect(N.swIn);
   N.swDlyIn = gain(0); N.swDlyOut = gain(0); N.swDly = delay(0.3, 2); const fb = N.swDlyFb = gain(0.7), hp = filt('highpass', 350, 0.7);
@@ -282,11 +284,11 @@ export function applyVibe(tc = 0.25) {
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);
-  { const D = MAP.dfx || {}; set(N.drumDly.gain, D.delay || 0); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
+  { const D = MAP.dfx || {}; set(N.drumDly.gain, D.delay || 0); set(N.drumDlyHP.frequency, (!world().legacy && D.hp) || 20); set(N.revLP.frequency, (!world().legacy && MAP.revLp) || 18000); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
   if (N.bassDly) set(N.bassDly.gain, MAP.bass && MAP.bass.kind === 'acid' ? 0.12 : 0);
   { const W = world().legacy ? null : MAP.swell, list = W ? MAP.swells || [W] : [], rev = list.some(w => w.kind === 'rev'), dl = list.find(w => w.kind === 'dly'), thr = rev || !!dl, ghost = !world().legacy && !!MAP.ghost;
     if (thr) swellBus();
-    if (N.swIn) { set(N.swSend.gain, thr ? 1 : 0); set(N.swRevIn.gain, rev ? 1 : 0); set(N.swDlyIn.gain, dl ? 1 : 0); if (dl) set(N.swDlyFb.gain, dl.fb); set(N.ghostSend.gain, ghost ? 1 : 0); }
+    if (N.swIn) { set(N.swSend.gain, thr ? 1 : 0); set(N.swRevIn.gain, rev ? 1 : 0); set(N.swDlyIn.gain, dl ? 1 : 0); if (dl) set(N.swDlyFb.gain, dl.fb); set(N.ghostSend.gain, ghost ? 1 : 0); set(N.vibeSw.gain, thr && !ghost ? 1 : 0); }
     set(N.dryTone.gain, ghost ? 0 : 1); set(N.bassDry.gain, ghost ? 0 : 1); }
   if (!V.glitch) { set(N.glWet.gain, 0); set(N.glFb.gain, 0); set(N.glIn.gain, 1); set(N.vibeDry.gain, 0.7); }
 }

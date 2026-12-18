@@ -23,6 +23,8 @@ export const metric = st => st % 16 === 0 ? 1 : st % 8 === 0 ? 0.85 : st % 4 ===
 export const nearestOf = (list, b) => list.reduce((best, o) => Math.abs(Math.log(o / Math.max(b, 0.1))) < Math.abs(Math.log(best / Math.max(b, 0.1))) ? o : best, 4);
 export const phraseBeats = b => nearestOf([2, 4, 8, 16], b);
 export const loopBeats = b => nearestOf([1, 2, 3, 4, 6, 8, 12, 16], b);
+// v56, ev.out: a list of [m, a, b]: the event rests on turns a up to (not including) b of every m (dropouts, stretches without ratchets)
+export const resting = (ev, c) => ev.out.some(([m, a, b]) => { const x = mod(c, m); return x >= a && x < b; });
 export const euclid = (k, n, i, rot) => ((mod(i - rot, n) * k) % n) < k;
 
 export function select(cands, budget, steps, poly, clocked, swing) {
@@ -176,7 +178,7 @@ export function arrange() {
   const m = n ? hsum / n : 0.5, sd = n ? Math.sqrt(Math.max(h2 / n - m * m, 0)) : 0;
   const f = [Math.min(n / 14, 1), Math.min(len / 18, 1), m, Math.min(sd * 3, 1), patternAmount(), mirrored() ? 1 : 0, n ? anim / n : 0, n ? Math.hypot(cc, cs) / n : 0, n ? spd / n : 0];
   const g = MAP.W.map(row => row.reduce((a, w, i) => a + w * (f[i] - 0.4), 0));
-  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, len), swing: clocked ? MAP.swing * th(g[4]) : 0 };
+  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, len), swing: clocked ? MAP.swing * th(g[4]) : 0, lite: world().legacy ? 1 : clamp((busy(n, len) - 0.08) / 0.4, 0, 1) };
   const amt = {};
   FX.forEach((e, i) => amt[e] = MAP.fx.includes(e) ? 0.2 + 0.7 * th(g[5 + i]) : 0);
 
@@ -309,13 +311,15 @@ export function arrange() {
   if (MAP.phr && !world().legacy) {
     // v55 (maps 376, 950): busy lines come in phrases that answer each other, with a space now and then. Where
     // there is a busy synth it calls and the lines answer; where there is none the line voices split into two groups
-    // that take turns. A phrase is one or two bars (the stroke count), four to a round; in half of all drawings one
-    // of the four is left empty.
-    const u = n % 2 ? 1 : 2, sg = sigOf(S.slice(-3), 0x52), gap = sg % 2 ? 2 + (sg >> 1) % 2 : -1, unit = bar => mod(Math.floor(bar / u), 4);
-    const turn = who => bar => { const q = unit(bar); return q % 2 === who && q !== gap; };
-    if (lanes.some(l => l.role === 'seq')) { for (const l of lanes) if (l.role === 'seq') addGate(l, turn(0), 16 * u); else if (l.role === 'lines' || l.role === 'loop') addGate(l, turn(1), 16 * u); }
+    // that take turns. A phrase is one or two bars (the stroke count).
+    // v56: there is always a space, and the drawing sets how often and how long: with little line a space comes
+    // every third phrase, with a lot every eighth; where it comes every sixth or eighth, the newest strokes' shapes
+    // may make it two phrases long.
+    const u = n % 2 ? 1 : 2, sg = sigOf(S.slice(-3), 0x52), RP = [3, 4, 6, 8][clamp(Math.floor(len / 3), 0, 3)], gp = RP >= 6 && sg % 2 ? 2 : 1, unit = bar => mod(Math.floor(bar / u), RP);
+    const turn = who => bar => { const q = unit(bar); return q < RP - gp && q % 2 === who; }, PB = 4 * u * RP;
+    if (lanes.some(l => l.role === 'seq')) { for (const l of lanes) if (l.role === 'seq') addGate(l, turn(0), PB); else if (l.role === 'lines' || l.role === 'loop') addGate(l, turn(1), PB); }
     else for (let i = lanes.length - 1; i >= 0; i--) { const l = lanes[i]; if (l.role !== 'lines') continue;
-      const parts = [0, 1].map(w => { const p = { ...l, events: l.events.filter(e => (e.vi || 0) % 2 === w).map(e => ({ ...e })) }; p.events.forEach((e, k) => e.idx = k); addGate(p, turn(w), 16 * u); return p; });
+      const parts = [0, 1].map(w => { const p = { ...l, events: l.events.filter(e => (e.vi || 0) % 2 === w).map(e => ({ ...e })) }; p.events.forEach((e, k) => e.idx = k); addGate(p, turn(w), PB); return p; });
       lanes.splice(i, 1, ...parts.filter(p => p.events.length)); }
   }
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
@@ -334,13 +338,20 @@ export function arrange() {
 // features, so in many maps a full canvas was no busier than one line). Strokes, how much line, how much pattern:
 // one short line gives about 0.6 of the map's density, a full canvas about 1.3. The Density knob then thins whatever
 // this gives (scheduler.js); it never enters here. Not in the legacy worlds.
-const busyDens = (n, len) => world().legacy ? 1 : 0.55 + 0.75 * clamp(0.45 * Math.min(n / 10, 1) + 0.4 * Math.min(len / 12, 1) + 0.15 * patternAmount(), 0, 1);
+// v56: the low end goes lower (0.4, was 0.55), and P.lite (0 for a dot or two, 1 once the canvas is about half
+// busy) holds back everything that used to play in full whatever was drawn: the drums' floor of hits, busy hi-hats,
+// ratchets, rolls, ghost notes, preset kick and snare patterns, and the note counts of the acid line and busy synth.
+const busy = (n, len) => clamp(0.45 * Math.min(n / 10, 1) + 0.4 * Math.min(len / 12, 1) + 0.15 * patternAmount(), 0, 1);
+const busyDens = (n, len) => world().legacy ? 1 : 0.4 + 0.9 * busy(n, len);
 export function buildDrums(list, P0, solo) {
   const P = MAP.dDens ? { ...P0, dens: P0.dens * MAP.dDens } : P0, DN = MAP.dn ?? MAP.n;   // v51: drums borrowed from another map keep that map's patterns
   // Alongside tones: soft and sparse. On their own: fuller, but still shaped by the whole drawing
   const pcs = solo ? [{ k: 2, rot: 0, v: 0.6 }, { k: 1, rot: 4, v: 0.5 }, { k: 4, rot: 2, v: 0.42 }, { k: 0, rot: 0, v: 0.45 }]
     : [{ k: 1, rot: 0, v: 0.42 }, { k: 0, rot: 4, v: 0.36 }, { k: 2, rot: 2, v: 0.3 }, { k: 0, rot: 0, v: 0.34 }];
-  const best = [0, 0, 0, 0], cnt = [0, 0, 0, 0], legacy = world().legacy;
+  const best = [0, 0, 0, 0], cnt = [0, 0, 0, 0], legacy = world().legacy, LT = legacy ? 1 : P0.lite ?? 1;
+  // v56, hand timing (Loop timing: free): no preset rhythms. Every count and starting point comes from the strokes, as
+  // in the early versions: no breakbeats, 3/16 patterns, forced busy hats, ratchets, rolls, ghost pulses or hat presets.
+  const hand = !legacy && score.timing !== 'clocked';
   for (const s of list) {
     const band = Math.min(3, Math.floor(s._hm * 4)), pi = MAP.drumPerm[band], pc = pcs[pi];
     pc.k += Math.round(Math.min(s._len, 2) * MAP.drumK[pi] * (solo ? 1 : 0.5)); cnt[pi]++;
@@ -364,8 +375,8 @@ export function buildDrums(list, P0, solo) {
     pcs[2].k += 1 + Math.round(pa * 3); pcs[2].rot = mod(pcs[2].rot + zz, 16);
     pcs[3].rot = mod(pcs[3].rot + 2 * zz + (mir ? 8 : 0), 16); if (mir) pcs[3].k++; if (turn) pcs[3].k++;
     cvn = (Math.abs(zz) >> 1) + Math.round(pa * 3) + (mir ? 1 : 0) + (turn ? 2 : 0);
-    (solo ? [5, 4, 12, 6] : [4, 3, 8, 4]).forEach((c, i) => pcs[i].k = Math.min(pcs[i].k, c));
-    const budget = solo ? Math.max(8, 18 * P.dens) : Math.max(6, 12 * P.dens), floor = [1, Math.min(pcs[1].k, 1), Math.min(pcs[2].k, 3), 0];
+    (solo ? [5, 4, 12, 6] : [4, 3, 8, 4]).forEach((c, i) => pcs[i].k = Math.min(pcs[i].k, Math.max(1, Math.round(c * (0.35 + 0.65 * LT)))));
+    const budget = Math.max((solo ? 8 : 6) * (0.4 + 0.6 * LT), (solo ? 18 : 12) * P.dens), floor = [1, Math.min(pcs[1].k, 1), Math.min(pcs[2].k, LT < 0.5 ? 1 : 3), 0];
     let tot = pcs.reduce((a, p) => a + p.k, 0);
     if (MAP.kickK) { pcs[0].k = Math.max(pcs[0].k, MAP.kickK); floor[0] = MAP.kickK; }   // v52 (map 378): a kick rhythm whatever is drawn
     for (let g = 0; tot > budget && g < 64; g++) { const i = [3, 2, 0, 3, 2, 1][g % 6]; if (pcs[i].k > floor[i]) { pcs[i].k--; tot--; } else if (pcs.every((p, j) => p.k <= floor[j])) break; }
@@ -374,7 +385,8 @@ export function buildDrums(list, P0, solo) {
   //   busier hi-hats (8 to 16 a bar), some with ratchets (a hit split into 2 or 3 quick ones)
   //   kicks and snares on a 3/16 pulse (fixed step patterns instead of the even spread)
   //   a snare roll into the turn of the pattern, each hit louder than the last
-  const X = legacy ? {} : { ...(MAP.dx || {}) };
+  const X = legacy || hand ? {} : { ...(MAP.dx || {}) };
+  if (LT < 1) { if (X.hatK) X.hatK = Math.round(2 + (X.hatK - 2) * LT); if (LT < 0.6) X.ratchet = 0; if (LT < 0.5) X.roll = 0; if (LT < 0.4) X.kick316 = X.snare316 = null; }
   if (X.kick316) { X.kick316 = K316[(K316.indexOf(MAP.dx.kick316) + cnt[0] + cvn) % K316.length]; X.snare316 = S316[(S316.indexOf(MAP.dx.snare316) + cnt[1] + cvn) % S316.length]; }
   if (X.hatK) pcs[2].k = Math.max(pcs[2].k, solo ? X.hatK : Math.min(X.hatK, 12));
   if (X.kick316) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
@@ -382,14 +394,14 @@ export function buildDrums(list, P0, solo) {
   // it (four strokes or more, or a lot of pattern); dcMod: each hat's length rises and falls along a wave whose length
   // the drawing picks; vary: the hats take one of seven rhythms, picked by the drawing for each section (dense: only
   // once the music is that dense, and then at least kMin hats a bar)
-  const HX = legacy ? null : MAP.hx, hxOn = HX && (!HX.dense || P0.dens >= HX.dense);
+  const HX = legacy || hand ? null : MAP.hx, hxOn = HX && (!HX.dense || P0.dens >= HX.dense);
   if (HX && HX.k16 && (list.length >= 4 || patternAmount() > 0.35)) pcs[2].k = 16;
   if (hxOn && HX.kMin) pcs[2].k = Math.max(pcs[2].k, HX.kMin);
   const HAT_R = [null, st => st % 2 === 0 || st === 15, st => st % 4 >= 2, (st, rot) => mod(st - rot, 3) === 0, st => st % 4 !== 1, (st, rot, sg) => hashFrac(sg, st, 0x92) < 0.8, st => [0, 2, 3, 6, 8, 10, 11, 14].includes(st)];
   // v53, tre maps: kick and snare always on a 3/16 pattern (in place of a breakbeat or the even spread), hats accented on the pulse
-  const TRE = legacy ? 0 : MAP.tre;
+  const TRE = legacy || hand || LT < 0.4 ? 0 : MAP.tre;
   if (TRE && !X.kick316) { const h = hash32(DN, 0x5e49, 7); X.kick316 = K316[(h + cnt[0] + cvn) % K316.length]; X.snare316 = S316[((h >>> 8) + cnt[1] + cvn) % S316.length]; pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
-  const SN = legacy ? null : MAP.snare, BR = !TRE && SN && SN.brk ? BREAKS[(SN.bi + cnt[0] + cnt[1] + cvn) % BREAKS.length] : null;
+  const SN = legacy || hand || LT < 0.5 ? null : MAP.snare, BR = !TRE && SN && SN.brk ? BREAKS[(SN.bi + cnt[0] + cnt[1] + cvn) % BREAKS.length] : null;
   if (BR) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
   // One two-bar pattern from a set of pieces. salt: which section it is for (ghost notes differ between sections).
   // v43: the drawing also sets each drum's tone for a section (tuning and length: tw, read by drumHit) and how
@@ -397,6 +409,8 @@ export function buildDrums(list, P0, solo) {
   const tsig = legacy ? 0 : hash32(DN, 0x7d, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(s._f[2] * 9) * 7));
   const TW = salt => legacy ? null : [0, 1, 2, 3].map(i => ({ tn: i ? Math.pow(2, (hashFrac(tsig, salt, i, 1) - 0.5) * [0, 0.5, 0.7, 0.6][i]) : 1, dc: 0.7 + 0.7 * hashFrac(tsig, salt, i, 2) }));
   const PR = salt => legacy ? null : [1, 1, 0.72 + 0.28 * hashFrac(tsig, salt, 3), 0.6 + 0.4 * hashFrac(tsig, salt, 4), 0.65 + 0.35 * hashFrac(tsig, salt, 5)];
+  // v56 (map 429, hx.ratSec): stretches without ratchets: off for half of every 16 or 32 bars, the drawing picks which half
+  const ratOut = HX && HX.ratSec ? (() => { const m = hashFrac(tsig, 0x95) < 0.5 ? 8 : 16, a = Math.floor(hashFrac(tsig, 0x96) * 2) * (m / 2); return [m, a, a + m / 2]; })() : null;
   const pattern = (pcs, salt) => {
     const ev = [], mainS = [], tw = TW(salt), pr = PR(salt);
     const hatR = hxOn && HX.vary ? HAT_R[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_R.length)] : null, dcPer = [6, 10, 12, 20, 28][Math.floor(hashFrac(tsig, salt, 0x93) * 5)], dcPh = hashFrac(tsig, salt, 0x94);
@@ -412,7 +426,7 @@ export function buildDrums(list, P0, solo) {
         ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && !(HX && HX.dcMod) && hashFrac(DN, bar, st) < MAP.dr.hat.openProb, ...(tw ? { tw: twi, pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}) });
         if (i === 1) mainS.push(bar * 16 + st);
         // Ratchet: now and then a hat is followed at once by one or two quieter ones inside the same sixteenth
-        if (busy && X.ratchet && hashFrac(DN, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false, tw: tw && tw[2] });
+        if (busy && X.ratchet && hashFrac(DN, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false, tw: tw && tw[2], ...(ratOut ? { out: [ratOut] } : {}) });
       }
     });
     // v41, snare syncopation (MAP.snare): quiet ghost notes around the main snares
@@ -473,10 +487,19 @@ export function buildDrums(list, P0, solo) {
   // Fills: into every change of section (and, in maps with a drum form, into the turn of an unchanging pattern too).
   // Four different ones come round in turn, each written by the drawing: how long it is, which sixteenths sound, and
   // on which drum (snare, percussion, now and then the kick), growing louder.
-  if (ev.length && (kind !== 'same' || (Fm && Fm.fill))) {
-    const ends = kind === 'same' ? [N - 1, 2 * N - 1] : [turns - 1, N - 1, N + turns - 1, 2 * N - 1];
+  // v56: at about a third of those places (and, in maps with no fills, at a third of the turns of the form) the drums
+  // drop out instead: the last quarter, half or whole bar rests, all of the kit or part of it (kick and snare, hats
+  // and percussion, or the kick alone). The drawing picks which places, how long and which drums.
+  if (ev.length) {
+    const fills = kind !== 'same' || (Fm && Fm.fill), ends = kind === 'same' ? [N - 1, 2 * N - 1] : [turns - 1, N - 1, N + turns - 1, 2 * N - 1], base = ev.slice();
     ends.forEach((turn, j) => {
-      const len = 3 + Math.floor(H(20 + j) * 6);   // 3 to 8 sixteenths
+      if (H(30 + j) < 0.32) {
+        const dl = [4, 8, 8, 16][Math.floor(H(34 + j) * 4)], u = H(38 + j), who = u < 0.35 ? [0, 1, 2, 3] : u < 0.6 ? [0, 1] : u < 0.82 ? [2, 3] : [0];
+        for (const e of base) if (e.ph >= 1 - dl / 32 - 1e-6 && who.includes(e.piece)) (e.out = e.out || []).push([2 * N, turn, turn + 1]);
+        return;
+      }
+      if (!fills) return;
+      const len = 3 + Math.floor(H(20 + j) * (LT < 0.5 ? 2 : 6));   // 3 to 8 sixteenths (short while little is drawn)
       for (let q = 0; q < len; q++) {
         if (q < len - 2 && hashFrac(sig, j, q, 0x52) > 0.68) continue;
         const u = hashFrac(sig, j, q, 0x53), piece = u < 0.55 ? 1 : u < 0.85 ? 3 : 0;
@@ -519,7 +542,7 @@ export function buildBass(S, P, drums, B = MAP.bass) {
       ev.push({ ph: st / 32, w: 0.7, s: src[st >> 4], deg: j === 0 ? 0 : B.pool[Math.min(B.pool.length - 1, Math.floor(C[st >> 4]((st % 16) / 16 + 0.02) * B.pool.length))], len: gap / 32 });
     });
   } else {
-    const k = clamp(Math.round(B.k * (0.6 + 0.5 * Math.min(P.dens, 1))) + S.length % 3, 5, 14), rot = Math.round(strokePhase(src[0]) * 16);
+    const LT = P.lite ?? 1, k = clamp(Math.round((B.k * (0.6 + 0.5 * Math.min(P.dens, 1)) + S.length % 3) * (0.45 + 0.55 * LT)), Math.round(2 + 3 * LT), 14), rot = Math.round(strokePhase(src[0]) * 16);
     const tre = MAP.tre, p3 = st => tre && mod(st - rot - tre, 3) === 0, on = st => tre ? p3(st) || euclid(Math.max(1, k >> 2), 16, st % 16, rot + 1) : euclid(k, 16, st % 16, rot + (st >> 4 ? B.rot2 : 0)), deg = st => Math.round(C[st >> 4]((st % 16) / 16 * B.cyc) * B.span);
     for (let st = 0, tied = false; st < 32; st++) {
       if (!on(st) || tied) { tied = false; continue; }
@@ -533,7 +556,14 @@ export function buildBass(S, P, drums, B = MAP.bass) {
 }
 export function buildSeq(S, P) {
   const Q = MAP.seq, high = S.slice().sort((a, b) => b._hm - a._hm), src = [high[0], high[1] || high[0]], C = src.map(contour), sig = sigOf(src, 0xc7), ev = [];
-  const k = clamp(Math.round(Q.k * (0.6 + 0.5 * Math.min(P.dens, 1))) + S.length % 2, 5, 15), rot = Math.round(strokePhase(src[0]) * 16);
+  const LT = P.lite ?? 1, k = clamp(Math.round((Q.k * (0.6 + 0.5 * Math.min(P.dens, 1)) + S.length % 2) * (0.45 + 0.55 * LT)), Math.round(2 + 3 * LT), 15), rot = Math.round(strokePhase(src[0]) * 16);
+  if (Q.arp) {
+    // v56 (map 930): a trance arp: every sixteenth (every eighth while little is drawn), up and down the chord on the
+    // key note; the stroke count picks which of three figures, and the highest stroke's place lifts it a chord note or two
+    const L = MAP.scale.length, q = x => Math.round(x * L / 7), fig = [[0, 2, 4, 7, 4, 2], [0, 2, 4, 7], [0, 4, 7, 4, 2, 4, 7, 9]][S.length % 3].map(x => x >= 7 ? L + q(x - 7) : q(x)), lift = [0, q(2), q(4)][Math.min(2, Math.floor(src[0]._hm * 3))];
+    for (let st = 0, j = 0; st < 32; st += LT < 0.5 ? 2 : 1, j++) ev.push({ ph: swung(st, P), w: st % 4 === 0 ? 0.7 : 0.48, s: src[st >> 4], deg: fig[j % fig.length] + lift, len: 0.55 / 32, pan: (st % 2 ? 1 : -1) * Q.pan });
+    return { role: 'seq', base: 'beat', period: 8, origin: 0, events: ev };
+  }
   // v53: tre maps put the notes on the 3/16 pulse. The bell-like FM kind (maps 015, 922) sat on one note when the
   // line it reads is level: now a small figure written by the drawing rides on the line's shape, and a note that
   // would be the third of the same in a row steps aside.
@@ -589,9 +619,9 @@ export function buildChords(S, P) {
 const SW_LEN = [1, 2, 3, 4, 6, 8, 12, 16];
 export function buildSwells(S, P, drums) {
   const W = MAP.swell, N = Math.max(1, Math.round((drums.gateBeats || 16) / 16)), sig = hash32(MAP.n, 0x5e, S.length, ...S.slice(0, 8).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(strokePhase(s) * 16) * 17));
-  const H = (a, b) => hashFrac(sig, a, b, 0x5f), form = W.every, ev = [];
+  const H = (a, b) => hashFrac(sig, a, b, 0x5f), form = W.every, ev = [], RN = (MAP.swells ? 3 : 2) + Math.floor(H(0, 9) * (MAP.swells ? 2 : 3));
   const high = S.slice().sort((a, b) => b._hm - a._hm), C = contour(high[0]);
-  const on = (e, c) => !(e.cyc && mod(c, e.cyc[0]) !== e.cyc[1]) && !(e.not && mod(c, e.not[0]) === e.not[1]) && !(e.sec && (mod(c, e.sec[0]) < e.sec[1] || mod(c, e.sec[0]) >= e.sec[2]));
+  const on = (e, c) => !(e.cyc && mod(c, e.cyc[0]) !== e.cyc[1]) && !(e.not && mod(c, e.not[0]) === e.not[1]) && !(e.sec && (mod(c, e.sec[0]) < e.sec[1] || mod(c, e.sec[0]) >= e.sec[2])) && !(e.out && resting(e, c));
   let hits = drums.events.filter(e => e.piece < 2 && e.w >= 0.4 && e.pr == null);
   { const always = hits.filter(e => !e.cyc && !e.sec); if (always.length) hits = always; }   // hits that are there every time round, where there are any
   for (let j = 0; j < W.count; j++) {
@@ -606,10 +636,17 @@ export function buildSwells(S, P, drums) {
     if (pick.at * 32 - len < 0) continue;
     const list = MAP.swells || [W], k0 = Math.floor(H(j, 7) * list.length);   // v55: a map may have several kinds of swell; they come round in turn
     const d0 = Math.round(C(H(j, 4)) * 4);
-    // v52: every third time round it takes another length (shorter or longer, picked by the drawing), where one fits.
-    // And one level for every swell (was 0.6 to 1 by the drawing, 4.4 dB: map 979's odd loud one).
-    let alt = len; { const i0 = SW_LEN.indexOf(len), opts = SW_LEN.filter((l, i) => i !== i0 && Math.abs(i - i0) <= 3 && pick.at * 32 - l >= 0); if (opts.length) alt = opts[Math.floor(H(j, 6) * opts.length)]; }
-    for (let v = 0; v < 3; v++) { const l = v === 2 ? alt : len, sw = list[(k0 + v) % list.length], degs = Array.from({ length: sw.notes }, (_, q) => d0 + q * 2); ev.push({ ph: pick.at - l / 32, len: l / 32, w: 0.78, s: high[0], degs, ...(MAP.swells ? { sw } : {}), tgt: pick.e, next: pick.at >= 1, cyc: [form * 3, turn + form * v], idx: j }); }
+    // v56: whether a swell's length changes from round to round, on which rounds and by how much is the drawing's
+    // call (it was: always, on every third round). Per swell the drawing gives a chance of change (none to always), a
+    // reach (one to three places in the list of lengths) and, per round, a roll against that chance. The rounds come
+    // back after two to four (RN). One level for every swell (v52).
+    const i0 = SW_LEN.indexOf(len), chg = H(j, 8), reach = 1 + Math.floor(H(j, 5) * 3);
+    for (let v = 0; v < RN; v++) {
+      let l = len;
+      if (v && H(j, 10 + v) < chg) { const opts = SW_LEN.filter((x, i) => i !== i0 && Math.abs(i - i0) <= reach && pick.at * 32 - x >= 0); if (opts.length) l = opts[Math.floor(H(j, 20 + v) * opts.length)]; }
+      const sw = list[(k0 + v) % list.length], degs = Array.from({ length: sw.notes }, (_, q) => d0 + q * 2);
+      ev.push({ ph: pick.at - l / 32, len: l / 32, w: 0.78, s: high[0], degs, ...(MAP.swells ? { sw } : {}), tgt: pick.e, next: pick.at >= 1, cyc: [form * RN, turn + form * v], idx: j });
+    }
   }
-  return ev.length ? { role: 'swell', base: 'beat', period: 8, origin: 0, events: ev, gateBeats: 8 * form * 3 } : null;
+  return ev.length ? { role: 'swell', base: 'beat', period: 8, origin: 0, events: ev, gateBeats: 8 * form * RN } : null;
 }
