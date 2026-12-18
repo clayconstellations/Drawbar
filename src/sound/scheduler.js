@@ -4,7 +4,7 @@ import { fs } from '../canvas/index.js';
 import { clamp, fold, hash32, hashFrac, lerp, mod, mtof, mulberry32 } from '../core/math.js';
 import { live, prefs, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
-import { ARR, LANES, euclid, resting, tubeFeed } from './arranger.js';
+import { ARR, LANES, THIN_MV, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
 import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
 import { MAP, SND } from './maps.js';
@@ -32,6 +32,15 @@ function mvSmooth(M, beat) {
   const lim = Math.min((beat - mvS.b) / 16, 0.12);
   mvS.c += clamp(tg.c - mvS.c, -lim, lim); mvS.e += clamp(tg.e - mvS.e, -lim, lim); mvS.b = beat;
   return { c: mvS.c, e: mvS.e };
+}
+// v61 (MAP.norep: maps 612, 968): no part plays the same note twice running. The lines count as one part (whichever
+// voice plays), the busy synth as another; a repeat moves a scale step up or down (seeded), or rests. Bass is left alone.
+let nrS = { n: -1 };
+function noRep(key, m, f, idx) {
+  if (nrS.n !== MAP.n) nrS = { n: MAP.n };
+  if (m === nrS[key]) { const d = hashFrac(MAP.n, idx, m, 0xa9) < 0.5 ? 1 : -1, a = f(d), b = f(-d); m = a != null && a !== m ? a : b != null && b !== m ? b : null; }
+  if (m != null) nrS[key] = m;
+  return m;
 }
 // v57, the low register (under G3): two notes that sound together there are the same note or at least a minor third
 // apart. A new low note that would sit closer to one still sounding tries the steps around it; if none is clear it rests.
@@ -86,6 +95,7 @@ export function playEvent(lane, ev, S) {
     const mOf = (d, k = 0) => scaleMidi(activeDeg(dOf(d) + k + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
     const m0 = lowB && !world().legacy ? lowClear(k => mOf(ev.deg, k), t, B.kind === 'pad' ? d2 + 0.4 : Math.min(d2, 1.2)) : mOf(ev.deg);
     if (m0 == null) return;
+    if (!bass && MAP.norep) { const m1 = noRep('seq', m0, k => mOf(ev.deg, k), ev.idx); if (m1 == null) return; return void (midiNote(6, m1, ev.w, t, d2), seqVoice(B, mtof(m1), t, ev.w * trk('seq'), d2, ev.pan || 0)); }
     const hzOf = d => mtof(mOf(d)), hz = mtof(m0);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
     const TVb = bass && !lane.b2 && MAP.tvar && MAP.tvar.bass;   // v55: the acid's source and filter change every 8 bars
@@ -109,6 +119,7 @@ export function playEvent(lane, ev, S) {
   const bt = beatAt(S), lowU = hashFrac(MAP.n, ev.idx, 0x1a), sus = inst === 'pad' ? Math.max(tdur, 1.2) + 0.5 : Math.min(tdur + 0.3, 1.5);
   let midi = lineNote(ev, inst, bt);   // the beat decides which notes are in play (maps with active notes)
   if (!world().legacy && midi < LOW) { midi = lowClear(k => lineNote(ev, inst, bt, k, lowU), t, sus); if (midi == null) return; }
+  if (MAP.norep && !world().legacy) { midi = noRep('line', midi, k => lineNote(ev, inst, bt, k, midi < LOW ? lowU : null), ev.idx); if (midi == null) return; }
   const hz = fold(mtof(midi));
   midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, tdur);   // the same pitch the built-in voice plays, on that voice's channel
   voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : tdur, ev.pan, bright, ev.s);
@@ -208,20 +219,25 @@ export function scheduleGlitch(B0, B1) {
 }
 // Spectral thinning (v60, MAP.sthin: a test in some maps): its amount and tilt move on slow waves, set once a beat, a
 // pure function of the beat. Two waves of unrelated lengths make the amount; a third, slower, leans it to highs or lows.
-let thDone = -1, thLast = 0;
+let thDone = -1, thLast = 0, thS = null;
 export function scheduleThin(B0, B1) {
   if (B0 < thLast) thDone = -1;
   thLast = B0;
   const C = MAP.sthin, nd = C && (C.on === 'drums' ? N.cxD : N.cxT);
   if (world().legacy || !nd) return;
-  const n = MAP.n, bs = 60 / score.tempo, p = C.bars * 4, w = (k, per, i) => Math.sin(Math.PI * 2 * (k / per + hashFrac(n, i, 0x5e53)));
+  const bs = 60 / score.tempo, M = THIN_MV;
   for (let k = Math.ceil(B0); k < B1; k++) {
     if (k <= thDone) continue;
     thDone = k;
     const t = secAt(k) + pausedTotal - audioOffset;
     if (t < actx.currentTime) continue;
-    nd.parameters.get('amt').setTargetAtTime(clamp(C.amt + C.depth * (0.65 * w(k, p, 0) + 0.35 * w(k, p * 0.31, 1)), 0.04, 0.97), t, bs * 0.5);
-    nd.parameters.get('tilt').setTargetAtTime(C.tilt * w(k, p * 1.7, 2), t, bs * 0.5);
+    // v61: as the acid filter: a level held for a section (8, 16 or 32 bars), then a section-long sweep to the next;
+    // never a jump: a new drawing's plan is glided into (the whole range takes 8 bars)
+    const ta = M ? moveAt(M.a, k).c : 0, tt = M ? moveAt(M.t, k).c : 0;
+    if (!thS || thS.n !== MAP.n || k < thS.k) thS = { n: MAP.n, k, a: ta, t: tt };
+    const lim = Math.min((k - thS.k) / 16, 0.25); thS.a += clamp(ta - thS.a, -lim, lim); thS.t += clamp(tt - thS.t, -lim, lim); thS.k = k;
+    nd.parameters.get('amt').setTargetAtTime(clamp(C.amt + C.depth * thS.a, 0.04, 0.97), t, bs * 0.5);
+    nd.parameters.get('tilt').setTargetAtTime(C.tilt * thS.t, t, bs * 0.5);
   }
 }
 // Drum stutter (v58, a test in five maps: MAP.dstut): now and then the last slice of the drum bus is caught in a short

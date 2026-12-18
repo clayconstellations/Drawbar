@@ -364,6 +364,22 @@ function gen(n) {
     out.dr = { ...out.dr, drive: 0.08, busLP: 9000, kick: { ...out.dr.kick, drive: 0.05, dec: 0.2, click: 0.3 }, snare: { ...out.dr.snare, nDec: 0.09, toneDec: 0.05, dust: 0.1 }, hat: { ...out.dr.hat, dec: 0.03, open: 0.14 } };
     out.dx = { ...out.dx, hatK: 16, ratchet: 2, ratchetP: 0.3 }; out.kickK = 4; out.dDens = 2; out.snare = { g316: 2, gp: 0.85, adj: 2, brk: null, bi: -1 }; dl(0.75, 0.75, 0.9, 0.9); }
   if ([58, 560, 252].includes(n)) { dl(1.33, 1.33, 1.33, 1.33); tn(0.71); }   // by ear: drums 2.5 dB up, everything tonal 3 dB down
+  // ----- v61
+  if (n === 673) out.instOct = { ...out.instOct, wood: 0 };   // the high voice an octave down
+  if (n === 946) { out.instOct = { ...out.instOct, glass: 0 }; out.chords = { ...out.chords, oct: 0 }; dl(1.33, 1.33, 1.33, 1.33); tn(0.71); }   // and drums 2.5 dB up, tones 3 dB down
+  // tre on the bass alone: the acid line on a 3/16 pulse (it was straight eighths or sixteenths)
+  if ([924, 179, 727, 922].includes(n) && out.bass) out.bass = { ...out.bass, tre: 1 + hash32(n, 0x5e55) % 3 };
+  // 364, 633: swells from the first stroke (early: the drum lane starts with one stroke, so a swell has a hit to land
+  // on), the full kit only once much more is drawn (dslow)
+  if (n === 364 || n === 633) { out.early = true; out.dslow = true; }
+  if (n === 633) out.swell = { ...out.swell, every: 2 };
+  if (n === 745) dl(0.79, 0.79, 0.79, 0.79);   // drums 2 dB down
+  // 747: no ratchets, a slightly brighter kit, lots of swells
+  if (n === 747) { out.dx = { ...out.dx, ratchet: 0 }; out.dr = { ...out.dr, busLP: 13000, kick: { ...out.dr.kick, click: 0.42 }, snare: { ...out.dr.snare, nFreq: out.dr.snare.nFreq * 1.2, lp: out.dr.snare.lp * 1.35 }, hat: { ...out.dr.hat, freq: Math.min(out.dr.hat.freq * 1.12, 12000) } };
+    out.swell = SW('rev', { every: 1, count: 3 }); out.swells = many(); }
+  if (n === 612 || n === 968) out.norep = true;   // never the same note twice running (lines, busy synth)
+  if (n === 783 || n === 287) { dl(0.84, 0.84, 0.84, 0.84); tn(1.19); }   // drums 1.5 dB down, tones 1.5 dB up
+  if (n === 207) out.revLp = 2200;
   out.spaces = !!out.synco || (!out.bass && !out.seq && !out.chords && !out.phr && !out.ghost);
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;
@@ -383,12 +399,15 @@ function balance(out, n) {
   out.vmix = Object.fromEntries(out.voices.map(v => [v, { ...(out.vmix || {})[v], lvl: (((out.vmix || {})[v] || {}).lvl || 1) * t }]));
   if (out.seq) out.seq = { ...out.seq, lvl: (out.seq.lvl || 1) * t };
 }
-// v60: acid lines that sat far over their drums (measured: twelve acid notes against the map's drum pattern, with the
-// filter at rest and at both ends of its travel; acid minus drums, the mean of "at rest" and "at its loudest", each
-// against its median over the 185 acid maps: -7.1 and -6.2 dB). A map 2 dB or more over gets 0.75 times its excess
-// plus 1 dB off the acid, 6 dB at most (50 maps). 517, 323 and 451, named by the owner, were 3.9, 1.2 and 1.6 dB
-// over: 4.5, 3 and 3 dB off. dB down per map:
-const ACID_T = {13: 3, 23: 4, 44: 5, 57: 3, 111: 3, 116: 3.5, 205: 4.5, 279: 4.5, 296: 4, 320: 3.5, 323: 3, 333: 4, 361: 6, 370: 2.5, 385: 3, 387: 4, 436: 4, 451: 3, 462: 4, 463: 2.5, 466: 3.5, 490: 4, 516: 4.5, 517: 4.5, 530: 3, 580: 5, 621: 6, 641: 2.5, 645: 2.5, 657: 3, 701: 3, 702: 3, 703: 5, 727: 3, 737: 3, 749: 4.5, 752: 3, 778: 2.5, 811: 3, 831: 3, 841: 4.5, 868: 3.5, 872: 3.5, 904: 3, 905: 4.5, 918: 4.5, 939: 5, 962: 4, 970: 3.5, 974: 4, 984: 3, 989: 5, 991: 4, 997: 3};
+// Acid levels, by measurement. v60: lines that sat far over their drums (twelve acid notes against the map's drum
+// pattern, filter at rest and at both ends of its travel) lost 2.5 to 6 dB (50 maps, and 517, 323, 451 by ear).
+// v61: the sources levelled. Each acid map's twelve notes with the filter at rest, measured alone (median -25.5 dB;
+// they ran from 27 dB under it to 6 over, mostly from the source, the kind of filter and its resonance; by kind of
+// source the medians were already within 1 dB). A map over the median by 0.75 dB or more loses the whole excess (or
+// its v60 figure if that is more); one under it gains half its shortfall, 3 dB at most (a line that is quiet because
+// its filter rests shut gets loud when it opens). Where the filter moves to is not levelled. 179: 2.5 dB more, by ear.
+// dB down per map (negative: up):
+const ACID_T = {5: -3, 7: 2.5, 8: 1.5, 13: 3, 14: -3, 23: 4, 28: 2, 31: -1, 36: -2.5, 44: 5, 47: -1.5, 57: 3, 64: -0.5, 69: 1.5, 77: -1, 99: -1.5, 111: 4, 115: -2, 116: 3.5, 154: -2, 166: 1.5, 170: 1, 173: -1, 179: 2.5, 182: -2.5, 198: 1.5, 200: -2.5, 203: -2.5, 205: 4.5, 206: -1, 208: -1, 213: -0.5, 215: 1.5, 237: 3, 246: -3, 250: -2, 254: 1, 259: 2, 277: -1, 278: -2, 279: 4.5, 289: -3, 295: -2.5, 296: 4, 302: -1, 306: 3, 316: 2, 320: 3.5, 323: 3, 333: 4, 335: -2, 342: 2, 357: -1, 361: 6, 369: 2.5, 370: 2.5, 374: -3, 384: -2.5, 385: 3, 387: 6, 392: -1, 394: -1, 395: -2.5, 396: -3, 406: -0.5, 407: -1, 410: 2, 429: -0.5, 434: 3, 436: 4, 447: 1.5, 451: 3, 460: -1, 462: 5.5, 463: 2.5, 466: 3.5, 489: -2.5, 490: 4, 498: -1.5, 499: 1, 502: -1.5, 505: 1.5, 516: 4.5, 517: 4.5, 530: 4.5, 531: 2, 540: 1.5, 541: -2.5, 549: -1, 580: 6, 621: 6, 628: -3, 640: -1.5, 641: 2.5, 645: 2.5, 657: 3.5, 679: -1.5, 683: -2, 696: 1.5, 701: 4, 702: 3, 703: 5.5, 709: 2, 721: -3, 723: 4, 727: 3, 737: 3, 741: 1.5, 742: -2.5, 745: 1.5, 749: 4.5, 751: -1, 752: 3, 757: -2.5, 761: -2, 767: -1.5, 768: -3, 773: -0.5, 778: 2.5, 779: -1.5, 781: -3, 797: 1.5, 803: -3, 811: 3.5, 818: -3, 822: -2, 831: 3, 834: -2.5, 841: 5, 868: 3.5, 872: 3.5, 877: -2, 878: -3, 893: -0.5, 904: 3, 905: 4.5, 906: -3, 918: 5, 920: -1.5, 921: -1.5, 922: -1, 924: -2, 926: -3, 927: -0.5, 929: -2.5, 931: -0.5, 939: 5.5, 940: 3.5, 951: -1.5, 954: -3, 962: 4.5, 970: 4.5, 974: 4, 976: -3, 984: 3, 989: 5, 991: 4, 995: -1, 997: 3, 998: 2};
 export function makeMap(n) {
   const out = gen(n), o = DRUM_SWAP[n];
   if (o != null) { const m = gen(o); for (const k of DRUM_KEYS) out[k] = m[k]; out.dn = o; out.dDens = m.density / out.density; }
