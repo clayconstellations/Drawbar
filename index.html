@@ -70,10 +70,11 @@
         <div class="kwrap big"><div class="kn big" id="knTone" role="slider" tabindex="0" aria-label="Tone" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Tone</span></div>
       </section>
     <div class="playrow2">
-      <div class="seg" id="instSeg" role="group" aria-label="Instruments"><button id="inst-tones" data-v="tones">Tones</button><button id="inst-drums" data-v="drums">Drums</button><button id="inst-both" data-v="both">Both</button></div>
-      <div class="lvls"><div class="kwrap"><div class="kn" id="volTones" role="slider" tabindex="0" aria-label="Tones level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Tones level</span></div>
+      <div class="seg" id="instSeg" role="group" aria-label="Instruments"><button id="inst-tones" data-v="tones">Synths</button><button id="inst-drums" data-v="drums">Drums</button><button id="inst-both" data-v="both">Both</button></div>
+      <div class="lvls"><div class="kwrap"><div class="kn" id="volTones" role="slider" tabindex="0" aria-label="Synths level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Synths level</span></div>
       <div class="kwrap"><div class="kn" id="volDrums" role="slider" tabindex="0" aria-label="Drums level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Drums level</span></div></div>
     </div>
+    <div class="trkrow" id="trkRow" role="group" aria-label="Track levels"><div class="kwrap" id="trkW-lead"><div class="kn" id="trk-lead" role="slider" tabindex="0" aria-label="Lead level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Lead</span></div><div class="kwrap" id="trkW-bass"><div class="kn" id="trk-bass" role="slider" tabindex="0" aria-label="Bass level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Bass</span></div><div class="kwrap" id="trkW-seq"><div class="kn" id="trk-seq" role="slider" tabindex="0" aria-label="Seq level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Seq</span></div><div class="kwrap" id="trkW-chord"><div class="kn" id="trk-chord" role="slider" tabindex="0" aria-label="Chords level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Chords</span></div><div class="kwrap" id="trkW-swell"><div class="kn" id="trk-swell" role="slider" tabindex="0" aria-label="Swells level" aria-valuemin="0" aria-valuemax="100"></div><span class="kl">Swells</span></div></div>
     <div class="modedit" id="modEditor" hidden>
       <div class="modhead">
         <button id="modOn" class="toggle modon" aria-pressed="false" title="Modulate this knob"><span id="modName">Density</span></button>
@@ -96,7 +97,8 @@
 <div class="recpill" id="recPill" hidden><i class="dot"></i><span id="recTime">0:00</span><button id="recStop">Stop</button></div>
 
 <div class="settings songsheet" id="songSheet" role="dialog" aria-label="Map, tempo, key and scale" hidden>
-  <div class="srow">Map<input id="mapInput" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="3" value="417" aria-label="Map number, 000 to 999"></div>
+  <div class="srow">Map<div class="mapstep"><button id="mapDn" aria-label="Previous map">&minus;</button><input id="mapInput" inputmode="none" pattern="[0-9]*" autocomplete="off" maxlength="3" value="417" aria-label="Map number, 000 to 999"><button id="mapUp" aria-label="Next map">+</button></div></div>
+  <div class="mappad" id="mapPad" hidden><button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="del" aria-label="Delete">&#9003;</button><button data-k="0">0</button><button data-k="ok">OK</button></div>
   <div class="srow">Tempo<div id="bpm" class="bpm" role="slider" tabindex="0" aria-label="Tempo" aria-valuemin="40" aria-valuemax="180" aria-valuenow="92" title="Drag up or down to change tempo"><span id="bpmVal">92</span><small>BPM</small></div></div>
   <div class="srow">Loop timing<div class="seg mini" id="timeSeg" role="group" aria-label="Loop timing">
         <button id="timeC" data-v="clocked" aria-label="Clocked loops" title="Clocked loops"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21h10L14 4h-4z"/><path d="M12 16l6-9"/><path d="M9.2 17h5.6"/></svg></button>

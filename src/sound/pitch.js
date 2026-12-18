@@ -38,6 +38,7 @@ export function chordAt(beat) {
       const d = root + q(x), pc = ((semi(d) % 12) + 12) % 12;
       if (kept.some(k => k.d === d)) continue;
       if (kept.some(k => { const g = (((pc - k.pc) % 12) + 12) % 12; return (g === 1 || g === 11) && !(x === 6 && k.x === 0 && g === 11); })) continue;
+      if (kept.some(k => (((pc - k.pc) % 12) + 12) % 12 === 6)) continue;   // v58: nor a note a tritone from one already there (no diminished sound inside any chord)
       kept.push({ d, pc, x });
     }
     // v53: never a dominant seventh (major third with a minor seventh over the root): the seventh is left out

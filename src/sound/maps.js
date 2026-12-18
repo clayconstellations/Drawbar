@@ -273,9 +273,9 @@ function gen(n) {
   if (n === 364) { out.ghost = true; out.swell = SW('rev', { every: 1, count: 2 }); out.swells = many(); }   // like 215: synths heard only inside swells
   if ([253, 504, 78, 544, 6, 159].includes(n)) { const h = hash32(n, 0x5e4f), three = [SW('rev', { lvl: 0.9 }), SW('synth', { lvl: 0.75, notes: 2, bend: [7, 12, -12][h % 3] }), SW('dly', { lvl: 0.9, ott: 0.3 })];
     out.swell = { ...(out.swell || SW('rev')), every: 2, count: 2 }; out.swells = three.map((_, i) => three[(i + (h >>> 4)) % 3]); }
-  if (n === 305) { out.dmix = { lvl: [1.41, 1.41, 1.41, 1.41] }; out.bass = { ...out.bass, lvl: 1.41 }; }   // drums and bass 3 dB up
+  if (n === 305) { out.dmix = { lvl: [1.26, 1.26, 1.26, 1.26] };   /* v58: drums 1 dB back down */ out.bass = { ...out.bass, lvl: 1.41 }; }   // drums and bass 3 dB up
   // clean: no distortion or crush anywhere (saturation, the lossy stage, drive on drums and bass)
-  if ([18, 327, 253, 717, 503, 214, 560, 473].includes(n)) { out.clean = true; out.vibe = { ...out.vibe, sat: 0, lossy: 0 }; if (out.lush) out.lush = { ...out.lush, lossy: 0 };
+  if ([18, 327, 253, 717, 503, 214, 560, 473, 895].includes(n)) { out.clean = true; out.vibe = { ...out.vibe, sat: 0, lossy: 0 }; if (out.lush) out.lush = { ...out.lush, lossy: 0 };
     out.dr = { ...out.dr, drive: 0, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } };
     if (out.bass) out.bass = { ...out.bass, drive: Math.min(out.bass.drive ?? 0, 0.05), ...(out.bass.pal ? { pal: { ...out.bass.pal, dist: 0, src: out.bass.pal.src === 'fold' ? 'triangle' : out.bass.pal.src } } : {}) }; }
   if (n === 787) { out.poly = true; out.mono = true; }   // voices on cycles of their own length, one note at a time each
@@ -294,7 +294,36 @@ function gen(n) {
   // csnd: a test in five maps: every drum and synth setting except level follows the drawing (canvasSound in arranger.js)
   if ([322, 5, 311, 253, 744].includes(n)) out.csnd = true;
   // spaces: maps set up like 744 (four line voices and nothing else tonal): sections where the synths leave space
-  out.spaces = !out.bass && !out.seq && !out.chords && !out.phr && !out.ghost;
+  // ----- v58. One-map changes asked for by the owner, and two rules.
+  const dl = (k, sn, h, pc) => { const L = (out.dmix && out.dmix.lvl) || [1, 1, 1, 1]; out.dmix = { ...out.dmix, lvl: [L[0] * k, L[1] * sn, L[2] * h, L[3] * pc] }; };
+  const vm = (v, o) => { out.vmix = { ...out.vmix, [v]: { ...(out.vmix || {})[v], ...o } }; };
+  // synco: synth rhythms lean off the beat (line notes prefer the off-beats and the 3/16 pulse, as do bass and busy
+  // synth), and the phrases have spaces set by the drawing (MAP.spaces)
+  if ([517, 787, 473, 907].includes(n)) out.synco = 1 + n % 3;
+  if (n === 852 || n === 560) dl(1.5, 1, 1, 1);   // a more pronounced kick (3.5 dB)
+  if (n === 597) dl(1, 1, 1.5, 1);   // hats up
+  if ([18, 214, 473].includes(n)) dl(1.33, 1.33, 1.33, 1.33);   // drums 2.5 dB up (they lost their drive in v57)
+  // 738: its shrill voice was the FM patch with a soft attack (0.17 s) and a modulator seven times the note: now a gentle pluck
+  if (n === 738) { out.voices = out.voices.map(v => v === 'fm' ? 'pluck' : v); out.vibe = { ...out.vibe, targets: out.vibe.targets.map(v => v === 'fm' ? 'pluck' : v) }; vm('pluck', { cut: 5 }); }
+  // Pad-like voices become sparse plucks: the pad itself, the soft or long synth voice (and 006's wave voice), a held
+  // chord part (stabs on a pluck), a dark pad bass (a sub)
+  if ([253, 6, 717, 214, 473, 489, 726].includes(n)) {
+    const soft = n === 6 ? ['pad', 'wave'] : ['pad', 'add', 'fm', 'wt'], sw = v => soft.includes(v) && !out.mute.includes(v) ? 'pluck' : v;
+    out.voices = out.voices.map(sw); out.vibe = { ...out.vibe, targets: [...new Set(out.vibe.targets.map(sw))] }; out.thin = Math.min(out.thin || 1, 0.6);
+    if (out.chords && (out.chords.inst === 'pad' || out.chords.style === 'pad')) out.chords = { ...out.chords, inst: 'pluck', style: 'stab', k: 2 };
+    if (out.bass && out.bass.kind === 'pad') { out.bass = subB(); out.bass2 = null; }
+  }
+  // 761: a sub under everything (the acid still takes its turns), and its softest parts down (it has no pad: the wave
+  // voice and the grain texture behind it are the nearest things)
+  if (n === 761) { out.bass2 = subB(); vm('wave', { lvl: (((out.vmix || {}).wave || {}).lvl || 1) * 0.7 }); out.vibe = { ...out.vibe, texture: out.vibe.texture * 0.5 }; }
+  if (n === 364) out.swell = { ...out.swell, every: 1, count: 4 };   // even more swells
+  // No acid line in a map with a chord progression (64 maps): a sub takes its place
+  if (out.chords && out.bass && out.bass.kind === 'acid') { out.bass = subB(); out.bass2 = null; out.lean = false; out.kickFifth = false; }
+  // dstut: a stutter on the drums, a test in five maps that have little else in common: on some half beats the last
+  // slice of the drum bus is caught and repeated while the drums themselves duck (scheduleDrumStutter)
+  { const DS = { 5: { p: 0.1, slices: [0.25, 0.125], len: [0.5, 1] }, 442: { p: 0.16, slices: [0.125, 0.0625], len: [0.5] }, 12: { p: 0.12, slices: [0.25, 1 / 6], len: [1, 0.5] }, 930: { p: 0.08, slices: [0.125], len: [0.5, 1, 1.5] }, 503: { p: 0.14, slices: [1 / 3, 0.25, 0.125], len: [1] } };
+    if (DS[n]) out.dstut = DS[n]; }
+  out.spaces = !!out.synco || (!out.bass && !out.seq && !out.chords && !out.phr && !out.ghost);
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;
     out.swell = noAir(out.swell, 0); if (out.swells) out.swells = out.swells.map((w, i) => noAir(w, i + 1)); }
@@ -326,4 +355,12 @@ export let MAP = makeMap(score.map);
 export let SND = null;
 export const setSnd = s => { SND = s; };
 export function useMap(n) { MAP = makeMap(n); }
+// v58: the scales the dice may pick for a map, each as often as it is listed. Whole tone and the pentatonic scales
+// are half as likely as the others (v57); a map with an acid line leans to Minor and Hirajoshi, then Phrygian,
+// Harmonic minor and Whole tone; 191, 924 and 280 never get Major, Lydian or Major pentatonic.
+export function scalePool(n) {
+  const m = makeMap(n), acid = m.bass && m.bass.kind === 'acid';
+  const pool = acid ? [1, 1, 1, 1, 9, 9, 9, 9, 3, 3, 6, 6, 10, 10, 0, 4, 7, 8] : [0, 0, 1, 1, 3, 3, 4, 4, 6, 6, 7, 8, 9, 10];
+  return [191, 924, 280].includes(n) ? pool.filter(x => x !== 0 && x !== 4 && x !== 7) : pool;
+}
 applyKeyScale();

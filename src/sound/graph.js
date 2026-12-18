@@ -132,7 +132,11 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.drumVol = gain(1); N.drumVol.connect(N.mix);
   N.drumIn = gain(0.9); N.drumShape = actx.createWaveShaper(); N.drumShape.oversample = '2x'; N.drumFilt = filt('lowpass', 6000);
   N.drumTrim = gain(1);   // v43: half-way level trim per kit (KIT_TRIM)
-  N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(delay(0.015, 0.1)).connect(N.drumTrim).connect(N.drumVol);
+  N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(delay(0.015, 0.1)).connect(N.drumTrim);
+  // v58: the drum stutter (MAP.dstut): a short delay line that always holds the last moment of the drums
+  N.drumDry = gain(1); N.drumTrim.connect(N.drumDry).connect(N.drumVol);
+  N.dsIn = gain(1); N.dsD = delay(0.25, 1); N.dsFb = gain(0); N.dsWet = gain(0);
+  N.drumTrim.connect(N.dsIn).connect(N.dsD); N.dsD.connect(N.dsFb).connect(N.dsD); N.dsD.connect(N.dsWet).connect(N.drumVol);
   N.drumRev = gain(0.14); N.drumVol.connect(N.drumRev).connect(N.revSend);
   N.toneVol = gain(1); N.toneVol.connect(N.melIn);
   // v55: everything the tones play dry goes through dryTone, so one map (215, MAP.ghost) can shut it and leave only the swells
@@ -224,7 +228,7 @@ export const toneEnv = f => { const pr = MAP.tone[f]; return pr && pr.m === 'env
 export const spaceAmt = () => 0.55 + 0.9 * live.space;
 export const volGain = v => Math.pow(v / 80, 2);
 const drumVibeGain = () => ((MAP.dfx || {}).vibe || 0) * Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20) * volGain(prefs.volDrums);
-export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); N.drumVol.gain.setTargetAtTime(volGain(prefs.volDrums), t, 0.03); N.drumVibe.gain.setTargetAtTime(drumVibeGain(), t, 0.03); if (N.bassVol) N.bassVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); }
+export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); N.drumVol.gain.setTargetAtTime(volGain(prefs.volDrums), t, 0.03); N.drumVibe.gain.setTargetAtTime(drumVibeGain(), t, 0.03); if (N.bassVol) N.bassVol.gain.setTargetAtTime(volGain(prefs.volTones) * (world().legacy ? 1 : volGain((prefs.trk || {}).bass ?? 80)), t, 0.03); }
 export function applySpace() {
   if (!audioReady) return;
   const t = actx.currentTime, f = spaceAmt();

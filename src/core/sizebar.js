@@ -6,6 +6,9 @@ import { ui } from './state.js';
 import { LINE, TOOL, brushSize, eraseRadius, stampRadius } from './tools.js';
 import { geo } from '../render/compose.js';
 import { ink } from '../worlds/index.js';
+import { MATS } from '../styles/index.js';
+// v58: brushes whose marks do not follow the brush size (Glitch's Code: its characters sit on a fixed grid)
+const sizeOff = () => ui.tool !== 'erase' && !!(MATS[ui.color] && MATS[ui.color].noSize);
 
 export const sizeCv = $('sizeCv');
 export const DEF_BRUSH = 70.6, DEF_ERASE = 50;   // 70.6: what 75 on the scale before v54 gave
@@ -37,6 +40,7 @@ export function drawSizeBar() {
   g.beginPath(); g.arc(x, c, tipR(d) - 1.75, 0, 7); g.fillStyle = '#161a28'; g.fill();   // a dark gap, so the ring shows on any colour
   if (!er) { g.beginPath(); g.arc(x, c, tipR(d) - 3.5, 0, 7); g.fillStyle = col; g.fill(); }
   el.setAttribute('aria-valuenow', Math.round(v));
+  el.classList.toggle('off', sizeOff()); el.setAttribute('aria-disabled', String(sizeOff()));
   const name = er ? 'Eraser size' : TOOL[ui.tool].stamp ? 'Stamp size' : 'Brush size';
   el.setAttribute('aria-label', name);
   const lb = $('sizeLbl'); if (lb && lb.textContent !== name) lb.textContent = name;
@@ -49,6 +53,7 @@ export function initSizeBar() {
   const setV = v => { v = clamp(v, 0, 100); if (ui.tool === 'erase') ui.eraseV = v; else ui.brushV = v; drawSizeBar(); };
   el.addEventListener('pointerdown', e => {
     e.preventDefault();
+    if (sizeOff()) return;
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
     const now = performance.now();
     if (now - lastTap < 320) { setV(ui.tool === 'erase' ? DEF_ERASE : DEF_BRUSH); lastTap = 0; drag = null; return; }

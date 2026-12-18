@@ -33,8 +33,8 @@ export function select(cands, budget, steps, poly, clocked, swing) {
     let step;
     if (clocked) { step = Math.round(c.ph * steps) % steps; c.ph = step / steps; } else step = Math.floor(c.ph * steps * 2);
     c.step = step;
-    const ms = metric(clocked ? step : step >> 1);
-    c.score = c.w * (0.55 + 0.45 * ms) * (1 + 0.8 * c.rec) * (0.8 + 0.4 * hashFrac(c.s.id, step, c.m ? 7 : 3)) * (clocked && MAP.tre && !world().legacy && (step + MAP.tre) % 3 === 0 ? 1.7 : 1);   // v53: tre maps favour the 3/16 pulse
+    const m0 = metric(clocked ? step : step >> 1), syn = poly && MAP.synco && !world().legacy, ms = syn ? 1.15 - m0 : m0;   // v58, synco maps: line notes prefer the off-beats
+    c.score = c.w * (0.55 + 0.45 * ms) * (1 + 0.8 * c.rec) * (0.8 + 0.4 * hashFrac(c.s.id, step, c.m ? 7 : 3)) * (clocked && (MAP.tre || syn) && !world().legacy && (step + (MAP.tre || MAP.synco)) % 3 === 0 ? 1.7 : 1);   // v53: tre maps favour the 3/16 pulse
     const key = poly ? step + '|' + c.s.id : step;
     const prev = best.get(key);
     if (!prev || c.score > prev.score) best.set(key, c);
@@ -335,7 +335,7 @@ export function arrange() {
     // Drums play throughout.
     const lowN = S.filter(s => s._hm < 0.5).length, k = clamp(Math.round(2 + 4 * lowN / n), 2, 6), slot = MAP.solo.slots[n % 2], sg = sigOf(S.slice(-3), 0x51), rot = sg % 8;
     const acid = bar => euclid(k, 8, mod(Math.floor(bar / slot), 8), rot);
-    if (MAP.bass.kind === 'acid') for (const l of lanes) if (l.role !== 'drums') { const bass = l.role === 'bass'; addGate(l, bar => acid(bar) === bass, 32 * slot); }
+    if (MAP.bass.kind === 'acid') for (const l of lanes) if (l.role !== 'drums' && !l.b2) {   /* v58: a second bass (761's sub) plays throughout */ const bass = l.role === 'bass'; addGate(l, bar => acid(bar) === bass, 32 * slot); }
     // v57: in a map with no acid line the voices split into two groups that take the turns; the bass plays throughout
     if (MAP.bass.kind !== 'acid') for (let i = lanes.length - 1; i >= 0; i--) { const l = lanes[i];
       if (l.role === 'seq' || l.role === 'loop') { addGate(l, bar => acid(bar), 32 * slot); continue; }
@@ -363,7 +363,7 @@ export function arrange() {
     // strokes' shapes pick how many sections, which ones and how wide the spaces are.
     const sg = sigOf(S.slice(-3), 0x53), k = 1 + sg % 2, rot = (sg >>> 1) % 4, wide = (sg >>> 3) % 2;
     const fn = bar => !euclid(k, 4, mod(Math.floor(bar / 8), 4), rot) || (wide ? mod(bar, 4) < 2 : mod(bar, 2) === 0);
-    for (const l of lanes) if (l.role === 'lines' || l.role === 'loop') addGate(l, fn, 128);
+    for (const l of lanes) if (l.role === 'lines' || l.role === 'loop' || (MAP.synco && l.role === 'seq')) addGate(l, fn, 128);
   }
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
   const overflow = dropped / Math.max(kept + dropped, 1e-6);
@@ -587,7 +587,7 @@ export function buildBass(S, P, drums, B = MAP.bass) {
     });
   } else {
     const LT = P.lite ?? 1, k = clamp(Math.round((B.k * (0.6 + 0.5 * Math.min(P.dens, 1)) + S.length % 3) * (0.45 + 0.55 * LT)), Math.round(2 + 3 * LT), 14), rot = Math.round(strokePhase(src[0]) * 16);
-    const tre = MAP.tre, p3 = st => tre && mod(st - rot - tre, 3) === 0, on = st => tre ? p3(st) || euclid(Math.max(1, k >> 2), 16, st % 16, rot + 1) : euclid(k, 16, st % 16, rot + (st >> 4 ? B.rot2 : 0)), deg = st => Math.round(C[st >> 4]((st % 16) / 16 * B.cyc) * B.span);
+    const tre = MAP.tre || MAP.synco, p3 = st => tre && mod(st - rot - tre, 3) === 0, on = st => tre ? p3(st) || euclid(Math.max(1, k >> 2), 16, st % 16, rot + 1) : euclid(k, 16, st % 16, rot + (st >> 4 ? B.rot2 : 0)), deg = st => Math.round(C[st >> 4]((st % 16) / 16 * B.cyc) * B.span);
     for (let st = 0, tied = false; st < 32; st++) {
       if (!on(st) || tied) { tied = false; continue; }
       const slide = st < 31 && on(st + 1) && hashFrac(sig, st, 0x63) < B.slideP, acc = tre ? p3(st) && hashFrac(sig, st, 0x62) < 0.3 + B.accP : hashFrac(sig, st, 0x62) < B.accP;
@@ -611,7 +611,7 @@ export function buildSeq(S, P) {
   // v53: tre maps put the notes on the 3/16 pulse. The bell-like FM kind (maps 015, 922) sat on one note when the
   // line it reads is level: now a small figure written by the drawing rides on the line's shape, and a note that
   // would be the third of the same in a row steps aside.
-  const tre = MAP.tre, p3 = st => tre && mod(st - rot - tre, 3) === 0, fm = Q.type === 'fm', fig = Array.from({ length: 5 + (sig >>> 4) % 3 }, (_, i) => Math.floor(hashFrac(sig, i, 0x69) * 5) - 2);
+  const tre = MAP.tre || MAP.synco, p3 = st => tre && mod(st - rot - tre, 3) === 0, fm = Q.type === 'fm', fig = Array.from({ length: 5 + (sig >>> 4) % 3 }, (_, i) => Math.floor(hashFrac(sig, i, 0x69) * 5) - 2);
   let last = null, run = 0, nth = 0;
   for (let st = 0; st < 32; st++) {
     if (tre ? !(p3(st) || euclid(Math.max(1, k >> 2), 16, st % 16, rot + 1)) : !euclid(k, 16, st % 16, rot + (st >> 4 ? Q.rot2 : 0))) continue;

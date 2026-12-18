@@ -83,7 +83,7 @@ export function eraseAt(p) {
   }
   if (changed) { score.strokes = next; erasing.touched = true; redrawSoon(); }
 }
-export function finishStroke(e) {
+export function finishStroke(e, lost) {
   if (erasing && e.pointerId === erasing.id) {
     if (!erasing.touched) { undoStack.pop(); redoStack.push(...erasing.redo); }
     erasing = null; rebuild(undefined, true); syncUI(); return;
@@ -91,7 +91,12 @@ export function finishStroke(e) {
   if (!cur || e.pointerId !== cur.id) return;
   if (cur.chain) { cur = null; syncUI(); return; }
   if (cur.stamp) { finishStamp(); return; }
-  const p = unrot(toScreen(e)), last = cur.pts[cur.pts.length - 1];
+  // v58: whatever happens below, the stroke in hand is let go (a stroke left in hand ignores every later touch)
+  const c0 = cur;
+  try { finishLine(e, lost); } finally { if (cur === c0) { cur = null; setLiveStroke(null); } }
+}
+function finishLine(e, lost) {
+  const last = cur.pts[cur.pts.length - 1], p = lost ? { x: last[0], y: last[1] } : unrot(toScreen(e));
   const t = Math.max(e.timeStamp / 1000 - cur.t0, last[2]);
   if (Math.hypot(p.x - last[0], p.y - last[1]) > 0.002) cur.pts.push([p.x, p.y, t, pressureOf(e)]);
   const pts = cur.pts.length > 2 && smoothAmt() > 0 ? smoothStroke(cur.pts, cur.size, smoothAmt()) : cur.pts;
@@ -125,6 +130,9 @@ function finishStamp() {
 // Drawing and erasing on the canvas; sound starts with the first touch anywhere
 export function initInput() {
   cv.addEventListener('pointerdown', e => {
+    // v58: a first finger going down means no other finger is on the screen, so a stroke still in hand has lost its
+    // lift (it would block all drawing from here on): finish it where it stands
+    if ((cur || erasing) && e.isPrimary && e.pointerType !== 'mouse' && e.pointerId !== (cur || erasing).id) finishStroke({ pointerId: (cur || erasing).id, timeStamp: e.timeStamp, pointerType: e.pointerType }, true);
     if (cur || erasing || isVisual()) return;
     try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     const sc = toScreen(e), p = unrot(sc);
@@ -140,7 +148,7 @@ export function initInput() {
     } else if (TOOL[ui.tool].stamp) {
       // Stamp: a tap places it at the size bar's size; dragging sets its size and turns it to point at the finger
       cur = { id: e.pointerId, stamp: TOOL[ui.tool].stamp, tool: ui.tool, color: ui.color, cx: p.x, cy: p.y, r: stampRadius(ui.brushV) / fs(), rot: -Math.PI / 2, moved: false, pts: [] };
-    } else cur = { id: e.pointerId, sid: takeId(), pt: optKind(MATS[ui.color]) ? { ...optsFor(optKind(MATS[ui.color])) } : undefined, tool: ui.tool, color: ui.color, tint: world().colors ? ui.tint : undefined, size: brushSize(ui.brushV) / fs(), pts: [[p.x, p.y, 0, pressureOf(e)]], t0: e.timeStamp / 1000, sx: p.x, sy: p.y };
+    } else cur = { id: e.pointerId, sid: takeId(), pt: optKind(MATS[ui.color]) ? { ...optsFor(optKind(MATS[ui.color])) } : undefined, tool: ui.tool, color: ui.color, tint: world().colors ? ui.tint : undefined, size: brushSize(MATS[ui.color].noSize ? 70.6 : ui.brushV) / fs(), pts: [[p.x, p.y, 0, pressureOf(e)]], t0: e.timeStamp / 1000, sx: p.x, sy: p.y };
     e.preventDefault();
   });
   cv.addEventListener('pointermove', e => {
@@ -166,6 +174,7 @@ export function initInput() {
   });
   cv.addEventListener('pointerup', finishStroke);
   cv.addEventListener('pointercancel', finishStroke);
+  cv.addEventListener('lostpointercapture', e => { if ((cur && e.pointerId === cur.id) || (erasing && e.pointerId === erasing.id)) finishStroke(e, true); });
   // Sound starts with the first touch anywhere, except on the sound button itself
   // (also on touchend, click and keys: an iPhone only lets sound begin when a touch ends)
   for (const type of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(type, e => { if (!audioReady && wantPlay && !(e.target.closest && e.target.closest('#playBtn'))) startAudio(); }, true);

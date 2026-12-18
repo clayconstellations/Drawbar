@@ -8,10 +8,10 @@ import { SET_KEYS, checkpoint, mix, modBase, prefs, redoStack, savePrefs, score,
 import { prepare } from './stroke.js';
 import { setBpm } from './transport.js';
 import { mapInput, syncChip, syncUI } from './ui.js';
-import { appendStroke, checkHiddenSoon, ensureCanvases, fb, markGroupsDirty, refreshHidden, releaseCanvases, syncDraw } from '../render/compose.js';
+import { appendStroke, trimLater, checkHiddenSoon, ensureCanvases, fb, markGroupsDirty, refreshHidden, releaseCanvases, syncDraw } from '../render/compose.js';
 import { ARR, rearrange, setLiveStroke } from '../sound/arranger.js';
 import { applyAudio, applyTempoParams } from '../sound/graph.js';
-import { MAP, applyKeyScale, useMap } from '../sound/maps.js';
+import { MAP, applyKeyScale, scalePool, useMap } from '../sound/maps.js';
 import { SCALE_DEFS } from '../sound/vocab.js';
 import { matIndex } from '../styles/index.js';
 import { WORLD, world } from '../worlds/index.js';
@@ -25,7 +25,9 @@ export function rebuild(tc, lazy) { if (fb.width > 8) { ensureCanvases(); if (sy
 export function strokeAdded(s) {
   ensureCanvases(); appendStroke(s);
   const cap = world().limits.strokes;
-  if (cap && score.strokes.length > cap) { score.strokes.splice(0, score.strokes.length - cap); rebuild(undefined, true); return; }
+  // v58: the oldest stroke leaves the music at once but the picture a moment after the hand rests (trimLater). Redrawing
+  // everything for each new stroke past the limit left the picture seconds behind on a slow device (Tubes: 24 soft strokes).
+  if (cap && score.strokes.length > cap) { score.strokes.splice(0, score.strokes.length - cap); trimLater(); }
   checkHiddenSoon(); rearrange(); applyAudio();
 }
 // Sound while drawing (v38): the mark in progress joins the music a few times a second as it grows, so you hear what
@@ -66,7 +68,7 @@ export function randomize() {
   const target = {
     map, timing: score.timing, inst: score.inst,
     tempo: prefs.rTempo ? (() => { const ok = []; for (let b = 62; b <= 149; b++) if (Math.abs(b - score.tempo) > 10) ok.push(b); return ok[Math.floor(r() * ok.length)]; })() : score.tempo,   // 62 to 149, always more than 10 away from the tempo now
-    key: prefs.rKey !== false ? Math.floor(r() * 12) : score.key, scale: prefs.rScale !== false ? (a => a[Math.floor(r() * a.length)])([0, 0, 1, 1, 3, 3, 4, 4, 6, 6, 7, 8, 9, 10])   /* v57: the five-note scales and whole tone are half as likely */ : score.scale,
+    key: prefs.rKey !== false ? Math.floor(r() * 12) : score.key, scale: prefs.rScale !== false ? (a => a[Math.floor(r() * a.length)])(scalePool(map))   /* v58: the map has a say (scalePool in maps.js) */ : score.scale,
     mode: prefs.rMode ? w.modes[Math.floor(r() * w.modes.length)] : score.mode,
     copies: prefs.rFolds ? Math.floor(Math.pow(r(), 1.6) * (L.copies + 1)) : score.copies,
     spiral: prefs.rFolds ? (r() < 0.5 ? 0 : Math.round(r() * 100) / 100) : score.spiral,

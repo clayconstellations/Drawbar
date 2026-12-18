@@ -443,7 +443,7 @@ export function drawLive(X, s, S0, B, now0, P) {
     X.lineWidth = g.lw; X.lineJoin = 'bevel'; X.lineCap = 'butt';   // plain line ends: the cheapest to draw
     pass = (dx, dy, a, col, op) => { X.globalAlpha = a; X.globalCompositeOperation = op || 'source-over'; X.strokeStyle = col || c; X.translate(dx, dy); X.stroke(path); X.translate(-dx, -dy); };
   } else if (M.nodes) {
-    const nr = Math.min(g.els[0].R * 0.55, 0.011) * (1 + 0.8 * Math.min(e, 1.2)), { P: path, D } = nodesPath(s, g, S, T, slot, e, nr);   // points stay points under big brushes
+    const nr = clamp(g.base * 0.09, 0.006, 0.03) * (1 + 0.8 * Math.min(e, 1.2)), { P: path, D } = nodesPath(s, g, S, T, slot, e, nr);   // points stay points under big brushes
     X.lineWidth = g.lw; X.lineJoin = 'bevel'; X.lineCap = 'butt';
     // The main pass (full strength, in the stroke's own colour) gets white points; copies get theirs in the copy's colour
     pass = (dx, dy, a, col) => {

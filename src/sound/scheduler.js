@@ -2,10 +2,10 @@
 import { toneIdx } from '../styles/index.js';
 import { fs } from '../canvas/index.js';
 import { clamp, fold, hash32, hashFrac, lerp, mod, mtof, mulberry32 } from '../core/math.js';
-import { live, score } from '../core/state.js';
+import { live, prefs, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
 import { ARR, LANES, euclid, resting, tubeFeed } from './arranger.js';
-import { actx, spaceAmt, toneEnv } from './graph.js';
+import { actx, spaceAmt, toneEnv, volGain } from './graph.js';
 import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
 import { MAP, SND } from './maps.js';
 import { N } from './nodes.js';
@@ -41,6 +41,8 @@ function lowClear(mk, t, dur) {
   for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { const m = mk(k); if (lows.every(n => n.m === m || Math.abs(n.m - m) >= 3)) { if (m < LOW + 3) lows.push({ m, end: t + dur }); return m; } }
   return null;
 }
+// v58: the Play pane's track levels (prefs.trk; the bass has its own bus, see applyVolumes)
+const trk = k => world().legacy ? 1 : volGain((prefs.trk || {})[k] ?? 80);
 export function playEvent(lane, ev, S) {
   const at = S + pausedTotal - audioOffset;
   if (at < actx.currentTime - 0.02) return;
@@ -55,7 +57,9 @@ export function playEvent(lane, ev, S) {
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
   if (lane.role === 'swell') {
     const W = ev.sw || MAP.swell, L = MAP.scale.length, beat = beatAt(S + ev.len * pSec);   // the notes in play where it lands
-    swellVoice(W, ev.degs.map(d => mtof(scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct))), t, ev.len * pSec, ev.w, 60 / score.tempo);
+    // v58: no note a tritone from one already in the swell (stacked thirds on some degrees made a diminished chord: map 609)
+    const sm = []; for (const d of ev.degs) { const m = scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct); if (!sm.some(o => mod(m - o, 12) === 6)) sm.push(m); }
+    swellVoice(W, sm.map(mtof), t, ev.len * pSec, ev.w * trk('swell'), 60 / score.tempo);
     return;
   }
   if (lane.role === 'chord') {
@@ -63,7 +67,7 @@ export function playEvent(lane, ev, S) {
     const C = MAP.chords, ch = chordAt(beatAt(S) + 0.02), L = MAP.scale.length;
     if (!C || !ch) return;
     const base = 48 + 12 * C.oct + (C.style === 'arp' ? 12 : 0), nn = ch.degs.length, dur = clamp(ev.len * pSec, 0.1, 12), bright = ARR.P.bright * toneEnv(C.inst);
-    const degs = ev.ai != null ? [ch.degs[ev.ai % nn] + L * Math.floor(ev.ai / nn)] : ch.degs, vel = ev.w * C.lvl * (C.inst === 'pad' || C.inst === 'piano' ? 0.62 : 0.5) / Math.sqrt(degs.length);   // v51: piano chords about 2 dB up (map 901)
+    const degs = ev.ai != null ? [ch.degs[ev.ai % nn] + L * Math.floor(ev.ai / nn)] : ch.degs, vel = ev.w * trk('chord') * C.lvl * (C.inst === 'pad' || C.inst === 'piano' ? 0.62 : 0.5) / Math.sqrt(degs.length);   // v51: piano chords about 2 dB up (map 901)
     // v57: chord notes in the low register that sit closer than a minor third to another go up an octave
     const cm = degs.map(d => scaleMidi(d, base)), cm2 = world().legacy ? cm : cm.map((m, i) => m < LOW && cm.some((o, j) => j !== i && Math.abs(o - m) > 0 && Math.abs(o - m) < 3) ? m + 12 : m);
     degs.forEach((d, i) => {
@@ -85,7 +89,7 @@ export function playEvent(lane, ev, S) {
     const hzOf = d => mtof(mOf(d)), hz = mtof(m0);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
     const TVb = bass && !lane.b2 && MAP.tvar && MAP.tvar.bass;   // v55: the acid's source and filter change every 8 bars
-    if (bass) bassVoice(TVb ? TVb[mod(Math.floor(beat / 32), TVb.length)] : B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? mvSmooth(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
+    if (bass) bassVoice(TVb ? TVb[mod(Math.floor(beat / 32), TVb.length)] : B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? mvSmooth(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w * trk('seq'), d2, ev.pan || 0);
     return;
   }
   const dur = clamp((ev.len || 0.1) * pSec, 0.08, 3);
@@ -107,7 +111,7 @@ export function playEvent(lane, ev, S) {
   if (!world().legacy && midi < LOW) { midi = lowClear(k => lineNote(ev, inst, bt, k, lowU), t, sus); if (midi == null) return; }
   const hz = fold(mtof(midi));
   midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, tdur);   // the same pitch the built-in voice plays, on that voice's channel
-  voice(inst, hz, t, ev.w * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : tdur, ev.pan, bright, ev.s);
+  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : tdur, ev.pan, bright, ev.s);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
 // what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.
@@ -199,6 +203,30 @@ export function scheduleGlitch(B0, B1) {
     N.vibeDry.gain.setValueAtTime(0.12, t1 - 0.006); N.vibeDry.gain.linearRampToValueAtTime(0.7, t1);
   }
 }
+// Drum stutter (v58, a test in five maps: MAP.dstut): on some half beats the last slice of the drum bus is caught in a
+// short delay line and repeated, while the drums themselves duck. Seeded by the half beat: the same every time.
+let dsDone = -1, dsLast = 0;
+export function scheduleDrumStutter(B0, B1) {
+  const G = MAP.dstut;
+  if (B0 < dsLast) dsDone = -1;
+  dsLast = B0;
+  if (!G || !N.dsIn || world().legacy) return;
+  for (let k = Math.ceil(B0 * 2); k < B1 * 2; k++) {
+    if (k <= dsDone) continue;
+    if (hashFrac(MAP.n, k, 0x5e50) >= G.p) continue;
+    const len = G.len[Math.floor(hashFrac(MAP.n, k, 0x5e51) * G.len.length)], sl = G.slices[Math.floor(hashFrac(MAP.n, k, 0x5e52) * G.slices.length)] * 60 / score.tempo;
+    dsDone = k + Math.round(len * 2) - 1;
+    const t0 = secAt(k / 2) + pausedTotal - audioOffset, t1 = secAt(k / 2 + len) + pausedTotal - audioOffset;
+    if (t0 < actx.currentTime + 0.01) continue;
+    N.dsD.delayTime.setValueAtTime(clamp(sl, 0.02, 0.9), t0 - 0.005);
+    N.dsIn.gain.setValueAtTime(0, t0); N.dsFb.gain.setValueAtTime(1, t0);
+    N.dsWet.gain.setValueAtTime(0, t0); N.dsWet.gain.linearRampToValueAtTime(1, t0 + 0.003);
+    N.drumDry.gain.setValueAtTime(1, t0); N.drumDry.gain.linearRampToValueAtTime(0, t0 + 0.003);
+    N.dsIn.gain.setValueAtTime(1, t1); N.dsFb.gain.setValueAtTime(0, t1);
+    N.dsWet.gain.setValueAtTime(1, t1 - 0.004); N.dsWet.gain.linearRampToValueAtTime(0, t1);
+    N.drumDry.gain.setValueAtTime(0, t1 - 0.004); N.drumDry.gain.linearRampToValueAtTime(1, t1);
+  }
+}
 // Would this drum hit sound on turn c? (the gates of the main loop, for a swell asking about its hit)
 function sounds(lane, li, ev, c) {
   const n = lane.events.length, keepK = Math.round(live.density * n);
@@ -218,7 +246,7 @@ export function schedule() {
   if (S1 <= S0) return;
   const B0 = beatAt(S0), B1 = beatAt(S1);
   scheduleGrains(S0, S1); scheduleTexture(S0, S1); scheduleGlitch(B0, B1);
-  scheduleWarp(B0, B1); scheduleFxMod(B0, B1);
+  scheduleWarp(B0, B1); scheduleFxMod(B0, B1); scheduleDrumStutter(B0, B1);
   midiClock(B0, B1, b => secAt(b) + pausedTotal - audioOffset); midiKnobs();
   const VY = world().legacy ? null : MAP.vary, ER = world().legacy ? null : MAP.erratic;
   LANES.forEach((lane, li) => {

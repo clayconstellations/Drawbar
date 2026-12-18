@@ -97,6 +97,11 @@ export function initKnobs() {
     range: () => [0, 100], px: 160, def: () => 80, get: () => prefs[key], set: v => { prefs[key] = Math.round(v); applyVolumes(); savePrefs(); },
     fmt: v => Math.round(v), color: () => '#ece8dc',
   });
+  // v58: a level per track (the ones the map has: syncTracks in ui.js)
+  for (const k of ['lead', 'bass', 'seq', 'chord', 'swell']) knob($('trk-' + k), {
+    range: () => [0, 100], px: 160, def: () => 80, get: () => (prefs.trk || {})[k] ?? 80, set: v => { prefs.trk = { ...prefs.trk, [k]: Math.round(v) }; applyVolumes(); savePrefs(); },
+    fmt: v => Math.round(v), color: () => '#ece8dc',
+  });
   pk1 = knob($('pk1'), {
     range: () => capped(pm(), P1[pm()][0], P1[pm()].slice(1, 3)), smooth: true, plain: true, int: true, px: () => pm() === 'kaleido' ? 140 : pm() === 'free' ? 220 : 90, def: () => pm() === 'free' ? 50 : world().start[P1[pm()][0]],
     get: () => gv(P1[pm()][0]),

@@ -10,7 +10,7 @@ import { anim, randomize, rebuild, restore, setMap, setTempo } from './settings.
 import { drawSizeBar } from './sizebar.js';
 import { checkpoint, prefs, redoStack, savePrefs, score, snap, ui, undoStack } from './state.js';
 import { TOOL, TOOLS } from './tools.js';
-import { applyKeyScale } from '../sound/maps.js';
+import { MAP, applyKeyScale } from '../sound/maps.js';
 import { audioReady, paused, playing, setPaused, setWantPlay, startAudio, wantPlay } from './transport.js';
 import { MATS, PALETTE } from '../styles/index.js';
 import { accent } from '../worlds/index.js';
@@ -65,6 +65,12 @@ export function openStyles(open) {
   const list = $('worldTabs');
   list.hidden = !open; $('styleBtn').setAttribute('aria-expanded', String(open));
   if (open) place(list, $('styleBtn'));   // under its button (v46)
+}
+// v58: the track level knobs: only the tracks this map has
+export function syncTracks() {
+  const has = { lead: true, bass: !!(MAP.bass || MAP.bass2), seq: !!MAP.seq, chord: !!MAP.chords, swell: !!(MAP.swell || MAP.swells) };
+  $('trkRow').classList.toggle('none', !!world().legacy);
+  for (const k in has) $('trkW-' + k).hidden = !has[k];
 }
 export function syncSound() {
   const on = (playing || (!audioReady && wantPlay)) && !paused;
@@ -145,7 +151,7 @@ export function syncUI() {
   $('pk3w').hidden = false; $('pk1w').hidden = free;
   $('pk4w').hidden = !w.tools.includes('loop');   // Rate sits with the drawing tools, in every pattern (v40)
   pk1.draw(); pk2.draw(); pk3.draw(); pk4.draw(); for (const key in mixKnobs) mixKnobs[key].draw();
-  drawSizeBar(); syncSound(); syncMod();
+  drawSizeBar(); syncSound(); syncMod(); syncTracks();
 }
 // All the buttons, the tempo box, the map number and preferences
 export function initControls() {
@@ -239,7 +245,20 @@ export function initControls() {
       if (step) { checkpoint(); setTempo(score.tempo + step); rebuild(); syncUI(); e.preventDefault(); }
     });
   }
-  mapInput.addEventListener('focus', () => mapInput.select());
+  // v58: the app's own number pad (inputmode="none" keeps the phone's keyboard away), and one map down or up
+  let fresh = false;
+  const pad = $('mapPad');
+  mapInput.addEventListener('focus', () => { mapInput.select(); fresh = true; pad.hidden = false; });
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart']) pad.addEventListener(ev, e => e.preventDefault(), { passive: false });   // the box keeps the focus
+  pad.addEventListener('click', e => {
+    const k = e.target.closest('button')?.dataset.k; if (!k) return;
+    if (k === 'ok') { if (document.activeElement === mapInput) mapInput.blur(); else pad.hidden = true; return; }
+    let v = fresh ? '' : mapInput.value.replace(/\D/g, ''); fresh = false;
+    v = k === 'del' ? v.slice(0, -1) : (v + k).slice(0, 3);
+    mapInput.value = v;
+    if (v.length === 3) { setMap(+v); if (document.activeElement === mapInput) mapInput.blur(); else pad.hidden = true; }
+  });
+  for (const [id, d] of [['mapDn', -1], ['mapUp', 1]]) $(id).addEventListener('click', () => setMap((score.map + d + 1000) % 1000));
   // The map box can also be dragged, up or right for higher numbers; a plain tap still lets you type
   { let d = null;
     mapInput.addEventListener('pointerdown', e => { d = { x: e.clientX, y: e.clientY, v: score.map, on: false, n: score.map }; mapInput.setPointerCapture(e.pointerId); });
@@ -252,13 +271,14 @@ export function initControls() {
     const end = () => { if (d && d.on) { mapInput.blur(); if (d.n !== score.map) setMap(d.n); } d = null; };
     mapInput.addEventListener('pointerup', end); mapInput.addEventListener('pointercancel', end); }
   mapInput.addEventListener('input', () => {
+    fresh = false;
     const v = mapInput.value.replace(/\D/g, '').slice(0, 3);
     mapInput.value = v;
     if (v.length === 3) { setMap(+v); mapInput.blur(); }
   });
   mapInput.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = mapInput.value.replace(/\D/g, ''); if (v) setMap(+v); mapInput.blur(); } });
   // v55: one or two digits count as typed (59 is map 059) when the field is left, not only on Enter
-  mapInput.addEventListener('blur', () => { if (anim) return; const v = mapInput.value.replace(/\D/g, ''); if (v && +v !== score.map && +v <= 999) setMap(+v); mapInput.value = String(score.map).padStart(3, '0'); });
+  mapInput.addEventListener('blur', () => { pad.hidden = true; if (anim) return; const v = mapInput.value.replace(/\D/g, ''); if (v && +v !== score.map && +v <= 999) setMap(+v); mapInput.value = String(score.map).padStart(3, '0'); });
 
   // The chip: a tap opens the sheet; a drag (up or right for higher) changes the number it began on, map or tempo (v47)
   { const chip = $('songBtn'); let d = null, dragged = false;

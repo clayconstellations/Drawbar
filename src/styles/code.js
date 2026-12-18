@@ -12,7 +12,7 @@ export const glyphMats = [
   ['Cyan', '#35e6ff', '#0b5866'],
   ['Alert', '#ff4258', '#6b111d'],
   ['Ghost', '#d8e2ff', '#3a4466'],
-].map(([name, c, tint]) => ({ name, accent: c, glow: c, glowA: 0.14, make: code(c, tint), glyph: true, live: true, swatch: sw(c), swatchFor: sw }));
+].map(([name, c, tint]) => ({ name, accent: c, glow: c, glowA: 0.14, make: code(c, tint), glyph: true, live: true, noSize: true, swatch: sw(c), swatchFor: sw }));
 glyphMats[0].label = 'Code';
 // The Code brush's icon: one of the busier characters
 glyphMats[0].swatchFor = pic("<text x='12' y='19' font-size='19' text-anchor='middle' fill='FILL' stroke='none' font-family='ui-monospace, Menlo, Consolas, monospace' font-weight='700'>ﾈ</text>");

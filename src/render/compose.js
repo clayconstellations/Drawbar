@@ -246,9 +246,11 @@ function glowOf(g, s) {
 // A full redraw (pattern or knob change, undo, clip load) is spread over frames, about 8 ms each, so the animation never
 // stops for it (v25; it used to be one long pause, growing with strokes x copies). With something on screen, the new
 // picture is drawn out of sight and faded in; with nothing on screen yet, strokes appear as they are drawn.
-let buildBudget = 150, frameDt = 16;
+let buildBudget = 150, frameDt = 16, trimAt = 0;
+// A stroke went over the style's limit: redraw without the oldest once drawing has paused (v58)
+export const trimLater = () => { trimAt = performance.now() + 450; };
 function startBuild(rot) {
-  groupsDirty = false; fade = null; pending.length = 0;
+  groupsDirty = false; trimAt = 0; fade = null; pending.length = 0;
   buildBudget = Math.min(buildBudget, 200);   // start gently: the last build's budget says nothing about this picture
   lightNeeded = score.strokes.some(s => isStill(s) && MATS[s.color].lit);
   const direct = !ITEMS.length, g = direct ? gsctx : gtctx;
@@ -481,6 +483,7 @@ export function frame(now) {
   if (erasing) { erasing.p = unrot(erasing.screen); eraseAt(erasing.p); }
   { const S0 = visNow(), mc = modTick(beatAt(S0), S0); if (mc.space) applySpace(); if (mc.tone) applyTone(); if (mc.pattern) { groupsDirty = true; needsRebuild = true; } }
   if (needsRebuild && now - lastRebuildT > 120) { needsRebuild = false; lastRebuildT = now; rebuild(undefined, true); }
+  if (trimAt && now > trimAt && !cur && !pending.length) { trimAt = 0; groupsDirty = true; }
   ensureCanvases();
   const S = visNow(), B = beatAt(S), rot = rotAt(B), W = geo.W, H = geo.H, cd = cellDims();
   // While the picture turns, re-light the still strokes now and then so the light stays put (only when that is cheap)
