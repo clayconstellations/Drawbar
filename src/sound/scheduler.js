@@ -7,9 +7,9 @@ import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing,
 import { ARR, LANES, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv } from './graph.js';
 import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
-import { MAP } from './maps.js';
+import { MAP, SND } from './maps.js';
 import { N } from './nodes.js';
-import { activeDeg, chordAt, lineNote, scaleMidi } from './pitch.js';
+import { LOW, activeDeg, chordAt, lineNote, scaleMidi } from './pitch.js';
 import { TOOL } from '../core/tools.js';
 import { world } from '../worlds/index.js';
 import { notePulse } from './pulse.js';
@@ -22,6 +22,24 @@ function moveAt(M, beat) {
   while (b >= M.secs[i]) b -= M.secs[i++];
   const K = M.lv.length, a = M.lv[(i >> 1) % K], v = i % 2 ? a + (M.lv[((i >> 1) + 1) % K] - a) * (b / M.secs[i]) : a;
   return { c: M.what !== 1 ? v : 0, e: M.what !== 0 ? v : 0 };
+}
+// v57: the acid filter never jumps. Its place follows moveAt at a limited pace (the full range takes 8 bars), so a
+// new drawing, a new section plan or a rest (maps where the acid takes turns) is always glided into, never cut to.
+let mvS = null;
+function mvSmooth(M, beat) {
+  const tg = moveAt(M, beat);
+  if (!mvS || mvS.n !== MAP.n || beat < mvS.b) { mvS = { n: MAP.n, b: beat, c: tg.c, e: tg.e }; return tg; }
+  const lim = Math.min((beat - mvS.b) / 16, 0.12);
+  mvS.c += clamp(tg.c - mvS.c, -lim, lim); mvS.e += clamp(tg.e - mvS.e, -lim, lim); mvS.b = beat;
+  return { c: mvS.c, e: mvS.e };
+}
+// v57, the low register (under G3): two notes that sound together there are the same note or at least a minor third
+// apart. A new low note that would sit closer to one still sounding tries the steps around it; if none is clear it rests.
+const lows = [];
+function lowClear(mk, t, dur) {
+  for (let i = lows.length - 1; i >= 0; i--) if (lows[i].end <= t) lows.splice(i, 1);
+  for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { const m = mk(k); if (lows.every(n => n.m === m || Math.abs(n.m - m) >= 3)) { if (m < LOW + 3) lows.push({ m, end: t + dur }); return m; } }
+  return null;
 }
 export function playEvent(lane, ev, S) {
   const at = S + pausedTotal - audioOffset;
@@ -36,7 +54,7 @@ export function playEvent(lane, ev, S) {
   }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
   if (lane.role === 'swell') {
-    const W = ev.sw || MAP.swell, L = MAP.scale.length, beat = beatAt(S) + ev.len * lane.period;   // the notes in play where it lands
+    const W = ev.sw || MAP.swell, L = MAP.scale.length, beat = beatAt(S + ev.len * pSec);   // the notes in play where it lands
     swellVoice(W, ev.degs.map(d => mtof(scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct))), t, ev.len * pSec, ev.w, 60 / score.tempo);
     return;
   }
@@ -46,8 +64,10 @@ export function playEvent(lane, ev, S) {
     if (!C || !ch) return;
     const base = 48 + 12 * C.oct + (C.style === 'arp' ? 12 : 0), nn = ch.degs.length, dur = clamp(ev.len * pSec, 0.1, 12), bright = ARR.P.bright * toneEnv(C.inst);
     const degs = ev.ai != null ? [ch.degs[ev.ai % nn] + L * Math.floor(ev.ai / nn)] : ch.degs, vel = ev.w * C.lvl * (C.inst === 'pad' || C.inst === 'piano' ? 0.62 : 0.5) / Math.sqrt(degs.length);   // v51: piano chords about 2 dB up (map 901)
+    // v57: chord notes in the low register that sit closer than a minor third to another go up an octave
+    const cm = degs.map(d => scaleMidi(d, base)), cm2 = world().legacy ? cm : cm.map((m, i) => m < LOW && cm.some((o, j) => j !== i && Math.abs(o - m) > 0 && Math.abs(o - m) < 3) ? m + 12 : m);
     degs.forEach((d, i) => {
-      const hz = mtof(scaleMidi(d, base)), tn = t + (ev.strum || 0) * i;
+      const hz = mtof(cm2[i]), tn = t + (ev.strum || 0) * i;
       midiNote(7, 69 + 12 * Math.log2(hz / 440), ev.w, tn, dur);
       voice(C.inst, hz, tn, vel, dur, degs.length > 1 ? (i / (degs.length - 1) - 0.5) * 2 * C.spread : 0, bright, ev.s);
     });
@@ -55,12 +75,17 @@ export function playEvent(lane, ev, S) {
   }
   if (lane.role === 'bass' || lane.role === 'seq') {
     // v42: the bass (MIDI channel 6) and the busy synth (channel 7), from scale steps counted up from the key note
-    const bass = lane.role === 'bass', B = bass ? (lane.b2 ? MAP.bass2 : MAP.bass) : MAP.seq, L = MAP.scale.length, beat = beatAt(S), base = bass ? (B.kind === 'sub' ? 24 : B.kind === 'pad' ? (B.up ? 36 : 24) : 36 + 12 * B.oct) : MAP.low + 12 + (B.type === 'fm' ? 12 * B.oct : 0);   // v50: the square and saw busy synths sat too high (map 378): never the upper octave
+    const bass = lane.role === 'bass', B = bass ? (lane.b2 ? MAP.bass2 : (SND && SND.bass) || MAP.bass) : (SND && SND.seq) || MAP.seq, L = MAP.scale.length, beat = beatAt(S), base = bass ? (B.kind === 'sub' ? 24 : B.kind === 'pad' ? (B.up ? 36 : 24) : 36 + 12 * B.oct) : MAP.low + 12 + (B.type === 'fm' ? 12 * B.oct : 0);   // v50: the square and saw busy synths sat too high (map 378): never the upper octave
     const cr = bass && B.kind !== 'acid' ? chordAt(beat + 0.02) : null;   // subs and dark pads follow the chord's root
-    const hzOf = d => mtof(scaleMidi(activeDeg(d + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
+    // v57: over a chord, a sub or dark pad keeps to the root and fifth, one note in four to the third
+    const q7 = x => Math.round(x * L / 7), lowB = bass && B.kind !== 'acid', dOf = d => cr && lowB && d !== 0 ? (hashFrac(MAP.n, ev.idx, 0x1b) < 0.25 ? q7(2) : q7(4)) : d;
+    const mOf = (d, k = 0) => scaleMidi(activeDeg(dOf(d) + k + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
+    const m0 = lowB && !world().legacy ? lowClear(k => mOf(ev.deg, k), t, B.kind === 'pad' ? d2 + 0.4 : Math.min(d2, 1.2)) : mOf(ev.deg);
+    if (m0 == null) return;
+    const hzOf = d => mtof(mOf(d)), hz = mtof(m0);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
     const TVb = bass && !lane.b2 && MAP.tvar && MAP.tvar.bass;   // v55: the acid's source and filter change every 8 bars
-    if (bass) bassVoice(TVb ? TVb[mod(Math.floor(beat / 32), TVb.length)] : B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? moveAt(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
+    if (bass) bassVoice(TVb ? TVb[mod(Math.floor(beat / 32), TVb.length)] : B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? mvSmooth(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
     return;
   }
   const dur = clamp((ev.len || 0.1) * pSec, 0.08, 3);
@@ -77,9 +102,12 @@ export function playEvent(lane, ev, S) {
   const bright = ARR.P.bright * MAP.colorMod[toneIdx(ev.s) % 7].bright * toneEnv(inst) * (tf && tf.bright ? Math.pow(2, 0.9 * tf.bright) : 1);
   // v56 (map 503, MAP.rpan): some notes land at a place of their own in the stereo field (each note has its own panner)
   if (MAP.rpan && !world().legacy) { const q = Math.floor(beatAt(S) * 4); if (hashFrac(MAP.n, ev.idx, q, 0xa7) < MAP.rpan.p) ev = { ...ev, pan: (hashFrac(MAP.n, ev.idx, q, 0xa8) * 2 - 1) * MAP.rpan.w }; }
-  const hz = fold(mtof(lineNote(ev, inst, beatAt(S))));   // the beat decides which notes are in play (maps with active notes)
+  const bt = beatAt(S), lowU = hashFrac(MAP.n, ev.idx, 0x1a), sus = inst === 'pad' ? Math.max(tdur, 1.2) + 0.5 : Math.min(tdur + 0.3, 1.5);
+  let midi = lineNote(ev, inst, bt);   // the beat decides which notes are in play (maps with active notes)
+  if (!world().legacy && midi < LOW) { midi = lowClear(k => lineNote(ev, inst, bt, k, lowU), t, sus); if (midi == null) return; }
+  const hz = fold(mtof(midi));
   midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, tdur);   // the same pitch the built-in voice plays, on that voice's channel
-  voice(inst, hz, t, ev.w * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' ? Math.max(tdur, 1.2) : tdur, ev.pan, bright, ev.s);
+  voice(inst, hz, t, ev.w * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : tdur, ev.pan, bright, ev.s);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
 // what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.
@@ -113,8 +141,8 @@ export function scheduleFxMod(B0, B1) {
     const wave = (i, per) => 0.5 + 0.5 * Math.sin(Math.PI * 2 * (k / per + hashFrac(n, i, 0xf2)));
     const ph = amt(0), base = V.phBase * Math.pow(2, 2 * wave(0, 24) - 1);
     set(N.vPh.wet.gain, 0.85 * ph); set(N.phLfo.frequency, 0.1 + 1.2 * wave(1, 44)); set(N.phDepth.gain, base * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, base * (1 + i * 0.7)));
-    const sat = amt(1) * (0.35 + 0.45 * wave(2, 20)); set(N.vSat.wet.gain, sat * 0.9); set(N.vSat.dry.gain, 1 - sat * 0.75);
-    const ly = amt(2) * (0.4 + 0.45 * wave(3, 28)); set(N.vLossy.wet.gain, ly); set(N.vLossy.dry.gain, 1 - ly);
+    const sat = MAP.clean ? 0 : amt(1) * (0.35 + 0.45 * wave(2, 20)); set(N.vSat.wet.gain, sat * 0.9); set(N.vSat.dry.gain, 1 - sat * 0.75);
+    const ly = MAP.clean ? 0 : amt(2) * (0.4 + 0.45 * wave(3, 28)); set(N.vLossy.wet.gain, ly); set(N.vLossy.dry.gain, 1 - ly);
     set(N.texSend.gain, 0.5 * amt(3));
   }
 }
@@ -192,7 +220,7 @@ export function schedule() {
   scheduleGrains(S0, S1); scheduleTexture(S0, S1); scheduleGlitch(B0, B1);
   scheduleWarp(B0, B1); scheduleFxMod(B0, B1);
   midiClock(B0, B1, b => secAt(b) + pausedTotal - audioOffset); midiKnobs();
-  const VY = world().legacy ? null : MAP.vary;
+  const VY = world().legacy ? null : MAP.vary, ER = world().legacy ? null : MAP.erratic;
   LANES.forEach((lane, li) => {
     const P = lane.period, n = lane.events.length;
     if (!(P > 0) || !n) return;
@@ -218,13 +246,15 @@ export function schedule() {
         // a swell sounds only if the hit it rises into will (same tests, on the drum lane, for the hit's own turn)
         const di = LANES.findIndex(l => l.role === 'drums'), dl = LANES[di], h = ev.tgt, hc = c + (ev.next ? 1 : 0);
         if (!dl || !dl.events.includes(h) || !sounds(dl, di, h, hc)) continue;
-        playEvent(lane, ev, secAt(tt + lane.origin)); continue;
+        playEvent(lane, ev, beat ? secAt(tt + lane.origin) : tt + lane.origin); continue;
       }
       const ix = ev.idx;
       if (keepK < n && !euclid(keepK, n, ix, 0)) continue;
       if (live.prob < 1 && hashFrac(ev.s.id, ix, c, li, 913) >= live.prob) continue;
       let Sev = beat ? secAt(tt + lane.origin) : tt + lane.origin;
       if (lane.gate && !lane.gate(Math.floor(beatAt(Sev) / 4))) continue;
+      // v57 (map 907, MAP.erratic): each line note sounds on only some turns, and up to three sixteenths late, a new roll every turn
+      if (ER && (lane.role === 'lines' || lane.role === 'loop')) { if (hashFrac(MAP.n, ix, c, li, 0xe1) >= ER.p) continue; Sev += Math.floor(hashFrac(MAP.n, ix, c, li, 0xe2) * 4) * 15 / score.tempo; }
       if (lane.free && score.frot && ev.x != null) {
         // Turning also reshapes the rhythm: points passing through this map's quiet side drop out, and the rest lean late as they swing round
         const th = rotAt(beatAt(Sev)), c = Math.cos(th), sn = Math.sin(th), rx = ev.x * c - ev.y * sn, ry = ev.x * sn + ev.y * c, ang = Math.atan2(ry, rx);

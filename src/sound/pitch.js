@@ -60,8 +60,21 @@ export function activeDeg(d, beat) {
   for (let k = 0; k < L; k++) for (const o of k ? [-k, k] : [0]) if (set.has((((d + o) % L) + L) % L)) return d + o;
   return d;
 }
-export function lineNote(ev, inst, beat) {
+// v57, the low register (under G3, midi 55): with a chord progression, low notes keep to the chord's root and fifth,
+// and one in four may take the third (u: a seeded number per note)
+export const LOW = 55;
+export function lowDeg(d, beat, u) {
+  const ch = chordAt(beat);
+  if (!ch) return activeDeg(d, beat);
+  const L = MAP.scale.length, q = x => Math.round(x * L / 7), m = x => ((x % L) + L) % L, set = new Set([m(ch.root), m(ch.root + q(4))]);
+  if (u < 0.25) set.add(m(ch.root + q(2)));
+  return nearest(set, d, L);
+}
+// k: a step up or down to try instead (when a low note would sit too close to one still sounding); low: the note's seeded number
+export function lineNote(ev, inst, beat, k = 0, low = null) {
   const L = MAP.scale.length, cm = MAP.colorMod[toneIdx(ev.s) % 7];
-  const d = Math.round((MAP.invert ? 1 - ev.h : ev.h) * MAP.span) + cm.deg + (cm.oct + (ev.oct || 0)) * L + (ev.shift || 0);
-  return scaleMidi(activeDeg(d, beat), MAP.low + 12 * (MAP.instOct && MAP.instOct[inst] != null ? MAP.instOct[inst] : INST_OCT[inst] || 0));
+  const d = Math.round((MAP.invert ? 1 - ev.h : ev.h) * MAP.span) + cm.deg + (cm.oct + (ev.oct || 0)) * L + (ev.shift || 0) + k, base = MAP.low + 12 * (MAP.instOct && MAP.instOct[inst] != null ? MAP.instOct[inst] : INST_OCT[inst] || 0);
+  const m = scaleMidi(activeDeg(d, beat), base);
+  if (low != null && m < LOW) return scaleMidi(lowDeg(d, beat, low), base);
+  return m;
 }

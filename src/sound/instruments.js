@@ -1,7 +1,7 @@
 // Instruments: voice() (piano, pluck, wave = stroke wavetable, bell, glass, wood, pad) and drumHit() (hand / acoustic / electro / lofi kits)
 import { TAU, clamp, mod, mtof } from '../core/math.js';
 import { actx, adsr, driveCurve, env, filt, gain, noiseSrc, osc, panner, swellBus } from './graph.js';
-import { MAP } from './maps.js';
+import { MAP, SND } from './maps.js';
 import { live } from '../core/state.js';
 import { N } from './nodes.js';
 import { pieceTrim } from './trim.js';
@@ -53,6 +53,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
   if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
   else out.connect(pn);
   pn.connect(N.fam[type].inp);
+  if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
   const src = [];
   let end = t + 2;
   dur = Math.max(dur, 0.08);
@@ -112,7 +113,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
     case 'fm': {
       // Two-operator FM (in some maps the modulator is itself modulated): the index starts high and falls, so each
       // note opens bright and settles. Ratio, index and envelope are the map's own. The index eases off up high.
-      const P = MAP.syn; end = t + Math.min(dur + P.rel * 3 + 0.3, 4);
+      const P = (SND && SND.syn) || MAP.syn; end = t + Math.min(dur + P.rel * 3 + 0.3, 4);
       const c = osc('sine', f), m = osc('sine', f * P.ratio), mg = gain(0);
       const idx = f * P.ratio * P.index * (0.45 + 0.7 * Math.min(bright, 1.6)) * (0.5 + 0.5 * vel) * Math.min(1, 900 / f);
       mg.gain.setValueAtTime(idx, t); mg.gain.exponentialRampToValueAtTime(Math.max(idx * P.sus, 1), t + P.idxDec);
@@ -124,7 +125,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
     case 'add': {
       // Additive: up to ten sine partials from the map's own spectrum, each with its own attack and decay (higher
       // ones speak later and die sooner), in some maps slightly stretched like a struck bar
-      const P = MAP.syn; end = t + Math.min(dur + P.dec + 0.4, 4.5);
+      const P = (SND && SND.syn) || MAP.syn; end = t + Math.min(dur + P.dec + 0.4, 4.5);
       for (let k = 1; k <= 10; k++) {
         const fk = f * k * (1 + P.stretch * k * k);
         if (fk > 10000) break;
@@ -166,7 +167,7 @@ export function drumHit(piece, t, v, open, tw) {
   const now = actx.currentTime;
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 56) return;
-  const D = MAP.dr, kit = MAP.kit, DM = world().legacy ? null : MAP.dmix, out = gain(pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy) * (DM && DM.lvl ? DM.lvl[piece] : 1));
+  const D = (!world().legacy && SND && SND.dr) || MAP.dr, kit = MAP.kit, DM = world().legacy ? null : MAP.dmix, out = gain(pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy) * (DM && DM.lvl ? DM.lvl[piece] : 1));
   if (DM && DM.lp && DM.lp[piece]) out.connect(filt('lowpass', DM.lp[piece], 0.6)).connect(N.fam.drums.inp); else out.connect(N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
   const src = [];
   let end = t + 0.3;
@@ -270,7 +271,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
   const now = actx.currentTime;
   lowEnds = lowEnds.filter(e => e > now);
   if (lowEnds.length > 14) return;
-  const src = [], out = gain(1); out.connect(N.bassIn);
+  const src = [], out = gain(B.lvl || 1); out.connect(N.bassIn);
   let end;
   if (B.kind === 'sub') {
     while (hz < 36) hz *= 2; while (hz2 && hz2 < 36) hz2 *= 2;
@@ -344,7 +345,7 @@ export function seqVoice(Q, hz, t, vel, dur, pan) {
   if (seqEnds.length > 14) return;
   while (hz > (Q.type === 'fm' ? 2600 : 1400)) hz /= 2;
   // v50: a square measured 4.5 dB over a saw at the same peak (maps 271, 378), more with a sharp filter
-  const src = [], out = gain(1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.25 : Q.type === 'square' ? 0.085 / (1 + 0.04 * Math.max(0, Q.res - 4)) : 0.15)   /* v48: the bell-like FM kind 3 dB down (map 349) */   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
+  const src = [], out = gain(Q.lvl || 1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.25 : Q.type === 'square' ? 0.085 / (1 + 0.04 * Math.max(0, Q.res - 4)) : 0.15)   /* v48: the bell-like FM kind 3 dB down (map 349) */   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
   out.connect(pn).connect(N.linesBus);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.setTargetAtTime(0, t + 0.002 + dur * 0.5, dec / 2);
   g.connect(out);

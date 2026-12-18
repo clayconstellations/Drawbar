@@ -284,7 +284,7 @@ export function applyVibe(tc = 0.25) {
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);
-  { const D = MAP.dfx || {}; set(N.drumDly.gain, D.delay || 0); set(N.drumDlyHP.frequency, (!world().legacy && D.hp) || 20); set(N.revLP.frequency, (!world().legacy && MAP.revLp) || 18000); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
+  { const D = MAP.dfx || {}; set(N.drumDly.gain, Math.min((D.delay || 0) * (!world().legacy && ARR && ARR.P.ddly != null ? ARR.P.ddly : 1), 0.6)); set(N.drumDlyHP.frequency, (!world().legacy && D.hp) || 20); set(N.revLP.frequency, (!world().legacy && MAP.revLp) || 18000); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
   if (N.bassDly) set(N.bassDly.gain, MAP.bass && MAP.bass.kind === 'acid' ? 0.12 : 0);
   { const W = world().legacy ? null : MAP.swell, list = W ? MAP.swells || [W] : [], rev = list.some(w => w.kind === 'rev'), dl = list.find(w => w.kind === 'dly'), thr = rev || !!dl, ghost = !world().legacy && !!MAP.ghost;
     if (thr) swellBus();

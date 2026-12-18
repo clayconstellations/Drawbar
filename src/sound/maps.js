@@ -233,7 +233,7 @@ function gen(n) {
     out.solo = { slots: [8, 16] };
     const r = mulberry32(hash32(n, 0x5e4b)), pool = ['piano', 'pluck', 'bell', 'glass', 'wood', 'fm', 'add', 'wt'], pick = a => a[Math.floor(r() * a.length)];
     out.tvar = { sets: [out.voices, ...[0, 1, 2].map(() => out.voices.map(() => pick(pool)))],
-      bass: [out.bass, ...[0, 1, 2].map(() => ({ ...out.bass, pal: { ...out.bass.pal, src: pick(['keep', 'pulse', 'dual', 'triangle', 'fm']), filt: pick(['lowpass', 'lowpass', 'bandpass', 'notch']), base: 0.8 + r() * 1.1 } }))] };
+      bass: [out.bass, ...[0, 1, 2].map(() => { const src = pick(['keep', 'pulse', 'dual', 'triangle', 'fm']); pick([0]); r(); return { ...out.bass, pal: { ...out.bass.pal, src } }; })] };   // v57: the source changes, the filter does not (a new filter every 8 bars was a jump in cutoff)
   }
   if (n === 494) { out.thin = 0.35; out.swell = SW('rev', { count: 3 });
     out.swells = [SW('rev', { lvl: 0.45 }), SW('dly', { lvl: 0.5, ott: 0.3 }), SW('synth', { lvl: 0.5, notes: 2, bend: 7, wave: 'triangle' }), SW('air', { lvl: 0.5, bend: 12 }), SW('synth', { lvl: 0.45, notes: 3, bend: -12, top: 0.5 }), SW('air', { lvl: 0.45, bend: -8 }), SW('dly', { lvl: 0.45, dt: 0.5 })]; }
@@ -268,6 +268,33 @@ function gen(n) {
     out.vibe = { ...out.vibe, targets: [...out.voices], phaser: 0.6, sat: 0.3, lossy: 0, texture: 0.45, glitch: null }; out.lush = { delay: 0.3, fb: 0.4, gran: 0.6, lossy: 0, tape: 0.6, all: false }; }
   // 924, 280: the top of the range comes down a fifth (four scale steps), and the synths answer each other in phrases
   if (n === 924 || n === 280) { out.span -= 4; out.phr = true; }
+  // ----- v57. One-map changes asked for by the owner, and two rules.
+  const many = () => [SW('rev', { lvl: 0.9 }), SW('dly', { lvl: 0.9, ott: 0.4 }), SW('rev', { lvl: 0.8, ott: 0.6 }), SW('synth', { lvl: 0.7, notes: 2, bend: 7 }), SW('dly', { lvl: 0.8, dt: 0.5, fb: 0.75 }), SW('synth', { lvl: 0.6, notes: 3, bend: -12, wave: 'triangle' })];
+  if (n === 364) { out.ghost = true; out.swell = SW('rev', { every: 1, count: 2 }); out.swells = many(); }   // like 215: synths heard only inside swells
+  if ([253, 504, 78, 544, 6, 159].includes(n)) { const h = hash32(n, 0x5e4f), three = [SW('rev', { lvl: 0.9 }), SW('synth', { lvl: 0.75, notes: 2, bend: [7, 12, -12][h % 3] }), SW('dly', { lvl: 0.9, ott: 0.3 })];
+    out.swell = { ...(out.swell || SW('rev')), every: 2, count: 2 }; out.swells = three.map((_, i) => three[(i + (h >>> 4)) % 3]); }
+  if (n === 305) { out.dmix = { lvl: [1.41, 1.41, 1.41, 1.41] }; out.bass = { ...out.bass, lvl: 1.41 }; }   // drums and bass 3 dB up
+  // clean: no distortion or crush anywhere (saturation, the lossy stage, drive on drums and bass)
+  if ([18, 327, 253, 717, 503, 214, 560, 473].includes(n)) { out.clean = true; out.vibe = { ...out.vibe, sat: 0, lossy: 0 }; if (out.lush) out.lush = { ...out.lush, lossy: 0 };
+    out.dr = { ...out.dr, drive: 0, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } };
+    if (out.bass) out.bass = { ...out.bass, drive: Math.min(out.bass.drive ?? 0, 0.05), ...(out.bass.pal ? { pal: { ...out.bass.pal, dist: 0, src: out.bass.pal.src === 'fold' ? 'triangle' : out.bass.pal.src } } : {}) }; }
+  if (n === 787) { out.poly = true; out.mono = true; }   // voices on cycles of their own length, one note at a time each
+  if (n === 907) { out.thin = 0.45; out.erratic = { p: 0.55 }; }   // sparse lines that never fall the same way twice
+  if (n === 489) out.phr = true;
+  if (n === 761 || n === 317 || n === 609) out.solo = { slots: [4, 8] };
+  if (n === 761) out.bass = { ...out.bass, res: 6, envAmt: 2.5, drive: 0.2, pal: { ...out.bass.pal, dist: 0, fmI: 2 } };   // its acid was harsh
+  if (n === 738) { out.span = 11; out.colorMod = out.colorMod.map(c => ({ ...c, oct: Math.min(c.oct, 0) })); }   // nothing in the top octaves
+  if (n === 726) out.bass = subB({ pool: [0], hold: 16, follow: true, lvl: 1.3 });   // a note on every bar, always the root of the chord in force
+  // cfx: things on the canvas bring in effects the map does not have: [effect, which aspect of the canvas, most it can reach]
+  // 924, 280: call and answer at one level (measured: the busy synth sat 7 dB under the lines in 924, 2 dB over in 280)
+  if (n === 924) { out.seq = { ...out.seq, lvl: 1.6 }; out.vmix = { wt: { lvl: 0.8 }, glass: { lvl: 0.8 }, wave: { lvl: 1.15 } }; }
+  if (n === 280) { out.seq = { ...out.seq, lvl: 0.85 }; out.vmix = { glass: { lvl: 0.75 }, pluck: { lvl: 1.4 } }; }
+  if (n === 924) out.cfx = [['shimmer', 7, 0.3], ['delay', 1, 0.3], ['smear', 3, 0.3]];
+  if (n === 280) out.cfx = [['shimmer', 7, 0.3], ['granular', 1, 0.35], ['tremolo', 8, 0.3]];
+  // csnd: a test in five maps: every drum and synth setting except level follows the drawing (canvasSound in arranger.js)
+  if ([322, 5, 311, 253, 744].includes(n)) out.csnd = true;
+  // spaces: maps set up like 744 (four line voices and nothing else tonal): sections where the synths leave space
+  out.spaces = !out.bass && !out.seq && !out.chords && !out.phr && !out.ghost;
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;
     out.swell = noAir(out.swell, 0); if (out.swells) out.swells = out.swells.map((w, i) => noAir(w, i + 1)); }
@@ -275,13 +302,28 @@ function gen(n) {
 }
 // v51: maps that trade drums (708's drums and tones were liked, but not together: 566 has few, slow hits)
 const DRUM_KEYS = ['kit', 'dr', 'dx', 'snare', 'form', 'drumPerm', 'drumK', 'dfx', 'kickFifth'], DRUM_SWAP = { 708: 566, 566: 708 };
+// v57: maps whose tones sat far over their drums (measured, one hit pattern and one phrase per map): [drums dB up, tones dB down]
+// Rule: a map whose tones-minus-drums figure was more than 1.2 dB over the median (-5.6 dB) gets 1.5 times its distance from
+// (median + 0.7) as a correction, 6 dB at most, half as drums up and half as tones down. One letter per map: a = none, each step 0.5 dB in all.
+const BAL_T = 'aadeaaaddaaaaaaaaaacaaamaaaaeamaffahadaaaaaacaaaadaaaahadfecaaeamaaimaeaaaamadaaaaaeahcaaaaaajajcmaaaaacaaaaaaaamdaagafaaaacamfaaaaaeacaaaaadaageiamaaecaaaaaaaaaaaegaaaaaaddahaeiaaaaaaaaaaamaaaafaahcchaaaalaaaaaeaaaciafaafaaacaalmajahagaaagadmaaacafealaaagmhaacaamadaaaaeeaaheacaaaaaakaaaaihdaaaaaaaaeaaaaaamcaaiaalaaaaaaaaaaaaaaaamaaaeaamadaadaaaaacamaamaaaalaidaaafaaacagacaaaaaahaaadaaaaaadcaaakcaaaaaachadaaaaaaacacaamalcaclaaeaahamhaaaeahlaagaaaeacgaicadkaajacagahaggaahacaaaaaamahaamaeaamaaamiaaaakmaaaaammaaaamaaaaaacaaaaadaaafagakmaaaaaaccaaaamadaamaaaaaaaiaaamadeiamaamajajaaaaaaaaaagaadcfaaaaaaaaiaaaaaaaeahaaaakaaaaaiaceeaamcaaaacflaaadmaaaahadfaaaakdaaaaadacaaaaakfaaaaaaahmaaaaaafaaaajacamaaafaaaafamadaagaleaaadaamdalmaaalcacamamaaegaaaadmafaaaaaahacfaaaaafckaaaaaaaaiaaaaaaaaeeaagdaeamaadaaddaaaaecaafcaaaaiaeaaaaaamaamcmaaaalaaaaaaaaaalmaaaaaaecaahaimadjaaeaagagaagaaaaaaaeaaiaaaaahaeaacfaaaaaamiajdaaaaaaahahkfadeaaacadaaaaaaaaaaaaaaaaaamaaaaaaaaaaaaaaadjaafkaaahacaaaakmaaaacaaaakaa';
+function balance(out, n) {
+  const k = n === 738 ? 6 : BAL_T.charCodeAt(n) - 97;   /* 738 measured only 1.5 dB over; the owner named it, so 3 dB */ if (!(k > 0)) return; const b = [k * 0.25, k * 0.25];
+  const d = Math.pow(10, b[0] / 20), t = Math.pow(10, -b[1] / 20), L = (out.dmix && out.dmix.lvl) || [1, 1, 1, 1];
+  out.dmix = { ...out.dmix, lvl: L.map(x => x * d) };
+  out.vmix = Object.fromEntries(out.voices.map(v => [v, { ...(out.vmix || {})[v], lvl: (((out.vmix || {})[v] || {}).lvl || 1) * t }]));
+  if (out.seq) out.seq = { ...out.seq, lvl: (out.seq.lvl || 1) * t };
+}
 export function makeMap(n) {
   const out = gen(n), o = DRUM_SWAP[n];
   if (o != null) { const m = gen(o); for (const k of DRUM_KEYS) out[k] = m[k]; out.dn = o; out.dDens = m.density / out.density; }
+  balance(out, n);
   return out;
 }
 // Dorian (2) and Mixolydian (5) are no longer offered (v51): pieces saved in them play in Minor and Major
 export function applyKeyScale() { if (score.scale === 2) score.scale = 1; else if (score.scale === 5) score.scale = 0; MAP.root = score.key; MAP.scale = SCALE_DEFS[score.scale]; }
 export let MAP = makeMap(score.map);
+// v57 (MAP.csnd maps): the drum and synth settings as the drawing has moved them (set by arrange(); null elsewhere)
+export let SND = null;
+export const setSnd = s => { SND = s; };
 export function useMap(n) { MAP = makeMap(n); }
 applyKeyScale();
