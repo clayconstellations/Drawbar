@@ -104,9 +104,9 @@ export function syncUI() {
     $('optGroup').hidden = false; $('optGroup').classList.toggle('empty', !kind);
     if (kind) {
       if (seg.dataset.kind !== kind) { seg.dataset.kind = kind; seg.innerHTML = (O.shapes || []).map(([v, name, svg]) => `<button data-v="${v}" aria-label="${name}" title="${name}">${svg}</button>`).join(''); seg.hidden = !O.shapes; $('ptVaryL').textContent = O.vary; $('ptVary').setAttribute('aria-label', O.vary); $('optTitle').textContent = O.title; }
-      $('ptKnobs').hidden = !O.knobs; $('ptVaryW').hidden = !!O.knobs; if (O.knobs) seg.hidden = true;
+      $('ptKnobs').hidden = !O.knobs; $('ptVaryW').hidden = true;   /* v60: Variety, Churn and Roughness are no longer offered: they stay at their defaults */ if (O.knobs) seg.hidden = true;
       for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.v === o.shape));
-      if (O.knobs) tubeKnobs.forEach(k => k.draw()); else ptKnob.draw();
+      if (O.knobs) tubeKnobs.forEach(k => k.draw());
     } }
   $('keySel').value = score.key; $('scaleSel').value = score.scale; syncPicks();
   for (const b of $('fxSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === score.fx));
@@ -156,7 +156,7 @@ export function syncUI() {
   // Size keeps its corner (bottom left) in every pattern (v39: in the plain canvas it used to sit top left). The top
   // left corner is then free there.
   $('pk3w').hidden = false; $('pk1w').hidden = free;
-  $('pk4w').hidden = !w.tools.includes('loop');   // Rate sits with the drawing tools, in every pattern (v40)
+  $('pk4w').hidden = true;   // v60: the Rate knob is no longer offered
   pk1.draw(); pk2.draw(); pk3.draw(); pk4.draw(); for (const key in mixKnobs) mixKnobs[key].draw();
   drawSizeBar(); syncSound(); syncMod(); syncTracks();
 }

@@ -188,7 +188,7 @@ export function arrange() {
   FX.forEach((e, i) => amt[e] = MAP.fx.includes(e) ? 0.2 + 0.7 * th(g[5 + i]) : 0);
   // v57 (maps 924, 280, MAP.cfx): things on the canvas bring in effects the map does not have, up to a modest amount
   if (MAP.cfx && !world().legacy) for (const [e, i, mx] of MAP.cfx) amt[e] = Math.max(amt[e], mx * clamp((f[i] - 0.25) / 0.6, 0, 1));
-  setSnd(MAP.csnd && !world().legacy && n ? canvasSound(f) : null);
+  setSnd(MAP.csnd && !world().legacy && n ? canvasSound([f[0], f[1], f[2], f[3], f[4], S.reduce((a, s) => a + s._f[3], 0) / n, S.reduce((a, s) => a + s._f[6], 0) / n, f[7], f[8]]) : null);   // v60: bends and brush size in place of Mirror and the share of moving strokes, which hardly ever change
 
   const statics = S.filter(s => TOOL[s.tool].kind === 'static');
   const recOf = s => n > 1 ? S.indexOf(s) / (n - 1) : 1;
@@ -575,6 +575,7 @@ export function buildBass(S, P, drums, B = MAP.bass) {
     if (steps.length < 2) { const k = clamp(2 + Math.round(src[0]._len * 1.5), 2, 6), rot = Math.round(strokePhase(src[0]) * 8) * 2; steps = []; for (let st = 0; st < 32; st++) if (euclid(k, 32, st, rot)) steps.push(st); }
     // v59 (map 364, B.syn): a syncopated sub: on a 3/16 pulse, the drawing picking which of its steps sound
     if (B.syn) { const rot = Math.round(strokePhase(src[0]) * 3); steps = [0]; for (let st = 1; st < 32; st++) if (mod(st - rot, 3) === 0 && st % 4 !== 0 && hashFrac(sig, st, 0x67) < 0.6) steps.push(st); }
+    if (B.half && steps.length > 1) steps = steps.filter((_, j) => j % 2 === 0);   // v60 (map 167): every other note of the pattern
     if (B.follow) steps = [...new Set([0, 16, ...steps])].sort((a, b) => a - b);   // v57 (map 726): a note on every bar, always the chord's root
     steps.forEach((st, j) => {
       const gap = mod(steps[(j + 1) % steps.length] - st - 1, 32) + 1, bar = st >> 4, deg = d => d === steps[0] || B.follow ? 0 : B.pool[Math.min(B.pool.length - 1, Math.floor(C[d >> 4]((d % 16) / 16 * B.cyc + 0.02) * B.pool.length))];   // the first note is always the key note
@@ -725,7 +726,8 @@ function handBass(HC, S, P, drums, B) {
   const pSec = HC.base === 'beat' ? HC.period * 60 / score.tempo : HC.period, s16 = 15 / score.tempo / pSec, ev = [];
   const kicks = B.kind === 'sub' && drums && drums.hand ? drums.events.filter(e => e.piece === 0) : [];
   const k = B.kind === 'sub' ? clamp(2 + Math.round(src[0]._len * 1.5), 2, 6) / 2 : B.kind === 'pad' ? clamp(B.n + (S.length > 6 ? 1 : 0), 1, 4) / 2 : clamp(Math.round((B.k * (0.6 + 0.5 * Math.min(P.dens, 1)) + S.length % 3) * (0.45 + 0.55 * LT)), Math.round(2 + 3 * LT), 14);
-  const list = (kicks.length >= 2 ? kicks.map(e => ({ ...e })) : handPick(HC, src, k * HC.bars)).sort((a, b) => a.ph - b.ph), U = handU(list);
+  let list = (kicks.length >= 2 ? kicks.map(e => ({ ...e })) : handPick(HC, src, k * HC.bars)).sort((a, b) => a.ph - b.ph); if (B.half && list.length > 1) list = list.filter((_, j) => j % 2 === 0);
+  const U = handU(list);
   list.forEach((c, j) => {
     const gap = list.length > 1 ? mod(list[(j + 1) % list.length].ph - c.ph, 1) || 1 : 1, u = U(c), nx = list[(j + 1) % list.length];
     if (B.kind === 'acid') { const dg = x => Math.round(U(x) * B.span), slide = gap < 3 * s16 && hashFrac(sig, j, 0x63) < B.slideP, acc = hashFrac(sig, j, 0x62) < B.accP;
@@ -747,18 +749,24 @@ function handSeq(HC, S, P) {
 // v57, a test in five maps (MAP.csnd): every drum and synth setting except level follows the drawing. Each setting
 // reads one of the nine aspects of the canvas (which one and which way round per map and setting) and moves about its
 // own value in the map: times, pitches and amounts by up to about an octave either way, shares (0 to 1) by up to 0.5.
+// The range each aspect really covers in ordinary drawings: strokes, amount of line, height, spread of heights, amount of
+// pattern, bends, brush size, how alike the colours are, speed of the hand
+const CS_R = [[0.07, 0.6], [0.03, 0.5], [0.3, 0.7], [0, 0.6], [0.2, 0.8], [0.05, 0.6], [0.1, 0.7], [0.4, 1], [0.1, 0.7]];
 function canvasSound(f) {
   let i = 0;
-  const x = () => { const h = hash32(MAP.n, 0x5e4e, i++); return (f[h % 9] - 0.4) * ((h >>> 8) & 1 ? 1 : -1); };
-  const X = (v, lo = 0, hi = 1e9) => clamp(v * Math.pow(2, 1.6 * x()), lo, hi), U = v => clamp(v + 0.8 * x(), 0, 1);
+  // v60: deeper. Each aspect of the canvas is first stretched over the range ordinary drawings really give (CS_R: an
+  // aspect at the low end of its range reads 0, at the high end 1), so a setting now travels its whole way: up to two
+  // octaves either side of the map's own value (it was about a third of an octave in practice), or the whole range.
+  const x = () => { const h = hash32(MAP.n, 0x5e4e, i++), k = h % 9, R = CS_R[k]; return (clamp((f[k] - R[0]) / (R[1] - R[0]), 0, 1) - 0.5) * ((h >>> 8) & 1 ? 2 : -2); };
+  const X = (v, lo = 0, hi = 1e9) => clamp(v * Math.pow(2, 2 * x()), lo, hi), U = v => clamp(v + x(), 0, 1);
   const d = MAP.dr, y = MAP.syn, b = MAP.bass, q = MAP.seq;
-  return {
+  return { f,
     dr: { ...d, kick: { ...d.kick, mul: X(d.kick.mul, 1.5, 6), sweep: X(d.kick.sweep, 0.015, 0.16), dec: X(d.kick.dec, 0.12, 0.9), click: X(d.kick.click, 0, 0.5) },
       snare: { ...d.snare, tone: U(d.snare.tone), toneDec: X(d.snare.toneDec, 0.03, 0.3), nDec: X(d.snare.nDec, 0.04, 0.4), nFreq: X(d.snare.nFreq, 700, 6500), nQ: X(d.snare.nQ, 0.4, 3), snap: U(d.snare.snap), rim: U(d.snare.rim), beef: U(d.snare.beef), lp: X(d.snare.lp, 1400, 7000) },
       hat: { ...d.hat, metal: U(d.hat.metal), freq: X(d.hat.freq, 3500, 12000), q: X(d.hat.q, 0.4, 3.5), dec: X(d.hat.dec, 0.015, 0.16), open: X(d.hat.open, 0.1, 0.6) } },
     syn: { ...y, index: X(y.index, 0.4, 6), idxDec: X(y.idxDec, 0.05, 1.5), sus: U(y.sus), att: X(y.att, 0.002, 0.25), hold: U(y.hold), rel: X(y.rel, 0.15, 1.6), dec: X(y.dec, 0.4, 3.2), damp: U(y.damp), morph: X(y.morph, 0.15, 1.6), detune: X(y.detune, 1, 16) },
     bass: !b ? null : b.kind === 'sub' ? { ...b, dec: X(b.dec, 0.2, 1), punch: X(b.punch, 0.1, 1.4) } : b.kind === 'pad' ? { ...b, att: X(b.att, 0.15, 1.4), rel: X(b.rel, 0.4, 2.2), cut: X(b.cut, 120, 700), det: X(b.det, 3, 26), res: X(b.res, 0.5, 5) }
-      : { ...b, res: X(b.res, 2, 16), envAmt: X(b.envAmt, 1, 5), dec: X(b.dec, 0.05, 0.4), gate: clamp(b.gate + 0.4 * x(), 0.3, 0.95) },
+      : { ...b, res: X(b.res, 2, 16), envAmt: X(b.envAmt, 1, 5), dec: X(b.dec, 0.05, 0.4), gate: clamp(b.gate + 0.3 * x(), 0.3, 0.95) },
     seq: q ? { ...q, dec: X(q.dec, 0.04, 0.3), index: X(q.index, 0.6, 7), res: X(q.res, 1.5, 10) } : null,
   };
 }

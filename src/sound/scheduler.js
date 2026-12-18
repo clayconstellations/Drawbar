@@ -184,6 +184,7 @@ export function scheduleTexture(S0, S1) {
 // Glitch (vibe): now and then, on a beat, the last sliver of sound is caught and repeated for a beat or so while the
 // voices themselves duck. A delay line always holds the last slice; closing its input and opening its feedback loops it.
 let glDone = -1, glLast = 0;
+export const glSlice = G => world().legacy ? G.slice : Math.max(G.slice, 0.125);   // v60: no sixty-fourth note slices
 export function scheduleGlitch(B0, B1) {
   const G = MAP.vibe && MAP.vibe.glitch;
   if (B0 < glLast) glDone = -1;
@@ -197,10 +198,30 @@ export function scheduleGlitch(B0, B1) {
     if (t0 < actx.currentTime) continue;
     N.glIn.gain.setValueAtTime(0, t0); N.glFb.gain.setValueAtTime(0.97, t0);
     N.glWet.gain.setValueAtTime(0, t0); N.glWet.gain.linearRampToValueAtTime(0.7, t0 + 0.004);
+    // v60: as on the drums, the loop jumps where the slice's end meets its start, so the repeats dip to nothing for a few milliseconds across every join
+    { const sl = glSlice(G) * 60 / score.tempo, dip = Math.min(0.003, sl / 5); for (let tb = t0 + sl; tb < t1 - 0.006 - 2 * dip; tb += sl) { N.glWet.gain.setValueAtTime(0.7, tb - dip); N.glWet.gain.linearRampToValueAtTime(0, tb); N.glWet.gain.linearRampToValueAtTime(0.7, tb + dip); } }
     N.vibeDry.gain.setValueAtTime(0.7, t0); N.vibeDry.gain.linearRampToValueAtTime(0.12, t0 + 0.004);
     N.glIn.gain.setValueAtTime(1, t1); N.glFb.gain.setValueAtTime(0, t1);
     N.glWet.gain.setValueAtTime(0.7, t1 - 0.006); N.glWet.gain.linearRampToValueAtTime(0, t1);
     N.vibeDry.gain.setValueAtTime(0.12, t1 - 0.006); N.vibeDry.gain.linearRampToValueAtTime(0.7, t1);
+  }
+}
+// Spectral thinning (v60, MAP.sthin: a test in some maps): its amount and tilt move on slow waves, set once a beat, a
+// pure function of the beat. Two waves of unrelated lengths make the amount; a third, slower, leans it to highs or lows.
+let thDone = -1, thLast = 0;
+export function scheduleThin(B0, B1) {
+  if (B0 < thLast) thDone = -1;
+  thLast = B0;
+  const C = MAP.sthin, nd = C && (C.on === 'drums' ? N.cxD : N.cxT);
+  if (world().legacy || !nd) return;
+  const n = MAP.n, bs = 60 / score.tempo, p = C.bars * 4, w = (k, per, i) => Math.sin(Math.PI * 2 * (k / per + hashFrac(n, i, 0x5e53)));
+  for (let k = Math.ceil(B0); k < B1; k++) {
+    if (k <= thDone) continue;
+    thDone = k;
+    const t = secAt(k) + pausedTotal - audioOffset;
+    if (t < actx.currentTime) continue;
+    nd.parameters.get('amt').setTargetAtTime(clamp(C.amt + C.depth * (0.65 * w(k, p, 0) + 0.35 * w(k, p * 0.31, 1)), 0.04, 0.97), t, bs * 0.5);
+    nd.parameters.get('tilt').setTargetAtTime(C.tilt * w(k, p * 1.7, 2), t, bs * 0.5);
   }
 }
 // Drum stutter (v58, a test in five maps: MAP.dstut): now and then the last slice of the drum bus is caught in a short
@@ -209,7 +230,7 @@ export function scheduleGlitch(B0, B1) {
 // sixty-fourth note to half the instance. Clicks: the loop jumps where the slice's end meets its start, so the
 // repeats dip to nothing for a few milliseconds across every join, and the drums fade out and in over 6 ms.
 let dsDone = -1, dsLast = 0;
-const DS_LEN = [0.25, 0.5, 0.75, 1], DS_SL = [1 / 16, 1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2];
+const DS_LEN = [0.25, 0.5, 0.75, 1], DS_SL = [1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2];   // v60: the sixty-fourth note slice is gone (the fastest is a sixteenth-note triplet's half)
 export function scheduleDrumStutter(B0, B1) {
   const G = MAP.dstut;
   if (B0 < dsLast) dsDone = -1;
@@ -252,7 +273,7 @@ export function schedule() {
   if (S1 <= S0) return;
   const B0 = beatAt(S0), B1 = beatAt(S1);
   scheduleGrains(S0, S1); scheduleTexture(S0, S1); scheduleGlitch(B0, B1);
-  scheduleWarp(B0, B1); scheduleFxMod(B0, B1); scheduleDrumStutter(B0, B1);
+  scheduleWarp(B0, B1); scheduleFxMod(B0, B1); scheduleDrumStutter(B0, B1); scheduleThin(B0, B1);
   midiClock(B0, B1, b => secAt(b) + pausedTotal - audioOffset); midiKnobs();
   const VY = world().legacy ? null : MAP.vary, ER = world().legacy ? null : MAP.erratic;
   LANES.forEach((lane, li) => {

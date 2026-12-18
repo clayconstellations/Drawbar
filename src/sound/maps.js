@@ -275,7 +275,7 @@ function gen(n) {
     out.swell = { ...(out.swell || SW('rev')), every: 2, count: 2 }; out.swells = three.map((_, i) => three[(i + (h >>> 4)) % 3]); }
   if (n === 305) { out.dmix = { lvl: [1.26, 1.26, 1.26, 1.26] };   /* v58: drums 1 dB back down */ out.bass = { ...out.bass, lvl: 1.41 }; }   // drums and bass 3 dB up
   // clean: no distortion or crush anywhere (saturation, the lossy stage, drive on drums and bass)
-  if ([18, 327, 253, 717, 503, 214, 560, 473, 895].includes(n)) { out.clean = true; out.vibe = { ...out.vibe, sat: 0, lossy: 0 }; if (out.lush) out.lush = { ...out.lush, lossy: 0 };
+  if ([18, 327, 253, 717, 503, 214, 560, 473, 895, 946, 612, 493].includes(n)) { out.clean = true; out.vibe = { ...out.vibe, sat: 0, lossy: 0 }; if (out.lush) out.lush = { ...out.lush, lossy: 0 };
     out.dr = { ...out.dr, drive: 0, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } };
     if (out.bass) out.bass = { ...out.bass, drive: Math.min(out.bass.drive ?? 0, 0.05), ...(out.bass.pal ? { pal: { ...out.bass.pal, dist: 0, src: out.bass.pal.src === 'fold' ? 'triangle' : out.bass.pal.src } } : {}) }; }
   if (n === 787) { out.poly = true; out.mono = true; }   // voices on cycles of their own length, one note at a time each
@@ -292,7 +292,7 @@ function gen(n) {
   if (n === 924) out.cfx = [['shimmer', 7, 0.3], ['delay', 1, 0.3], ['smear', 3, 0.3]];
   if (n === 280) out.cfx = [['shimmer', 7, 0.3], ['granular', 1, 0.35], ['tremolo', 8, 0.3]];
   // csnd: a test in five maps: every drum and synth setting except level follows the drawing (canvasSound in arranger.js)
-  if ([322, 5, 311, 253, 744].includes(n)) out.csnd = true;
+  if ([322, 5, 311, 253, 744, /* v60: ten more */ 8, 34, 166, 172, 321, 374, 485, 551, 684, 818].includes(n)) out.csnd = true;
   // spaces: maps set up like 744 (four line voices and nothing else tonal): sections where the synths leave space
   // ----- v58. One-map changes asked for by the owner, and two rules.
   const dl = (k, sn, h, pc) => { const L = (out.dmix && out.dmix.lvl) || [1, 1, 1, 1]; out.dmix = { ...out.dmix, lvl: [L[0] * k, L[1] * sn, L[2] * h, L[3] * pc] }; };
@@ -337,16 +337,33 @@ function gen(n) {
   if (n === 787) { out.swell = SW('rev', { every: 2, count: 2 }); out.swells = [SW('rev', { lvl: 0.9 }), SW('synth', { lvl: 0.7, notes: 2, bend: 7 }), SW('dly', { lvl: 0.9, ott: 0.3 })]; }
   // 364: a syncopated 808 (a sub on a 3/16 pulse picked over by the drawing), heard dry although the map's synths are not
   if (n === 364) { out.bass = subB({ syn: 2, glide: 1, hold: 5 }); out.ghostBass = true; }
-  // 747: hard-hitting drums: more drive, a kick with more click and length, kick and snare 3.5 dB up, an open drum bus
-  if (n === 747) { out.dr = { ...out.dr, drive: 0.5, busLP: 8000, kick: { ...out.dr.kick, drive: 0.7, click: 0.6, dec: Math.max(out.dr.kick.dec, 0.45) } }; dl(1.5, 1.5, 1.1, 1.1); }
   if ([983, 726, 58, 11].includes(n)) out.dr = { ...out.dr, busLP: clamp(out.dr.busLP * 2.2, 8000, 12000) };   // drums were too dark
   if (n === 789 || n === 853) out.dcap = 0.55;   // the synth lines never get as busy (a ceiling on their density)
-  // codec: the codec effect (sound/codec-worklet.js), a test: on the drums in three maps of different kits, and on one
-  // tone part in others, two maps per kind of voice (on: an instrument, 'bass' or 'seq'; amt: how starved)
-  { const CX = { 128: ['drums', 0.55], 118: ['drums', 0.7], 123: ['drums', 0.4], 100: ['piano', 0.6], 101: ['piano', 0.4], 105: ['pluck', 0.6], 106: ['pluck', 0.4], 103: ['wave', 0.6], 104: ['wave', 0.4],
-      102: ['bell', 0.6], 108: ['bell', 0.4], 112: ['glass', 0.6], 113: ['glass', 0.4], 107: ['wood', 0.6], 111: ['wood', 0.4], 129: ['pad', 0.6], 137: ['pad', 0.4], 109: ['fm', 0.6], 117: ['fm', 0.4],
-      110: ['add', 0.6], 115: ['add', 0.4], 116: ['wt', 0.6], 120: ['wt', 0.4], 114: ['bass', 0.6], 154: ['bass', 0.5], 119: ['seq', 0.6], 122: ['seq', 0.4] };
-    if (CX[n]) out.codec = { on: CX[n][0], amt: CX[n][1] }; }
+  // ----- v60
+  // sthin: spectral thinning after the owner's Relay and Prism prototypes (sound/thin-worklet.js), its amount and tilt
+  // moving on slow waves; a test: on the drums in three maps of different kits, and on one tone part in others, two maps
+  // per kind of voice (on: an instrument, 'bass' or 'seq'; amt: where the amount rests; depth: how far it swings;
+  // bars: the length of the main wave; tilt: how far it leans to highs and lows)
+  { const CX = { 128: ['drums', 0.6], 118: ['drums', 0.75], 123: ['drums', 0.45], 100: ['piano', 0.7], 101: ['piano', 0.5], 105: ['pluck', 0.7], 106: ['pluck', 0.5], 103: ['wave', 0.7], 104: ['wave', 0.5],
+      102: ['bell', 0.7], 108: ['bell', 0.5], 112: ['glass', 0.7], 113: ['glass', 0.5], 107: ['wood', 0.7], 111: ['wood', 0.5], 129: ['pad', 0.7], 137: ['pad', 0.5], 109: ['fm', 0.7], 117: ['fm', 0.5],
+      110: ['add', 0.7], 115: ['add', 0.5], 116: ['wt', 0.7], 120: ['wt', 0.5], 114: ['bass', 0.6], 154: ['bass', 0.55], 119: ['seq', 0.7], 122: ['seq', 0.5] };
+    if (CX[n]) { const h = hash32(n, 0x5e53); out.sthin = { on: CX[n][0], amt: CX[n][1], depth: 0.28, bars: [3, 5, 7, 11][h % 4], tilt: 0.3 + 0.4 * ((h >>> 4) % 8) / 7 }; } }
+  if (n === 167) out.bass = { ...out.bass, half: true };   // its sub plays every other note of its pattern
+  // Reverb. revLp darker still in 442; 801 and the maps like it (a clap snare with a bright noise band and an open drum
+  // bus, sent to the bigger room) get the dark return too. 364: less of it and shorter (revShort: a 1.2 s room in place
+  // of the 3.2 s one; revAmt: a factor on the drawing's reverb amount), a smaller room on the drums, quieter throws
+  if (n === 442) out.revLp = 1500;
+  if (out.dfx.room > 0 && out.kit !== 'acoustic' && out.dr.snare.claps >= 3 && out.dr.snare.nFreq >= 2500 && out.dr.busLP >= 5500 && !out.revLp) out.revLp = 2600;   // 271, 558, 801, 848, 924
+  if (n === 364) { out.revShort = true; out.revAmt = 0.55; out.dfx = { ...out.dfx, room: 0.06 }; out.swells = out.swells.map(w => w.kind === 'rev' ? { ...w, lvl: w.lvl * 0.7 } : w); }
+  // 745: snappy drums (short, bright, a single crack in place of the clap), and the acid and the other synths take turns
+  if (n === 745) { out.solo = { slots: [4, 8] };
+    out.dr = { ...out.dr, kick: { ...out.dr.kick, dec: 0.24, click: 0.45, sweep: 0.03 }, snare: { ...out.dr.snare, claps: 1, nDec: 0.1, toneDec: 0.06, nFreq: 2700, lp: 6000, snap: 1, dust: 0.2 }, hat: { ...out.dr.hat, dec: 0.03 } }; }
+  // 747: no acid; a light kit (little drive, short kick and snare, lower levels) that is very busy (sixteenth hats with
+  // ratchets, four kicks a bar at least, ghost snares on the 3/16 pulse and beside the main hits, twice the hit allowance)
+  if (n === 747) { out.bass = null; out.lean = false;
+    out.dr = { ...out.dr, drive: 0.08, busLP: 9000, kick: { ...out.dr.kick, drive: 0.05, dec: 0.2, click: 0.3 }, snare: { ...out.dr.snare, nDec: 0.09, toneDec: 0.05, dust: 0.1 }, hat: { ...out.dr.hat, dec: 0.03, open: 0.14 } };
+    out.dx = { ...out.dx, hatK: 16, ratchet: 2, ratchetP: 0.3 }; out.kickK = 4; out.dDens = 2; out.snare = { g316: 2, gp: 0.85, adj: 2, brk: null, bi: -1 }; dl(0.75, 0.75, 0.9, 0.9); }
+  if ([58, 560, 252].includes(n)) { dl(1.33, 1.33, 1.33, 1.33); tn(0.71); }   // by ear: drums 2.5 dB up, everything tonal 3 dB down
   out.spaces = !!out.synco || (!out.bass && !out.seq && !out.chords && !out.phr && !out.ghost);
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;
@@ -366,10 +383,17 @@ function balance(out, n) {
   out.vmix = Object.fromEntries(out.voices.map(v => [v, { ...(out.vmix || {})[v], lvl: (((out.vmix || {})[v] || {}).lvl || 1) * t }]));
   if (out.seq) out.seq = { ...out.seq, lvl: (out.seq.lvl || 1) * t };
 }
+// v60: acid lines that sat far over their drums (measured: twelve acid notes against the map's drum pattern, with the
+// filter at rest and at both ends of its travel; acid minus drums, the mean of "at rest" and "at its loudest", each
+// against its median over the 185 acid maps: -7.1 and -6.2 dB). A map 2 dB or more over gets 0.75 times its excess
+// plus 1 dB off the acid, 6 dB at most (50 maps). 517, 323 and 451, named by the owner, were 3.9, 1.2 and 1.6 dB
+// over: 4.5, 3 and 3 dB off. dB down per map:
+const ACID_T = {13: 3, 23: 4, 44: 5, 57: 3, 111: 3, 116: 3.5, 205: 4.5, 279: 4.5, 296: 4, 320: 3.5, 323: 3, 333: 4, 361: 6, 370: 2.5, 385: 3, 387: 4, 436: 4, 451: 3, 462: 4, 463: 2.5, 466: 3.5, 490: 4, 516: 4.5, 517: 4.5, 530: 3, 580: 5, 621: 6, 641: 2.5, 645: 2.5, 657: 3, 701: 3, 702: 3, 703: 5, 727: 3, 737: 3, 749: 4.5, 752: 3, 778: 2.5, 811: 3, 831: 3, 841: 4.5, 868: 3.5, 872: 3.5, 904: 3, 905: 4.5, 918: 4.5, 939: 5, 962: 4, 970: 3.5, 974: 4, 984: 3, 989: 5, 991: 4, 997: 3};
 export function makeMap(n) {
   const out = gen(n), o = DRUM_SWAP[n];
   if (o != null) { const m = gen(o); for (const k of DRUM_KEYS) out[k] = m[k]; out.dn = o; out.dDens = m.density / out.density; }
   balance(out, n);
+  if (ACID_T[n] && out.bass && out.bass.kind === 'acid') out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * Math.pow(10, -ACID_T[n] / 20) };
   return out;
 }
 // Dorian (2) and Mixolydian (5) are no longer offered (v51): pieces saved in them play in Minor and Major

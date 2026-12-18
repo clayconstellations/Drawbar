@@ -1,6 +1,6 @@
 // Instruments: voice() (piano, pluck, wave = stroke wavetable, bell, glass, wood, pad) and drumHit() (hand / acoustic / electro / lofi kits)
 import { TAU, clamp, mod, mtof } from '../core/math.js';
-import { actx, adsr, codecIn, driveCurve, env, filt, gain, noiseSrc, osc, panner, swellBus } from './graph.js';
+import { actx, adsr, driveCurve, env, filt, gain, noiseSrc, osc, panner, swellBus, thinIn, thinLate } from './graph.js';
 import { MAP, SND } from './maps.js';
 import { live } from '../core/state.js';
 import { N } from './nodes.js';
@@ -44,6 +44,7 @@ export function strokeWave(s) {
 }
 export function voice(type, f, t, vel, dur, pan, bright, s) {
   const now = actx.currentTime;
+  t = Math.max(now, t - thinLate(type));   // v60: a voice through the spectral thinning starts early by the thinning's lateness
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 48) return;
   const out = gain(1), pn = panner(pan || 0);
@@ -52,7 +53,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
   const X = !world().legacy && MAP.vmix ? MAP.vmix[type] : null;
   if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
   else out.connect(pn);
-  pn.connect(codecIn(type) || N.fam[type].inp);
+  pn.connect(thinIn(type) || N.fam[type].inp);
   if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
   const src = [];
   let end = t + 2;
@@ -269,6 +270,7 @@ function foldCurve(amt) {
 }
 export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c, e }, -1 to 1: where the acid filter sits and how far its envelope reaches, now
   const now = actx.currentTime;
+  t = Math.max(now, t - thinLate('bass'));
   lowEnds = lowEnds.filter(e => e > now);
   if (lowEnds.length > 14) return;
   const src = [], out = gain(B.lvl || 1); out.connect(N.bassIn);
@@ -341,12 +343,13 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
 let seqEnds = [];
 export function seqVoice(Q, hz, t, vel, dur, pan) {
   const now = actx.currentTime;
+  t = Math.max(now, t - thinLate('seq'));
   seqEnds = seqEnds.filter(e => e > now);
   if (seqEnds.length > 14) return;
   while (hz > (Q.type === 'fm' ? 2600 : 1400)) hz /= 2;
   // v50: a square measured 4.5 dB over a saw at the same peak (maps 271, 378), more with a sharp filter
   const src = [], out = gain(Q.lvl || 1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.25 : Q.type === 'square' ? 0.085 / (1 + 0.04 * Math.max(0, Q.res - 4)) : 0.15)   /* v48: the bell-like FM kind 3 dB down (map 349) */   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
-  out.connect(pn).connect(codecIn('seq') || N.linesBus);
+  out.connect(pn).connect(thinIn('seq') || N.linesBus);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.setTargetAtTime(0, t + 0.002 + dur * 0.5, dec / 2);
   g.connect(out);
   if (Q.type === 'fm') {

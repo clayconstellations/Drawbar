@@ -69,5 +69,6 @@ export const optsFor = kind => {
   if (!kind) return null;
   const o = ui.opts[kind] || (ui.opts[kind] = { ...OPTS[kind].def });
   if (kind === 'tube') o.depth = 100;   // v50: the Color knob is gone; the picked colour always shows in full
+  else o.vary = OPTS[kind].def.vary;   // v60: the second control (Variety, Churn, Roughness...) is gone; always the default
   return o;
 };

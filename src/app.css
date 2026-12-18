@@ -679,7 +679,7 @@ html.neu button{background:var(--bg); border-color:transparent !important; borde
 html.neu button:active:not(:disabled), html.neu button[aria-pressed="true"], html.neu button[aria-expanded="true"]{box-shadow:var(--dn)}
 html.neu button:disabled{box-shadow:none}
 html.neu .icon.round{border-radius:50%}
-html.neu .toggle[aria-pressed="true"] svg, html.neu .nav[aria-pressed="true"] svg, html.neu #clipBtn.saved svg{color:var(--ink); filter:var(--glow)}
+html.neu #clipBtn.saved svg{color:var(--ink); filter:var(--glow)}
 html.neu #playBtn:not(.paused){box-shadow:var(--dn)}
 html.neu #playBtn:not(.paused) svg{color:var(--ink); filter:drop-shadow(0 0 4px var(--ink))}
 html.neu .songchip i{background:var(--lo); box-shadow:1px 0 0 var(--hi)}
@@ -687,16 +687,24 @@ html.neu .bpm{background:var(--bg); border-color:transparent; border-radius:12px
 html.neu .bpm.dragging{box-shadow:var(--dn)}
 html.neu #mapInput{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
 /* wells with a raised key for what is chosen */
-html.neu .seg{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
-html.neu .seg button{background:none; box-shadow:none; border-radius:9px; color:var(--muted)}
-html.neu .seg button[aria-pressed="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--up2); text-shadow:0 0 7px var(--ink)}
-html.neu .seg button[aria-pressed="true"] svg{color:var(--ink); filter:var(--glow)}
+/* v60: one rule for everything that can be chosen: a key stands raised; the one chosen is pressed in and lit */
+html.neu button[aria-pressed="true"]{color:var(--fg); text-shadow:0 0 7px var(--ink)}
+html.neu button[aria-pressed="true"] svg{color:var(--ink); filter:var(--glow)}
+html.neu .seg{background:none; border-color:transparent; border-radius:12px; box-shadow:none}
+html.neu .seg button{background:var(--bg); box-shadow:var(--up2); border-radius:9px; color:var(--muted)}
+html.neu .seg button[aria-pressed="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--dn2)}
 html.neu .tool[aria-pressed="true"]{background:var(--bg); color:var(--fg)}
-html.neu .tool[aria-pressed="true"] svg{color:var(--ink); filter:var(--glow)}
-html.neu #swatches:not(.grid9), html.neu #fxSwatches{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
-html.neu .sw{box-shadow:none; background:none}
+/* brushes: each a raised key of its own (drawn inside its cell, so nothing changes size); the one in hand is pressed in
+   and lit, the others are greyed */
+html.neu #swatches:not(.grid9), html.neu #fxSwatches{background:none; border-color:transparent; border-radius:12px; box-shadow:none}
+html.neu .sw{box-shadow:none; background:none; text-shadow:none}
 html.neu #swatches:not(.grid9) .sw, html.neu #fxSwatches .sw{border-radius:9px}
-html.neu #swatches:not(.grid9) .sw[aria-pressed="true"], html.neu #fxSwatches .sw[aria-pressed="true"]{background:var(--bg); box-shadow:var(--up2), inset 0 0 0 2px var(--ink), 0 0 9px -1px var(--ink)}   /* v52: a lit ring in the colour in hand; the raised key alone did not show which brush was picked */
+html.neu #swatches:not(.grid9) .sw::before, html.neu #fxSwatches .sw::before{content:""; display:block; position:absolute; inset:2px; width:auto; background:none; border-radius:8px; box-shadow:1.5px 1.5px 3px var(--lo), -1.5px -1.5px 3px var(--hi)}
+html.neu #swatches:not(.grid9) .sw[aria-pressed="true"], html.neu #fxSwatches .sw[aria-pressed="true"]{background:none; box-shadow:none}
+html.neu #swatches:not(.grid9) .sw[aria-pressed="true"]::before, html.neu #fxSwatches .sw[aria-pressed="true"]::before{box-shadow:inset 2px 2px 4px var(--lo), inset -2px -2px 4px var(--hi)}
+html.neu #swatches:not(.grid9) .sw[aria-pressed="true"]::after, html.neu #fxSwatches .sw[aria-pressed="true"]::after{filter:drop-shadow(0 0 4px var(--ink))}
+html.neu #swatches:not(.grid9) .sw:not([aria-pressed="true"])::after, html.neu #fxSwatches .sw:not([aria-pressed="true"])::after{opacity:.5; filter:grayscale(.75)}
+html.neu #matGroup.solo .sw::before{display:none} html.neu #matGroup.solo .sw::after{opacity:1 !important; filter:none !important}
 html.neu #matGroup.solo #swatches{box-shadow:none} html.neu #matGroup.solo .sw{box-shadow:none}
 html.neu .drawrow .sizedot, html.neu .drawrow .sizedot.dragging{background:var(--bg); border-radius:12px; box-shadow:var(--dn)}
 html.neu #colors{border-radius:12px; box-shadow:1px 1px 1px var(--hi), -1px -1px 1px var(--lo)}
@@ -712,7 +720,7 @@ html.neu .app.visual .stage::before{display:none}
 /* lists, sheets, dialogs: a leaf of the same surface, lifted */
 html.neu .menu, html.neu .worlds, html.neu .songsheet, html.neu .dialog, html.neu .recpill{background:var(--bg); border-color:transparent; box-shadow:8px 8px 18px var(--lo), -5px -5px 14px var(--hi)}
 html.neu .menu button, html.neu .worlds button{background:none; box-shadow:none; border-radius:10px}
-html.neu .menu button[aria-selected="true"], html.neu .worlds button[aria-selected="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--up2); border-radius:10px}
+html.neu .menu button[aria-selected="true"], html.neu .worlds button[aria-selected="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--dn2); border-radius:10px; text-shadow:0 0 7px var(--ink)}
 html.neu .dialog .go{background:var(--bg); color:var(--fg); text-shadow:0 0 8px var(--ink)}
 html.neu .opts button[aria-pressed="true"]{color:var(--fg); text-shadow:0 0 7px var(--ink)}
 html.neu .switch span{background:var(--bg); box-shadow:var(--dn2)}
@@ -726,7 +734,7 @@ html.neu input[type=range]::-moz-range-thumb{background:var(--bg); box-shadow:va
 /* clips */
 html.neu .clips{padding:8px 8px 14px}
 html.neu .clipcard, html.neu .nowbar{background:var(--bg); border-color:transparent; border-radius:14px; box-shadow:var(--up)}
-html.neu .clipcard.playing{box-shadow:var(--dn)}
+html.neu .clipcard.playing{box-shadow:var(--dn), 0 0 9px -2px var(--ink)}
 html.neu .clipcard img{background:#0a0c13}
 html.neu .cbtns .del.armed{background:var(--warn); color:#1a1020; box-shadow:var(--dn2)}
 /* (the tool row and Tubes' preview swatch are no taller than the rows were, so the drawing is the same size in every style) */

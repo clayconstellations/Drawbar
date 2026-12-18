@@ -98,7 +98,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.wet = gain(1); N.wet.connect(N.mix);
   N.revSend = gain(1);
   N.revLP = filt('lowpass', 18000, 0.5);   // v56, MAP.revLp: a darker reverb in a few maps
-  N.revSend.connect(convolver(makeIR(3.2, false, 4242))).connect(N.revLP).connect(gain(0.9)).connect(N.wet);
+  N.revLong = gain(1); N.revSend.connect(N.revLong).connect(convolver(makeIR(3.2, false, 4242))).connect(N.revLP).connect(gain(0.9)).connect(N.wet);   // v60: revLong shuts while a map with a short reverb plays (MAP.revShort)
   N.dlySend = gain(0); N.dly = delay(0.5, 4); N.dlyFilt = filt('lowpass', 3200); N.dlyFb = gain(0.3);
   N.dlySend.connect(N.dly).connect(N.dlyFilt).connect(N.dlyFb).connect(N.dly);
   N.dFbBase = 0.3;
@@ -133,13 +133,15 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.drumIn = gain(0.9); N.drumShape = actx.createWaveShaper(); N.drumShape.oversample = '2x'; N.drumFilt = filt('lowpass', 6000);
   N.drumTrim = gain(1);   // v43: half-way level trim per kit (KIT_TRIM)
   N.dcDry = gain(1); N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(N.dcDry).connect(delay(0.015, 0.1)).connect(N.drumTrim);
-  // v59: the codec effect (sound/codec-worklet.js), one for the drums and one for a tone part, a test in some maps
-  // (MAP.codec = { on, amt }). It is loaded after the rest; until then, and where a browser refuses it, sound passes
-  // as before. The drums' own 15 ms alignment delay is shortened by the codec's lateness, so they stay in time.
+  // v60: spectral thinning (sound/thin-worklet.js), one for the drums and one for a tone part, a test in some maps
+  // (MAP.sthin = { on, amt, depth, bars, tilt }; the scheduler moves amount and tilt: scheduleThin). It is loaded after
+  // the rest; until then, and where a browser refuses it, sound passes as before. It is late by its frame: the drums
+  // use a short frame (512 samples) and their 15 ms alignment delay is shortened to match; a tone part uses a long one
+  // (2048, for sharp partials) and its notes are simply started that much early (thinLate).
   N.dcIn = gain(0); N.cxTIn = gain(1); N.cxTOut = gain(1); N.bassThru = gain(1);
-  if (!ctx && actx.audioWorklet) actx.audioWorklet.addModule(new URL('./codec-worklet.js', import.meta.url)).then(() => {
-    const mk = () => new AudioWorkletNode(actx, 'drawbar-codec', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
-    N.cxD = mk(); N.cxT = mk();
+  if (!ctx && actx.audioWorklet) actx.audioWorklet.addModule(new URL('./thin-worklet.js', import.meta.url)).then(() => {
+    const mk = (n, stab) => new AudioWorkletNode(actx, 'drawbar-thin', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', processorOptions: { N: n, stab } });
+    N.cxD = mk(512, 0.12); N.cxT = mk(2048, 0.4);
     N.drumFilt.connect(N.dcIn).connect(N.cxD).connect(delay(Math.max(0.001, 0.015 - 512 / actx.sampleRate), 0.1)).connect(N.drumTrim);
     N.cxTIn.connect(N.cxT).connect(N.cxTOut);
     applyVibe(0.02);
@@ -220,7 +222,7 @@ export function applyTempoParams(tc = 0.25) {
   const t = actx.currentTime, beat = 60 / score.tempo, barSec = 4 * beat;
   N.dly.delayTime.setTargetAtTime(MAP.delayBeats * beat, t, tc);
   N.tremOsc.frequency.setTargetAtTime(1 / (MAP.tremBeats * beat), t, tc);
-  if (N.glD && MAP.vibe.glitch) N.glD.delayTime.setTargetAtTime(MAP.vibe.glitch.slice * beat, t, 0.02);
+  if (N.glD && MAP.vibe.glitch) N.glD.delayTime.setTargetAtTime((world().legacy ? MAP.vibe.glitch.slice : Math.max(MAP.vibe.glitch.slice, 0.125)) * beat, t, 0.02);
   for (const m of ARR.mods) N.mods[m.target].o.frequency.setTargetAtTime(1 / (m.rateBars * barSec), t, tc);
 }
 export function applyTone(tc) {
@@ -289,15 +291,17 @@ export function vibeOf(V, LU, legacy) {
   if (V.sat > 0 && ly > 0.5) return { V: { ...V, sat: V.sat * 0.4, lossy: V.lossy * 0.35 }, LU: LU && { ...LU, lossy: LU.lossy * 0.35 }, post: 0 };
   return { V, LU, post: 0 };
 }
-let cxOn = null;
-// Where a voice of this kind goes when its map sends it through the codec (v59), or null
-export const codecIn = key => !world().legacy && N.cxT && MAP.codec && MAP.codec.on === key ? N.cxTIn : null;
+let cxOn = null, thinOn = null;
+// Where a voice of this kind goes when its map sends it through the spectral thinning (v60), or null; and how much
+// early its notes must start to land on time
+export const thinIn = key => !world().legacy && N.cxT && MAP.sthin && MAP.sthin.on === key ? N.cxTIn : null;
+export const thinLate = key => thinIn(key) ? 2048 / actx.sampleRate : 0;
 export function applyVibe(tc = 0.25) {
   if (!audioReady || !N.vibeIn) return;
   const V0 = MAP.vibe, t = actx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, t, tc), tg = new Set(V0.targets), LU0 = world().legacy ? null : MAP.lush;
   const { V, LU, post } = vibeOf(V0, LU0, world().legacy);
-  // v59, codec test maps: the drums, or one tone part (an instrument, the bass or the busy synth), go through the codec
-  { const C = world().legacy ? null : MAP.codec, on = C && N.cxT ? C.on : null;
+  // v60, spectral thinning test maps: the drums, or one tone part (an instrument, the bass or the busy synth), go through it
+  { const C = world().legacy ? null : MAP.sthin, on = C && N.cxT ? C.on : null;
     set(N.dcDry.gain, on === 'drums' ? 0 : 1); set(N.dcIn.gain, on === 'drums' ? 1 : 0); set(N.bassThru.gain, on === 'bass' ? 0 : 1);
     if (N.cxT && cxOn !== on) {
       try { N.cxTOut.disconnect(); } catch (e) { /* not connected yet */ }
@@ -305,7 +309,9 @@ export function applyVibe(tc = 0.25) {
       if (on === 'bass') { N.bassIn.connect(N.cxTIn); N.cxTOut.connect(N.bassDry); } else if (on === 'seq') N.cxTOut.connect(N.linesBus); else if (on && N.fam[on]) N.cxTOut.connect(N.fam[on].inp);
       cxOn = on;
     }
-    if (on) (on === 'drums' ? N.cxD : N.cxT).port.postMessage({ amt: C.amt }); }
+    if (on) { const nd = on === 'drums' ? N.cxD : N.cxT; if (thinOn !== MAP.n) { nd.parameters.get('amt').setTargetAtTime(C.amt, t, 0.05); nd.parameters.get('tilt').setTargetAtTime(0, t, 0.05); } }
+    for (const nd of [N.cxD, N.cxT]) if (nd && nd !== (on === 'drums' ? N.cxD : on ? N.cxT : null)) { const pa = nd.parameters.get('amt'); pa.cancelScheduledValues(t); pa.setTargetAtTime(0, t + 0.001, 0.05); }   // the one not in use idles (a wave already scheduled for the next beat is dropped)
+    thinOn = on ? MAP.n : null; }
   for (const f of FAMS) if (f !== 'drums' && f !== 'drones') { const on = tg.has(f) || !!(LU && LU.lossy && LU.all); set(N.fam[f].send.gain, on ? 1 : 0); set(N.fam[f].dry.gain, on ? 0 : 1); }
   set(N.vSat.wet.gain, V.sat * 0.9); set(N.vSat.dry.gain, 1 - V.sat * 0.75);
   set(N.vPh.wet.gain, V.phaser); set(N.phLfo.frequency, V.phRate); set(N.phDepth.gain, V.phBase * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, V.phBase * (1 + i * 0.7)));
@@ -315,7 +321,10 @@ export function applyVibe(tc = 0.25) {
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);
-  { const D = MAP.dfx || {}; set(N.drumDly.gain, Math.min((D.delay || 0) * (!world().legacy && ARR && ARR.P.ddly != null ? ARR.P.ddly : 1), 0.6)); set(N.drumDlyHP.frequency, (!world().legacy && D.hp) || 20); set(N.revLP.frequency, (!world().legacy && MAP.revLp) || 18000); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
+  { const D = MAP.dfx || {}; set(N.drumDly.gain, Math.min((D.delay || 0) * (!world().legacy && ARR && ARR.P.ddly != null ? ARR.P.ddly : 1), 0.6)); set(N.drumDlyHP.frequency, (!world().legacy && D.hp) || 20); set(N.revLP.frequency, (!world().legacy && MAP.revLp) || 18000);
+    { const sh = !world().legacy && !!MAP.revShort;   // v60 (map 364): a 1.2 s room in place of the 3.2 s one, built the first time it is wanted
+      if (sh && !N.revSh) { N.revSh = gain(0); N.revSend.connect(N.revSh).connect(convolver(makeIR(1.2, false, 4343))).connect(N.revLP); }
+      set(N.revLong.gain, sh ? 0 : 1); if (N.revSh) set(N.revSh.gain, sh ? 1 : 0); } set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
   if (N.bassDly) set(N.bassDly.gain, MAP.bass && MAP.bass.kind === 'acid' ? 0.12 : 0);
   { const W = world().legacy ? null : MAP.swell, list = W ? MAP.swells || [W] : [], rev = list.some(w => w.kind === 'rev'), dl = list.find(w => w.kind === 'dly'), thr = rev || !!dl, ghost = !world().legacy && !!MAP.ghost;
     if (thr) swellBus();
@@ -327,7 +336,7 @@ export function applyAudio(tc = 0.25) {
   if (!audioReady || !ARR) return;
   const t = actx.currentTime, A = ARR.amt, P = ARR.P, set = (prm, v) => prm.setTargetAtTime(v, t, tc);
   const warp = !!MAP.warp, LU = world().legacy ? null : MAP.lush, dFb = Math.max(0.2 + A.delay * 0.35, warp ? 0.45 : 0, LU && LU.delay ? LU.fb : 0);   // warp maps: the delay must be there to be bent
-  N._base = { delay: 0.1 + A.delay * 0.45, reverb: P.wet, gran: A.granular * 0.6, shim: A.shimmer * 0.45 };
+  N._base = { delay: 0.1 + A.delay * 0.45, reverb: P.wet * ((!world().legacy && MAP.revAmt) || 1), gran: A.granular * 0.6, shim: A.shimmer * 0.45 };
   set(N.melRev.gain, P.wet);
   set(N.dlySend.gain, Math.max(0.1 + A.delay * 0.45, warp ? 0.32 : 0, LU ? LU.delay : 0)); N.dFbBase = dFb;
   set(N.tremDepth.gain, A.tremolo * 0.6); set(N.trem.gain, 1 - A.tremolo * 0.3);
