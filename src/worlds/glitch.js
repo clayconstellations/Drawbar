@@ -6,7 +6,7 @@
 // Later genres: IDM, experimental, trap.
 export default {
   id: 'glitch', name: 'Glitch',
-  mats: ['Solids', 'Nodes', 'Matrix', 'Scope', 'Scanlines', 'Point cloud', 'Terrain', 'Pixel sort', 'Datamosh', 'Glitch blocks'],   // Matrix is the Code brush
+  mats: ['Terrain', 'Solids', 'Matrix', 'Point cloud', 'Nodes', 'Scope', 'Scanlines', 'Pixel sort', 'Datamosh', 'Glitch blocks'],   // Matrix is the Code brush
   colors: ['#ff2e97', '#4d8bff', '#b6ff1a', '#ff8a2a', '#eef2ff', '#3dff7a', '#ffb000', '#35e6ff', '#ff4258'],
   tools: ['glow', 'loop', 'trace', 'ripple', 'erase'],
   modes: ['free', 'tiles'],

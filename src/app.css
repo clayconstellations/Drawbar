@@ -736,11 +736,16 @@ html.neu .cbtns .del.armed{background:var(--warn); color:#1a1020; box-shadow:var
 
 /* v58: track levels on the Play pane; the map box's own number pad and its down and up buttons; a size control that
    does nothing for the brush in hand is greyed out */
-.trkrow{display:flex; justify-content:center; gap:12px; width:100%}
-.trkrow.none{visibility:hidden}
-.trkrow .kwrap[hidden]{display:none}
+.trkrow{display:flex; justify-content:center; gap:8px; width:100%; flex-wrap:wrap}
+.trkrow .trk{display:flex; flex-direction:column; align-items:center; gap:3px}
+.trkrow .trk[hidden]{display:none}
 .trkrow .kn{width:40px; height:40px} .trkrow .kl{font-size:10px; white-space:nowrap; display:block}
-.app.wide .trkrow{gap:6px} .app.wide .trkrow .kn{width:34px; height:34px}
+.trkrow .ms{display:flex; gap:3px} .trkrow .ms[hidden]{display:none}
+.trkrow .ms button{width:21px; height:22px; padding:0; border-radius:6px; background:var(--raise); border:1px solid var(--line); color:var(--muted); font:inherit; font-size:10px; font-weight:800; line-height:1; cursor:pointer}
+.trkrow .ms button[aria-pressed="true"]{background:var(--fg); color:#161a28; border-color:var(--fg)}
+.app.wide .trkrow{gap:6px 10px}
+html.neu .trkrow .ms button{background:var(--bg); border-color:transparent; box-shadow:var(--up2)}
+html.neu .trkrow .ms button[aria-pressed="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--dn2); text-shadow:0 0 7px var(--ink)}
 .mapstep{display:flex; align-items:center; gap:6px}
 .mapstep button, .mappad button{background:var(--raise); border:1px solid var(--line); border-radius:8px; color:var(--fg); font:inherit; font-weight:700; cursor:pointer}
 .mapstep button{width:34px; height:36px; font-size:18px; line-height:1}

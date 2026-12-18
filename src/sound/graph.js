@@ -1,7 +1,7 @@
 // Audio graph: master bus, compressor, reverb, delay, granular, shimmer, smear, spectral thinning, wobble, tremolo,
 // per-family tone chains, N.wet (Space), N.toneVol / N.drumVol (Level knobs)
 import { TAU, clamp, mtof, mulberry32 } from '../core/math.js';
-import { live, prefs, score } from '../core/state.js';
+import { live, prefs, score, ui } from '../core/state.js';
 import { audioReady } from '../core/transport.js';
 import { ARR } from './arranger.js';
 import { syncDrones } from './drones.js';
@@ -132,7 +132,18 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.drumVol = gain(1); N.drumVol.connect(N.mix);
   N.drumIn = gain(0.9); N.drumShape = actx.createWaveShaper(); N.drumShape.oversample = '2x'; N.drumFilt = filt('lowpass', 6000);
   N.drumTrim = gain(1);   // v43: half-way level trim per kit (KIT_TRIM)
-  N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(delay(0.015, 0.1)).connect(N.drumTrim);
+  N.dcDry = gain(1); N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(N.dcDry).connect(delay(0.015, 0.1)).connect(N.drumTrim);
+  // v59: the codec effect (sound/codec-worklet.js), one for the drums and one for a tone part, a test in some maps
+  // (MAP.codec = { on, amt }). It is loaded after the rest; until then, and where a browser refuses it, sound passes
+  // as before. The drums' own 15 ms alignment delay is shortened by the codec's lateness, so they stay in time.
+  N.dcIn = gain(0); N.cxTIn = gain(1); N.cxTOut = gain(1); N.bassThru = gain(1);
+  if (!ctx && actx.audioWorklet) actx.audioWorklet.addModule(new URL('./codec-worklet.js', import.meta.url)).then(() => {
+    const mk = () => new AudioWorkletNode(actx, 'drawbar-codec', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
+    N.cxD = mk(); N.cxT = mk();
+    N.drumFilt.connect(N.dcIn).connect(N.cxD).connect(delay(Math.max(0.001, 0.015 - 512 / actx.sampleRate), 0.1)).connect(N.drumTrim);
+    N.cxTIn.connect(N.cxT).connect(N.cxTOut);
+    applyVibe(0.02);
+  }).catch(() => { /* no worklets here: the test maps play without the effect */ });
   // v58: the drum stutter (MAP.dstut): a short delay line that always holds the last moment of the drums
   N.drumDry = gain(1); N.drumTrim.connect(N.drumDry).connect(N.drumVol);
   N.dsIn = gain(1); N.dsD = delay(0.25, 1); N.dsFb = gain(0); N.dsWet = gain(0);
@@ -186,7 +197,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   // taken after, it landed 15 ms behind the drums (map 245: a flam). Its gain carries the kit trim and the drums' level.
   N.drumVibe = gain(0); N.drumFilt.connect(N.drumVibe).connect(N.vibeIn);
   // Bass (v42): straight to the mix, so a sub stays dry and solid; an acid line also feeds the map's delay a little
-  N.bassVol = gain(1); N.bassVol.connect(N.mix); N.bassIn = gain(1); N.bassDry = gain(1); N.bassIn.connect(N.bassDry).connect(N.bassVol);
+  N.bassVol = gain(1); N.bassVol.connect(N.mix); N.bassIn = gain(1); N.bassDry = gain(1); N.bassIn.connect(N.bassThru).connect(N.bassDry).connect(N.bassVol);
   N.bassDly = gain(0); N.bassDry.connect(N.bassDly).connect(N.dly);
   N.fam = {};
   for (const f of FAMS) {
@@ -227,8 +238,11 @@ export const toneEnv = f => { const pr = MAP.tone[f]; return pr && pr.m === 'env
 // Space sets how loud the effects are and, a little, how deep they go: longer echoes, a fuller shimmer, a brighter smear
 export const spaceAmt = () => 0.55 + 0.9 * live.space;
 export const volGain = v => Math.pow(v / 80, 2);
-const drumVibeGain = () => ((MAP.dfx || {}).vibe || 0) * Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20) * volGain(prefs.volDrums);
-export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(volGain(prefs.volTones), t, 0.03); N.drumVol.gain.setTargetAtTime(volGain(prefs.volDrums), t, 0.03); N.drumVibe.gain.setTargetAtTime(drumVibeGain(), t, 0.03); if (N.bassVol) N.bassVol.gain.setTargetAtTime(volGain(prefs.volTones) * (world().legacy ? 1 : volGain((prefs.trk || {}).bass ?? 80)), t, 0.03); }
+// v59: the Play pane's mixer: a level, a mute and a solo per track (drums, lead, bass, seq, chord, swell). Mute and
+// solo are for the moment (ui), levels are kept (prefs). Not in the legacy worlds.
+export const trkGain = k => { if (world().legacy) return k === 'drums' ? volGain(prefs.volDrums) : 1; const anyS = Object.values(ui.solo).some(Boolean); return ui.mute[k] || (anyS && !ui.solo[k]) ? 0 : volGain(k === 'drums' ? prefs.volDrums : (prefs.trk || {})[k] ?? 80); };
+const drumVibeGain = () => ((MAP.dfx || {}).vibe || 0) * Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20) * trkGain('drums');
+export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(world().legacy ? volGain(prefs.volTones) : 1, t, 0.03); N.drumVol.gain.setTargetAtTime(trkGain('drums'), t, 0.03); N.drumVibe.gain.setTargetAtTime(drumVibeGain(), t, 0.03); if (N.bassVol) N.bassVol.gain.setTargetAtTime(world().legacy ? volGain(prefs.volTones) : trkGain('bass'), t, 0.03); }
 export function applySpace() {
   if (!audioReady) return;
   const t = actx.currentTime, f = spaceAmt();
@@ -275,10 +289,23 @@ export function vibeOf(V, LU, legacy) {
   if (V.sat > 0 && ly > 0.5) return { V: { ...V, sat: V.sat * 0.4, lossy: V.lossy * 0.35 }, LU: LU && { ...LU, lossy: LU.lossy * 0.35 }, post: 0 };
   return { V, LU, post: 0 };
 }
+let cxOn = null;
+// Where a voice of this kind goes when its map sends it through the codec (v59), or null
+export const codecIn = key => !world().legacy && N.cxT && MAP.codec && MAP.codec.on === key ? N.cxTIn : null;
 export function applyVibe(tc = 0.25) {
   if (!audioReady || !N.vibeIn) return;
   const V0 = MAP.vibe, t = actx.currentTime, set = (prm, v) => prm.setTargetAtTime(v, t, tc), tg = new Set(V0.targets), LU0 = world().legacy ? null : MAP.lush;
   const { V, LU, post } = vibeOf(V0, LU0, world().legacy);
+  // v59, codec test maps: the drums, or one tone part (an instrument, the bass or the busy synth), go through the codec
+  { const C = world().legacy ? null : MAP.codec, on = C && N.cxT ? C.on : null;
+    set(N.dcDry.gain, on === 'drums' ? 0 : 1); set(N.dcIn.gain, on === 'drums' ? 1 : 0); set(N.bassThru.gain, on === 'bass' ? 0 : 1);
+    if (N.cxT && cxOn !== on) {
+      try { N.cxTOut.disconnect(); } catch (e) { /* not connected yet */ }
+      if (cxOn === 'bass') try { N.bassIn.disconnect(N.cxTIn); } catch (e) { /* was not connected */ }
+      if (on === 'bass') { N.bassIn.connect(N.cxTIn); N.cxTOut.connect(N.bassDry); } else if (on === 'seq') N.cxTOut.connect(N.linesBus); else if (on && N.fam[on]) N.cxTOut.connect(N.fam[on].inp);
+      cxOn = on;
+    }
+    if (on) (on === 'drums' ? N.cxD : N.cxT).port.postMessage({ amt: C.amt }); }
   for (const f of FAMS) if (f !== 'drums' && f !== 'drones') { const on = tg.has(f) || !!(LU && LU.lossy && LU.all); set(N.fam[f].send.gain, on ? 1 : 0); set(N.fam[f].dry.gain, on ? 0 : 1); }
   set(N.vSat.wet.gain, V.sat * 0.9); set(N.vSat.dry.gain, 1 - V.sat * 0.75);
   set(N.vPh.wet.gain, V.phaser); set(N.phLfo.frequency, V.phRate); set(N.phDepth.gain, V.phBase * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, V.phBase * (1 + i * 0.7)));
@@ -293,7 +320,7 @@ export function applyVibe(tc = 0.25) {
   { const W = world().legacy ? null : MAP.swell, list = W ? MAP.swells || [W] : [], rev = list.some(w => w.kind === 'rev'), dl = list.find(w => w.kind === 'dly'), thr = rev || !!dl, ghost = !world().legacy && !!MAP.ghost;
     if (thr) swellBus();
     if (N.swIn) { set(N.swSend.gain, thr ? 1 : 0); set(N.swRevIn.gain, rev ? 1 : 0); set(N.swDlyIn.gain, dl ? 1 : 0); if (dl) set(N.swDlyFb.gain, dl.fb); set(N.ghostSend.gain, ghost ? 1 : 0); set(N.vibeSw.gain, thr && !ghost ? 1 : 0); }
-    set(N.dryTone.gain, ghost ? 0 : 1); set(N.bassDry.gain, ghost ? 0 : 1); }
+    set(N.dryTone.gain, ghost ? 0 : 1); set(N.bassDry.gain, ghost && !MAP.ghostBass ? 0 : 1); }
   if (!V.glitch) { set(N.glWet.gain, 0); set(N.glFb.gain, 0); set(N.glIn.gain, 1); set(N.vibeDry.gain, 0.7); }
 }
 export function applyAudio(tc = 0.25) {

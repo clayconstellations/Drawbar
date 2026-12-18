@@ -1,5 +1,5 @@
 // Maps 000-999: seeded per-map choices (effects, mixing matrix W, mod targets, drum kit and params, tone curves, instruments, rotation response)
-import { TAU, hash32, mulberry32 } from '../core/math.js';
+import { TAU, clamp, hash32, mulberry32 } from '../core/math.js';
 import { score } from '../core/state.js';
 import { FAMS, FAMS2, FX, LINE_POOLS, MODT, SCALE_DEFS, SPACE_FX } from './vocab.js';
 
@@ -321,8 +321,32 @@ function gen(n) {
   if (out.chords && out.bass && out.bass.kind === 'acid') { out.bass = subB(); out.bass2 = null; out.lean = false; out.kickFifth = false; }
   // dstut: a stutter on the drums, a test in five maps that have little else in common: on some half beats the last
   // slice of the drum bus is caught and repeated while the drums themselves duck (scheduleDrumStutter)
-  { const DS = { 5: { p: 0.1, slices: [0.25, 0.125], len: [0.5, 1] }, 442: { p: 0.16, slices: [0.125, 0.0625], len: [0.5] }, 12: { p: 0.12, slices: [0.25, 1 / 6], len: [1, 0.5] }, 930: { p: 0.08, slices: [0.125], len: [0.5, 1, 1.5] }, 503: { p: 0.14, slices: [1 / 3, 0.25, 0.125], len: [1] } };
+  { const DS = { 5: { p: 0.06 }, 442: { p: 0.1 }, 12: { p: 0.07 }, 930: { p: 0.05 }, 503: { p: 0.09 } };   // p: the chance per sixteenth (v59: lengths and slices are picked per instance in the scheduler)
     if (DS[n]) out.dstut = DS[n]; }
+  // ----- v59
+  // Levels by ear: the owner found the synths too loud and the drums too quiet in these (no measure I have picks them
+  // out: per-note levels and note load are both ordinary there). Drums 2.5 dB up, everything tonal 3 dB down.
+  const tn = t => { for (const v of out.voices) vm(v, { lvl: (((out.vmix || {})[v] || {}).lvl || 1) * t }); if (out.seq) out.seq = { ...out.seq, lvl: (out.seq.lvl || 1) * t }; if (out.bass) out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * t }; if (out.bass2) out.bass2 = { ...out.bass2, lvl: (out.bass2.lvl || 1) * t }; if (out.chords) out.chords = { ...out.chords, lvl: out.chords.lvl * t }; };
+  if ([789, 745, 725, 605, 670, 571, 325, 726, 6, 253, 738, 473, 214, 597, 895].includes(n)) { dl(1.33, 1.33, 1.33, 1.33); tn(0.71); }
+  if (n === 305) out.dmix = { ...out.dmix, lvl: [1.41, 1.41, 1.41, 1.41] };   // drums back to v57's level
+  if (n === 517) out.solo = { slots: [4, 8] };   // the acid and the other synths take turns
+  // 560: a kick with more treble (the drum bus was shut at 1.8 kHz; more click), hats up, more hat rhythms
+  if (n === 560) { out.dr = { ...out.dr, busLP: 5200, kick: { ...out.dr.kick, click: 0.8, mul: Math.max(out.dr.kick.mul, 3.6) } }; dl(1, 1, 1.5, 1); out.hx = { vary: true, more: true }; }
+  if (n === 496) { dl(1, 1, 1.5, 1); out.hx = { vary: true, more: true }; }
+  if (n === 694) out.chords = null;   // no held chords
+  if (n === 787) { out.swell = SW('rev', { every: 2, count: 2 }); out.swells = [SW('rev', { lvl: 0.9 }), SW('synth', { lvl: 0.7, notes: 2, bend: 7 }), SW('dly', { lvl: 0.9, ott: 0.3 })]; }
+  // 364: a syncopated 808 (a sub on a 3/16 pulse picked over by the drawing), heard dry although the map's synths are not
+  if (n === 364) { out.bass = subB({ syn: 2, glide: 1, hold: 5 }); out.ghostBass = true; }
+  // 747: hard-hitting drums: more drive, a kick with more click and length, kick and snare 3.5 dB up, an open drum bus
+  if (n === 747) { out.dr = { ...out.dr, drive: 0.5, busLP: 8000, kick: { ...out.dr.kick, drive: 0.7, click: 0.6, dec: Math.max(out.dr.kick.dec, 0.45) } }; dl(1.5, 1.5, 1.1, 1.1); }
+  if ([983, 726, 58, 11].includes(n)) out.dr = { ...out.dr, busLP: clamp(out.dr.busLP * 2.2, 8000, 12000) };   // drums were too dark
+  if (n === 789 || n === 853) out.dcap = 0.55;   // the synth lines never get as busy (a ceiling on their density)
+  // codec: the codec effect (sound/codec-worklet.js), a test: on the drums in three maps of different kits, and on one
+  // tone part in others, two maps per kind of voice (on: an instrument, 'bass' or 'seq'; amt: how starved)
+  { const CX = { 128: ['drums', 0.55], 118: ['drums', 0.7], 123: ['drums', 0.4], 100: ['piano', 0.6], 101: ['piano', 0.4], 105: ['pluck', 0.6], 106: ['pluck', 0.4], 103: ['wave', 0.6], 104: ['wave', 0.4],
+      102: ['bell', 0.6], 108: ['bell', 0.4], 112: ['glass', 0.6], 113: ['glass', 0.4], 107: ['wood', 0.6], 111: ['wood', 0.4], 129: ['pad', 0.6], 137: ['pad', 0.4], 109: ['fm', 0.6], 117: ['fm', 0.4],
+      110: ['add', 0.6], 115: ['add', 0.4], 116: ['wt', 0.6], 120: ['wt', 0.4], 114: ['bass', 0.6], 154: ['bass', 0.5], 119: ['seq', 0.6], 122: ['seq', 0.4] };
+    if (CX[n]) out.codec = { on: CX[n][0], amt: CX[n][1] }; }
   out.spaces = !!out.synco || (!out.bass && !out.seq && !out.chords && !out.phr && !out.ghost);
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;

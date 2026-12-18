@@ -5,7 +5,7 @@ import { clamp, fold, hash32, hashFrac, lerp, mod, mtof, mulberry32 } from '../c
 import { live, prefs, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
 import { ARR, LANES, euclid, resting, tubeFeed } from './arranger.js';
-import { actx, spaceAmt, toneEnv, volGain } from './graph.js';
+import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
 import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
 import { MAP, SND } from './maps.js';
 import { N } from './nodes.js';
@@ -42,7 +42,7 @@ function lowClear(mk, t, dur) {
   return null;
 }
 // v58: the Play pane's track levels (prefs.trk; the bass has its own bus, see applyVolumes)
-const trk = k => world().legacy ? 1 : volGain((prefs.trk || {})[k] ?? 80);
+const trk = k => trkGain(k);
 export function playEvent(lane, ev, S) {
   const at = S + pausedTotal - audioOffset;
   if (at < actx.currentTime - 0.02) return;
@@ -203,28 +203,34 @@ export function scheduleGlitch(B0, B1) {
     N.vibeDry.gain.setValueAtTime(0.12, t1 - 0.006); N.vibeDry.gain.linearRampToValueAtTime(0.7, t1);
   }
 }
-// Drum stutter (v58, a test in five maps: MAP.dstut): on some half beats the last slice of the drum bus is caught in a
-// short delay line and repeated, while the drums themselves duck. Seeded by the half beat: the same every time.
+// Drum stutter (v58, a test in five maps: MAP.dstut): now and then the last slice of the drum bus is caught in a short
+// delay line and repeated, while the drums themselves duck. Seeded by the sixteenth it starts on: the same every time.
+// v59: an instance lasts a sixteenth, an eighth, three sixteenths or a quarter note, and the slice is anything from a
+// sixty-fourth note to half the instance. Clicks: the loop jumps where the slice's end meets its start, so the
+// repeats dip to nothing for a few milliseconds across every join, and the drums fade out and in over 6 ms.
 let dsDone = -1, dsLast = 0;
+const DS_LEN = [0.25, 0.5, 0.75, 1], DS_SL = [1 / 16, 1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2];
 export function scheduleDrumStutter(B0, B1) {
   const G = MAP.dstut;
   if (B0 < dsLast) dsDone = -1;
   dsLast = B0;
   if (!G || !N.dsIn || world().legacy) return;
-  for (let k = Math.ceil(B0 * 2); k < B1 * 2; k++) {
+  for (let k = Math.ceil(B0 * 4); k < B1 * 4; k++) {
     if (k <= dsDone) continue;
     if (hashFrac(MAP.n, k, 0x5e50) >= G.p) continue;
-    const len = G.len[Math.floor(hashFrac(MAP.n, k, 0x5e51) * G.len.length)], sl = G.slices[Math.floor(hashFrac(MAP.n, k, 0x5e52) * G.slices.length)] * 60 / score.tempo;
-    dsDone = k + Math.round(len * 2) - 1;
-    const t0 = secAt(k / 2) + pausedTotal - audioOffset, t1 = secAt(k / 2 + len) + pausedTotal - audioOffset;
-    if (t0 < actx.currentTime + 0.01) continue;
-    N.dsD.delayTime.setValueAtTime(clamp(sl, 0.02, 0.9), t0 - 0.005);
+    const len = DS_LEN[Math.floor(hashFrac(MAP.n, k, 0x5e51) * 4)], opts = DS_SL.filter(x => x <= len / 2 + 1e-9), bs = 60 / score.tempo;
+    const sl = clamp(opts[Math.floor(hashFrac(MAP.n, k, 0x5e52) * opts.length)] * bs, 0.012, 0.9);
+    dsDone = k + Math.round(len * 4);   // and a sixteenth's rest before the next
+    const t0 = secAt(k / 4) + pausedTotal - audioOffset, t1 = secAt(k / 4 + len) + pausedTotal - audioOffset, dip = Math.min(0.003, sl / 5);
+    if (t0 < actx.currentTime + 0.015) continue;
+    N.dsD.delayTime.setValueAtTime(sl, t0 - 0.008);
     N.dsIn.gain.setValueAtTime(0, t0); N.dsFb.gain.setValueAtTime(1, t0);
-    N.dsWet.gain.setValueAtTime(0, t0); N.dsWet.gain.linearRampToValueAtTime(1, t0 + 0.003);
-    N.drumDry.gain.setValueAtTime(1, t0); N.drumDry.gain.linearRampToValueAtTime(0, t0 + 0.003);
-    N.dsIn.gain.setValueAtTime(1, t1); N.dsFb.gain.setValueAtTime(0, t1);
-    N.dsWet.gain.setValueAtTime(1, t1 - 0.004); N.dsWet.gain.linearRampToValueAtTime(0, t1);
-    N.drumDry.gain.setValueAtTime(0, t1 - 0.004); N.drumDry.gain.linearRampToValueAtTime(1, t1);
+    N.dsWet.gain.setValueAtTime(0, t0); N.dsWet.gain.linearRampToValueAtTime(1, t0 + dip);
+    for (let tb = t0 + sl; tb < t1 - 2 * dip; tb += sl) { N.dsWet.gain.setValueAtTime(1, tb - dip); N.dsWet.gain.linearRampToValueAtTime(0, tb); N.dsWet.gain.linearRampToValueAtTime(1, tb + dip); }
+    N.dsWet.gain.setValueAtTime(1, t1 - 0.006); N.dsWet.gain.linearRampToValueAtTime(0, t1);
+    N.drumDry.gain.setValueAtTime(1, t0 - 0.003); N.drumDry.gain.linearRampToValueAtTime(0, t0 + 0.003);
+    N.drumDry.gain.setValueAtTime(0, t1 - 0.003); N.drumDry.gain.linearRampToValueAtTime(1, t1 + 0.003);
+    N.dsFb.gain.setValueAtTime(0, t1); N.dsIn.gain.setValueAtTime(0, t1); N.dsIn.gain.linearRampToValueAtTime(1, t1 + 0.004);
   }
 }
 // Would this drum hit sound on turn c? (the gates of the main loop, for a swell asking about its hit)

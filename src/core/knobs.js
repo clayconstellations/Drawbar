@@ -93,7 +93,7 @@ export function initKnobs() {
       color: () => col,
     });
   }
-  for (const [id, key] of [['volTones', 'volTones'], ['volDrums', 'volDrums']]) knob($(id), {
+  for (const [id, key] of [['volDrums', 'volDrums']]) knob($(id), {   // (v59: the Synths level knob is gone)
     range: () => [0, 100], px: 160, def: () => 80, get: () => prefs[key], set: v => { prefs[key] = Math.round(v); applyVolumes(); savePrefs(); },
     fmt: v => Math.round(v), color: () => '#ece8dc',
   });

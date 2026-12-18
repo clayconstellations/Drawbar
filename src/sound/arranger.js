@@ -254,7 +254,7 @@ export function arrange() {
     const bars = base === 'beat' ? period / 4 : period * score.tempo / 240;
     seenPass(cands); effectPass(cands, steps);
     if (hand) HC = { cands: cands.map(c => ({ ...c })), period, base, origin, steps, bars };
-    const r = tonal ? select(cands, BUDGET.lines * P.dens * bars * (MAP.thin && !world().legacy ? MAP.thin : 1), steps, true, clocked, P.swing) : { keep: [], kw: 0, dw: 0 };
+    const r = tonal ? select(cands, BUDGET.lines * (MAP.dcap && !world().legacy ? Math.min(P.dens, MAP.dcap) : P.dens) * bars * (MAP.thin && !world().legacy ? MAP.thin : 1), steps, true, clocked, P.swing) : { keep: [], kw: 0, dw: 0 };
     kept += r.kw; dropped += r.dw;
     if (tonal) lanes.push({ role: 'lines', base, period, origin, events: r.keep, free: score.mode === 'free', ...(MAP.harm && !world().legacy ? { gateBeats: 4 * MAP.harm.bars * MAP.harm.steps.length } : {}) });
   }
@@ -293,7 +293,7 @@ export function arrange() {
       return { sx: pt[0], sy: pt[1], ph: pt[2] / s._dur, h: relH(rawH(pt[0], pt[1])), w: 0.4 + 0.5 * (1 - sn), s, rec, m: false, pan: clamp(pt[0] * zoom, -1, 1) * 0.6 };
     });
     seenPass(cands); effectPass(cands, steps);
-    const r = select(cands, Math.max(3, 8 * P.dens * (MAP.thin && !world().legacy ? MAP.thin : 1)), steps, true, clocked, P.swing);
+    const r = select(cands, Math.max(3, 8 * (MAP.dcap && !world().legacy ? Math.min(P.dens, MAP.dcap) : P.dens) * (MAP.thin && !world().legacy ? MAP.thin : 1)), steps, true, clocked, P.swing);
     kept += r.kw; dropped += r.dw;
     if (kale && C > 1 && C <= 7 && score.spiral < 0.3) {
       // Canon: fainter echoes a fold later, transposed or mirrored
@@ -441,6 +441,8 @@ export function buildDrums(list, P0, solo) {
   if (HX && HX.k16 && (list.length >= 4 || patternAmount() > 0.35)) pcs[2].k = 16;
   if (hxOn && HX.kMin) pcs[2].k = Math.max(pcs[2].k, HX.kMin);
   const HAT_R = [null, st => st % 2 === 0 || st === 15, st => st % 4 >= 2, (st, rot) => mod(st - rot, 3) === 0, st => st % 4 !== 1, (st, rot, sg) => hashFrac(sg, st, 0x92) < 0.8, st => [0, 2, 3, 6, 8, 10, 11, 14].includes(st)];
+  // v59 (maps 560, 496: hx.more): more hat rhythms to pick from
+  const HAT_R2 = [...HAT_R, st => st % 2 === 1, st => st % 4 === 2, st => st % 4 === 0 || st % 4 === 3, st => st % 8 < 3 || st % 8 === 5, st => [0, 3, 6, 8, 11, 14].includes(st), st => st % 6 < 4, st => ![3, 5, 9, 11, 15].includes(st), (st, rot) => mod(st - rot, 5) === 0 || st % 4 === 2];
   // v53, tre maps: kick and snare always on a 3/16 pattern (in place of a breakbeat or the even spread), hats accented on the pulse
   const TRE = legacy || hand || LT < 0.4 ? 0 : MAP.tre;
   if (TRE && !X.kick316) { const h = hash32(DN, 0x5e49, 7); X.kick316 = K316[(h + cnt[0] + cvn) % K316.length]; X.snare316 = S316[((h >>> 8) + cnt[1] + cvn) % S316.length]; pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
@@ -456,7 +458,7 @@ export function buildDrums(list, P0, solo) {
   const ratOut = HX && HX.ratSec ? (() => { const m = hashFrac(tsig, 0x95) < 0.5 ? 8 : 16, a = Math.floor(hashFrac(tsig, 0x96) * 2) * (m / 2); return [m, a, a + m / 2]; })() : null;
   const pattern = (pcs, salt) => {
     const ev = [], mainS = [], tw = TW(salt), pr = PR(salt);
-    const hatR = hxOn && HX.vary ? HAT_R[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_R.length)] : null, dcPer = [6, 10, 12, 20, 28][Math.floor(hashFrac(tsig, salt, 0x93) * 5)], dcPh = hashFrac(tsig, salt, 0x94);
+    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcPer = [6, 10, 12, 20, 28][Math.floor(hashFrac(tsig, salt, 0x93) * 5)], dcPh = hashFrac(tsig, salt, 0x94);
     for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
       const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
       if (!k) return;
@@ -571,6 +573,8 @@ export function buildBass(S, P, drums, B = MAP.bass) {
     // Lands where the kick does (section A of the drum form); without drums, an even spread set by the stroke
     let steps = drums ? [...new Set(drums.events.filter(e => e.piece === 0 && !e.cyc && (!e.sec || e.sec[1] === 0)).map(e => Math.round(e.ph * 32) % 32))].sort((a, b) => a - b) : [];
     if (steps.length < 2) { const k = clamp(2 + Math.round(src[0]._len * 1.5), 2, 6), rot = Math.round(strokePhase(src[0]) * 8) * 2; steps = []; for (let st = 0; st < 32; st++) if (euclid(k, 32, st, rot)) steps.push(st); }
+    // v59 (map 364, B.syn): a syncopated sub: on a 3/16 pulse, the drawing picking which of its steps sound
+    if (B.syn) { const rot = Math.round(strokePhase(src[0]) * 3); steps = [0]; for (let st = 1; st < 32; st++) if (mod(st - rot, 3) === 0 && st % 4 !== 0 && hashFrac(sig, st, 0x67) < 0.6) steps.push(st); }
     if (B.follow) steps = [...new Set([0, 16, ...steps])].sort((a, b) => a - b);   // v57 (map 726): a note on every bar, always the chord's root
     steps.forEach((st, j) => {
       const gap = mod(steps[(j + 1) % steps.length] - st - 1, 32) + 1, bar = st >> 4, deg = d => d === steps[0] || B.follow ? 0 : B.pool[Math.min(B.pool.length - 1, Math.floor(C[d >> 4]((d % 16) / 16 * B.cyc + 0.02) * B.pool.length))];   // the first note is always the key note

@@ -15,6 +15,7 @@ import { audioReady, paused, playing, setPaused, setWantPlay, startAudio, wantPl
 import { MATS, PALETTE } from '../styles/index.js';
 import { accent } from '../worlds/index.js';
 import { switchWorld } from './settings.js';
+import { applyVolumes } from '../sound/graph.js';
 import { TABS, WORLDS, world } from '../worlds/index.js';
 import { colorField } from './colorfield.js';
 import { syncMod } from './modui.js';
@@ -68,9 +69,15 @@ export function openStyles(open) {
 }
 // v58: the track level knobs: only the tracks this map has
 export function syncTracks() {
-  const has = { lead: true, bass: !!(MAP.bass || MAP.bass2), seq: !!MAP.seq, chord: !!MAP.chords, swell: !!(MAP.swell || MAP.swells) };
-  $('trkRow').classList.toggle('none', !!world().legacy);
-  for (const k in has) $('trkW-' + k).hidden = !has[k];
+  const lg = !!world().legacy, has = { drums: true, lead: !lg, bass: !lg && !!(MAP.bass || MAP.bass2), seq: !lg && !!MAP.seq, chord: !lg && !!MAP.chords, swell: !lg && !!(MAP.swell || MAP.swells) };
+  let ch = false;
+  for (const k in has) {
+    $('trkW-' + k).hidden = !has[k];
+    if (!has[k] && (ui.mute[k] || ui.solo[k])) { ui.mute[k] = ui.solo[k] = false; ch = true; }   // a solo on a track this map lacks would silence everything
+    $('trkW-' + k).querySelector('[data-m]').setAttribute('aria-pressed', String(!!ui.mute[k])); $('trkW-' + k).querySelector('[data-s]').setAttribute('aria-pressed', String(!!ui.solo[k]));
+    $('trkW-' + k).querySelector('.ms').hidden = lg;
+  }
+  if (ch) applyVolumes();
 }
 export function syncSound() {
   const on = (playing || (!audioReady && wantPlay)) && !paused;
@@ -91,7 +98,7 @@ export function syncUI() {
   if (noBase && MATS[ui.color].under) ui.color = w.matIdx.find(i => !MATS[i].under);
   for (const i of w.matIdx) if (MATS[i].under) $('sw-' + i).disabled = noBase;
   // Brush options: the shape choices and Variety knob of the brush in hand
-  { const kind = ui.tool === 'erase' ? null : optKind(MATS[ui.color]), O = kind && OPTS[kind], o = optsFor(kind), seg = $('ptShape');
+  { const kind = ui.tool === 'erase' || MATS[ui.color].under ? null : optKind(MATS[ui.color]), O = kind && OPTS[kind], o = optsFor(kind), seg = $('ptShape');
     // In a style with brush options (Glitch) the row keeps its place even when the brush in hand has none,
     // so the brushes above it never move
     $('optGroup').hidden = false; $('optGroup').classList.toggle('empty', !kind);
@@ -206,6 +213,8 @@ export function initControls() {
   $('modeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) change(() => score.mode = v === score.mode ? 'free' : v); });
   $('fxSeg').addEventListener('click', e => { let v = e.target.closest('button')?.dataset.v; if (!v) return; if (v === score.fx) v = v === 'smear' ? 'jitter' : 'smear'; score.fx = v; syncUI(); });   // tapping the one in hand switches (on a phone only that one shows)   // applies to the strokes drawn next
   $('timeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.timing) change(() => score.timing = v); });
+  // v59: mute and solo per track (for the moment only: not saved)
+  $('trkRow').addEventListener('click', e => { const b = e.target.closest('.ms button'); if (!b) return; const m = b.dataset.m, k = m || b.dataset.s, o = m ? ui.mute : ui.solo; o[k] = !o[k]; syncTracks(); applyVolumes(); });
   $('instSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.inst) change(() => score.inst = v); });
   $('mirrorBtn').addEventListener('click', () => change(() => { if (score.mode === 'free') score.fmirror = !score.fmirror; else score.mirror = !score.mirror; }));
   $('rotBtn').addEventListener('click', () => change(() => score.frot = !score.frot));
@@ -245,19 +254,31 @@ export function initControls() {
       if (step) { checkpoint(); setTempo(score.tempo + step); rebuild(); syncUI(); e.preventDefault(); }
     });
   }
-  // v58: the app's own number pad (inputmode="none" keeps the phone's keyboard away), and one map down or up
-  let fresh = false;
+  // v58: the app's own number pad (inputmode="none" keeps the phone's keyboard away), and one map down or up.
+  // v59: the pad no longer leans on the box keeping the focus or on click events (a phone gave it neither, so its
+  // keys did nothing): it acts on the press itself and stays open until OK, three digits, or a touch elsewhere.
+  let fresh = false, padOpen = false;
   const pad = $('mapPad');
-  mapInput.addEventListener('focus', () => { mapInput.select(); fresh = true; pad.hidden = false; });
-  for (const ev of ['pointerdown', 'mousedown', 'touchstart']) pad.addEventListener(ev, e => e.preventDefault(), { passive: false });   // the box keeps the focus
-  pad.addEventListener('click', e => {
+  const closePad = apply => {
+    if (!padOpen) return;
+    padOpen = false; pad.hidden = true;
+    const v = mapInput.value.replace(/\D/g, '');
+    if (apply && v && +v !== score.map && +v <= 999) setMap(+v);
+    mapInput.value = String(score.map).padStart(3, '0'); syncChip();
+    if (document.activeElement === mapInput) mapInput.blur();
+  };
+  mapInput.addEventListener('focus', () => { mapInput.select(); fresh = true; padOpen = true; pad.hidden = false; });
+  pad.addEventListener('pointerdown', e => {
+    e.preventDefault();
     const k = e.target.closest('button')?.dataset.k; if (!k) return;
-    if (k === 'ok') { if (document.activeElement === mapInput) mapInput.blur(); else pad.hidden = true; return; }
+    if (k === 'ok') { closePad(true); return; }
     let v = fresh ? '' : mapInput.value.replace(/\D/g, ''); fresh = false;
     v = k === 'del' ? v.slice(0, -1) : (v + k).slice(0, 3);
     mapInput.value = v;
-    if (v.length === 3) { setMap(+v); if (document.activeElement === mapInput) mapInput.blur(); else pad.hidden = true; }
+    if (v.length === 3) closePad(true);
   });
+  pad.addEventListener('mousedown', e => e.preventDefault());
+  document.addEventListener('pointerdown', e => { if (padOpen && !pad.contains(e.target) && e.target !== mapInput) closePad(true); }, true);
   for (const [id, d] of [['mapDn', -1], ['mapUp', 1]]) $(id).addEventListener('click', () => setMap((score.map + d + 1000) % 1000));
   // The map box can also be dragged, up or right for higher numbers; a plain tap still lets you type
   { let d = null;
@@ -274,11 +295,11 @@ export function initControls() {
     fresh = false;
     const v = mapInput.value.replace(/\D/g, '').slice(0, 3);
     mapInput.value = v;
-    if (v.length === 3) { setMap(+v); mapInput.blur(); }
+    if (v.length === 3) { if (padOpen) closePad(true); else { setMap(+v); mapInput.blur(); } }
   });
-  mapInput.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = mapInput.value.replace(/\D/g, ''); if (v) setMap(+v); mapInput.blur(); } });
+  mapInput.addEventListener('keydown', e => { if (e.key === 'Enter') { if (padOpen) { closePad(true); return; } const v = mapInput.value.replace(/\D/g, ''); if (v) setMap(+v); mapInput.blur(); } });
   // v55: one or two digits count as typed (59 is map 059) when the field is left, not only on Enter
-  mapInput.addEventListener('blur', () => { pad.hidden = true; if (anim) return; const v = mapInput.value.replace(/\D/g, ''); if (v && +v !== score.map && +v <= 999) setMap(+v); mapInput.value = String(score.map).padStart(3, '0'); });
+  mapInput.addEventListener('blur', () => { if (padOpen || anim) return; const v = mapInput.value.replace(/\D/g, ''); if (v && +v !== score.map && +v <= 999) setMap(+v); mapInput.value = String(score.map).padStart(3, '0'); });
 
   // The chip: a tap opens the sheet; a drag (up or right for higher) changes the number it began on, map or tempo (v47)
   { const chip = $('songBtn'); let d = null, dragged = false;
