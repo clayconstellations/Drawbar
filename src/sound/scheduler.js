@@ -31,7 +31,7 @@ export function playEvent(lane, ev, S) {
   if (lane.role === 'drums') { midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, ev.tw); return; }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
   if (lane.role === 'swell') {
-    const W = MAP.swell, L = MAP.scale.length, beat = beatAt(S) + ev.len * lane.period;   // the notes in play where it lands
+    const W = ev.sw || MAP.swell, L = MAP.scale.length, beat = beatAt(S) + ev.len * lane.period;   // the notes in play where it lands
     swellVoice(W, ev.degs.map(d => mtof(scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct))), t, ev.len * pSec, ev.w, 60 / score.tempo);
     return;
   }
@@ -54,11 +54,13 @@ export function playEvent(lane, ev, S) {
     const cr = bass && B.kind !== 'acid' ? chordAt(beat + 0.02) : null;   // subs and dark pads follow the chord's root
     const hzOf = d => mtof(scaleMidi(activeDeg(d + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base)), hz = hzOf(ev.deg), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
-    if (bass) bassVoice(B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? moveAt(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
+    const TVb = bass && !lane.b2 && MAP.tvar && MAP.tvar.bass;   // v55: the acid's source and filter change every 8 bars
+    if (bass) bassVoice(TVb ? TVb[mod(Math.floor(beat / 32), TVb.length)] : B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? moveAt(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w, d2, ev.pan || 0);
     return;
   }
   const dur = clamp((ev.len || 0.1) * pSec, 0.08, 3);
-  const inst = ev.inst || MAP.lineInst[(TOOL[ev.s.tool] && TOOL[ev.s.tool].voice) || ev.s.tool] || 'piano';
+  const TV = !world().legacy && MAP.tvar && ev.vi != null ? MAP.tvar.sets : null;   // v55 (maps 007, 429): the four voices change instrument every 8 bars
+  const inst = TV ? TV[mod(Math.floor(beatAt(S) / 32), TV.length)][ev.vi] : ev.inst || MAP.lineInst[(TOOL[ev.s.tool] && TOOL[ev.s.tool].voice) || ev.s.tool] || 'piano';
   if (ev._rs != null) {
     // Free mode turning: each note is read from where its point has turned to. Higher on screen bends it up, and it drifts across the stereo field
     ev = { ...ev, shift: (ev.shift || 0) + Math.round(Math.max(MAP.hy, 0.35) * (ev.y - ev._ry) / 2 * fs() * MAP.span * MAP.rot.pitch), pan: lerp(ev.pan, clamp(ev._rx * fs(), -1, 1) * 0.6, MAP.rot.pan) };
@@ -85,6 +87,30 @@ export function scheduleWarp(B0, B1) {
     N.dly.delayTime.setTargetAtTime(clamp(MAP.delayBeats * beat * ratio, 0.03, 3.9), t, W.glide / 3);
   }
 }
+// v55 (map 503, MAP.fxmod): the vibe chain's effects come and go on the voices, each on a cycle of its own (5 to 13
+// bars: in for part of it, out for the rest), and their settings move while they are in: the phaser's centre and rate,
+// how deep the saturation and the lossy stage go, the grain texture. Set once a beat; a pure function of the beat.
+let fxDone = -1, fxLast = 0;
+export function scheduleFxMod(B0, B1) {
+  if (B0 < fxLast) fxDone = -1;
+  fxLast = B0;
+  if (world().legacy || !MAP.fxmod || !N.vPh) return;
+  const V = MAP.vibe, n = MAP.n, bs = 60 / score.tempo;
+  for (let k = Math.ceil(B0); k < B1; k++) {
+    if (k <= fxDone) continue;
+    fxDone = k;
+    const t = secAt(k) + pausedTotal - audioOffset;
+    if (t < actx.currentTime) continue;
+    const set = (p, v) => p.setTargetAtTime(v, t, bs * 0.6);
+    const amt = i => { const per = 4 * [5, 7, 9, 13][i], x = mod(k / per + hashFrac(n, i, 0xf1), 1); return clamp(1.7 * Math.sin(Math.PI * 2 * x) + 0.1, 0, 1); };   // in for under half its cycle
+    const wave = (i, per) => 0.5 + 0.5 * Math.sin(Math.PI * 2 * (k / per + hashFrac(n, i, 0xf2)));
+    const ph = amt(0), base = V.phBase * Math.pow(2, 2 * wave(0, 24) - 1);
+    set(N.vPh.wet.gain, 0.85 * ph); set(N.phLfo.frequency, 0.1 + 1.2 * wave(1, 44)); set(N.phDepth.gain, base * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, base * (1 + i * 0.7)));
+    const sat = amt(1) * (0.35 + 0.45 * wave(2, 20)); set(N.vSat.wet.gain, sat * 0.9); set(N.vSat.dry.gain, 1 - sat * 0.75);
+    const ly = amt(2) * (0.4 + 0.45 * wave(3, 28)); set(N.vLossy.wet.gain, ly); set(N.vLossy.dry.gain, 1 - ly);
+    set(N.texSend.gain, 0.5 * amt(3));
+  }
+}
 export function scheduleGrains(S0, S1) {
   const amt = Math.max(ARR.amt.granular, MAP.vibe && MAP.vibe.grainfb ? 0.45 : 0, MAP.lush && !world().legacy ? MAP.lush.gran : 0) * spaceAmt();
   if (amt <= 0.01) return;
@@ -104,7 +130,7 @@ export function scheduleGrains(S0, S1) {
 // a fifth up, backwards), which leaves glittering artefacts behind the notes. Seeded by grain number.
 export function scheduleTexture(S0, S1) {
   const V = MAP.vibe;
-  if (!V || !V.texture || !N.texTaps) return;
+  if (!V || (!V.texture && !MAP.fxmod) || !N.texTaps) return;
   const rate = 30;
   for (let i = Math.ceil(S0 * rate); i / rate < S1; i++) {
     const r = mulberry32(hash32(MAP.n, i, 47)), tap = N.texTaps[mod(i, 4)], t = i / rate + pausedTotal - audioOffset + r() * 0.02;
@@ -156,7 +182,7 @@ export function schedule() {
   if (S1 <= S0) return;
   const B0 = beatAt(S0), B1 = beatAt(S1);
   scheduleGrains(S0, S1); scheduleTexture(S0, S1); scheduleGlitch(B0, B1);
-  scheduleWarp(B0, B1);
+  scheduleWarp(B0, B1); scheduleFxMod(B0, B1);
   midiClock(B0, B1, b => secAt(b) + pausedTotal - audioOffset); midiKnobs();
   const VY = world().legacy ? null : MAP.vary;
   LANES.forEach((lane, li) => {

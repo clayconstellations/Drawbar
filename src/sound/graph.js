@@ -134,8 +134,10 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(delay(0.015, 0.1)).connect(N.drumTrim).connect(N.drumVol);
   N.drumRev = gain(0.14); N.drumVol.connect(N.drumRev).connect(N.revSend);
   N.toneVol = gain(1); N.toneVol.connect(N.melIn);
-  N.linesBus = gain(0.7); N.linesBus.connect(N.toneVol);
-  N.droneBus = gain(1); N.droneBus.connect(N.toneVol);
+  // v55: everything the tones play dry goes through dryTone, so one map (215, MAP.ghost) can shut it and leave only the swells
+  N.dryTone = gain(1); N.dryTone.connect(N.toneVol);
+  N.linesBus = gain(0.7); N.linesBus.connect(N.dryTone);
+  N.droneBus = gain(1); N.droneBus.connect(N.dryTone);
   // ----- Vibe chain (v36): the map's targeted voices go through here instead of straight to the lines bus.
   // In series, each with its own dry / wet: gentle saturation, a phaser, a lossy stage (band-limited, coarsely
   // stepped, wavering like a low bit-rate file). From the end of the chain: pitch-shifted copies (an octave up or
@@ -163,7 +165,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   // the point the copies are taken from, on the copies themselves, and on what comes out of the granular delay
   // (outside its shifted feedback loop). All three pass the sound through untouched until a map asks.
   N.vLossy2 = stage(N.vibeTap, lossy);
-  N.vibeDry = gain(0.7); N.vLossy2.out.connect(N.vibeDry).connect(N.toneVol);   // 0.7: the lines bus's own level
+  N.vibeDry = gain(0.7); N.vLossy2.out.connect(N.vibeDry).connect(N.dryTone);   // 0.7: the lines bus's own level
   N.hBus = gain(1); N.hLossy = stage(N.hBus, lossy); N.hLossy.out.connect(N.wet);
   N.gLossy = stage(N.granOut, lossy); N.gLossy.out.connect(N.wet); N.gLossy.out.connect(gain(0.5)).connect(N.revSend);
   N.sh = {};
@@ -172,15 +174,15 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.texTaps = [];
   for (let i = 0; i < 4; i++) { const d = delay(0.1, 1), g = gain(0), p = panner((i % 2 ? 1 : -1) * (0.3 + 0.15 * i)); N.texSend.connect(d).connect(g).connect(p).connect(N.texOut); N.texTaps.push({ d, g }); }
   N.glIn = gain(1); N.glD = delay(0.15, 1.5); N.glFb = gain(0); N.glWet = gain(0);
-  N.vibeTap.connect(N.glIn).connect(N.glD); N.glD.connect(N.glFb).connect(N.glD); N.glD.connect(N.glWet).connect(N.toneVol);
+  N.vibeTap.connect(N.glIn).connect(N.glD); N.glD.connect(N.glFb).connect(N.glD); N.glD.connect(N.glWet).connect(N.dryTone);
   // Drum effects (v38, MAP.dfx): echoes into the delay line, and a copy into the vibe chain
   N.drumDly = gain(0); N.drumVol.connect(N.drumDly).connect(N.dly);
   // v50: taken before the drums' 15 ms delay. The copy goes on through the tone bus, which has the same delay of its own;
   // taken after, it landed 15 ms behind the drums (map 245: a flam). Its gain carries the kit trim and the drums' level.
   N.drumVibe = gain(0); N.drumFilt.connect(N.drumVibe).connect(N.vibeIn);
   // Bass (v42): straight to the mix, so a sub stays dry and solid; an acid line also feeds the map's delay a little
-  N.bassVol = gain(1); N.bassVol.connect(N.mix); N.bassIn = gain(1); N.bassIn.connect(N.bassVol);
-  N.bassDly = gain(0); N.bassIn.connect(N.bassDly).connect(N.dly);
+  N.bassVol = gain(1); N.bassVol.connect(N.mix); N.bassIn = gain(1); N.bassDry = gain(1); N.bassIn.connect(N.bassDry).connect(N.bassVol);
+  N.bassDly = gain(0); N.bassDry.connect(N.bassDly).connect(N.dly);
   N.fam = {};
   for (const f of FAMS) {
     const inp = gain(1), lp = filt('lowpass', 18000), hs = actx.createBiquadFilter(), dry = gain(1), send = gain(0);
@@ -248,7 +250,8 @@ export function swellBus() {
     const c = actx.createDynamicsCompressor(); c.threshold.value = -42; c.knee.value = 6; c.ratio.value = 14; c.attack.value = 0.003; c.release.value = 0.09;
     n.connect(c).connect(gain(make)).connect(N.swWet);
   }
-  N.swSend = gain(0); N.linesBus.connect(N.swSend); N.drumVol.connect(gain(0.25)).connect(N.swSend);
+  N.swSend = gain(0); N.linesBus.connect(N.swSend);
+  N.ghostSend = gain(0); N.vibeDry.connect(N.ghostSend).connect(N.swSend); N.bassIn.connect(N.ghostSend);   // ghost maps: the throws also hear the vibe-chain voices and the bass N.drumVol.connect(gain(0.25)).connect(N.swSend);
   N.swRevIn = gain(0); N.swRevOut = gain(0); N.swSend.connect(N.swRevIn).connect(convolver(makeIR(2.8, false, 6161))).connect(N.swRevOut).connect(N.swIn);
   N.swDlyIn = gain(0); N.swDlyOut = gain(0); N.swDly = delay(0.3, 2); const fb = N.swDlyFb = gain(0.7), hp = filt('highpass', 350, 0.7);
   N.swSend.connect(N.swDlyIn).connect(N.swDly).connect(hp).connect(fb).connect(N.swDly); hp.connect(N.swDlyOut).connect(N.swIn);
@@ -281,9 +284,10 @@ export function applyVibe(tc = 0.25) {
   set(N.texSend.gain, V.texture);
   { const D = MAP.dfx || {}; set(N.drumDly.gain, D.delay || 0); set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
   if (N.bassDly) set(N.bassDly.gain, MAP.bass && MAP.bass.kind === 'acid' ? 0.12 : 0);
-  { const W = world().legacy ? null : MAP.swell, thr = W && (W.kind === 'rev' || W.kind === 'dly');
+  { const W = world().legacy ? null : MAP.swell, list = W ? MAP.swells || [W] : [], rev = list.some(w => w.kind === 'rev'), dl = list.find(w => w.kind === 'dly'), thr = rev || !!dl, ghost = !world().legacy && !!MAP.ghost;
     if (thr) swellBus();
-    if (N.swIn) { set(N.swSend.gain, thr ? 1 : 0); set(N.swRevIn.gain, W && W.kind === 'rev' ? 1 : 0); set(N.swDlyIn.gain, W && W.kind === 'dly' ? 1 : 0); if (W) set(N.swDlyFb.gain, W.fb); } }
+    if (N.swIn) { set(N.swSend.gain, thr ? 1 : 0); set(N.swRevIn.gain, rev ? 1 : 0); set(N.swDlyIn.gain, dl ? 1 : 0); if (dl) set(N.swDlyFb.gain, dl.fb); set(N.ghostSend.gain, ghost ? 1 : 0); }
+    set(N.dryTone.gain, ghost ? 0 : 1); set(N.bassDry.gain, ghost ? 0 : 1); }
   if (!V.glitch) { set(N.glWet.gain, 0); set(N.glFb.gain, 0); set(N.glIn.gain, 1); set(N.vibeDry.gain, 0.7); }
 }
 export function applyAudio(tc = 0.25) {

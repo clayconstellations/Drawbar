@@ -217,7 +217,39 @@ function gen(n) {
   if (n === 955) out.swell = { kind: 'rev', wave: 'sawtooth', notes: 1, det: 10, bend: 0, curve: 2.4, every: 2, count: 1, long: 0.7, ott: 0, lvl: 0.55, fb: 0.6, dt: 0.75, oct: 0 };   // subtle reverb swells
   if (n === 442) out.tnMax = 1.02;   // its snare may be tuned down by the drawing, hardly up
   // v54. 922: the acid line and the other synths take turns, never together (arranger.js, MAP.solo). 059: voices up about 2 dB
-  if (n === 922) out.solo = true;
+  if (n === 922) out.solo = { slots: [2, 4] };
+  // v55. One-map changes asked for by the owner (and one rule for maps like 924 and 280).
+  const SW = (kind, o = {}) => ({ kind, wave: 'sawtooth', notes: 1, det: 10, bend: 0, curve: 2.4, every: 2, count: 1, long: 0.6, ott: 0, lvl: 0.8, fb: 0.66, dt: 0.75, oct: 0, ...o });
+  const subB = (o = {}) => ({ kind: 'sub', pool: [0, 0, 4, 3], cyc: 1, hold: 6, dec: 0.45, punch: 0.6, drive: 0.15, glide: 0, ...o });
+  // 924, 280 and maps like them (a wide pitch range with a voice that plays an octave up: 205 maps): those voices
+  // come down an octave and lose their top (a low-pass at four times the note)
+  { const hi = out.voices.filter(v => (v === 'bell' || v === 'glass' || v === 'wood') && !(out.mute || []).includes(v));
+    if (out.span >= 15 && hi.length) { out.instOct = { ...Object.fromEntries(hi.map(v => [v, 0])), ...(out.instOct || {}) }; out.vmix = { ...(out.vmix || {}) }; for (const v of hi) out.vmix[v] = { cut: 4, ...(out.vmix[v] || {}) }; } }
+  // dmix: one map's own low-pass (lp, Hz) and level (lvl) per drum: kick, snare, hat, percussion
+  if (n === 348) out.dmix = { lp: [0, 3200, 5200, 0] };
+  if (n === 442) { out.bass = subB(); out.bass2 = null; out.dmix = { lp: [0, 3000, 0, 0] }; }
+  if (n === 941) out.dmix = { lvl: [1, 0.6, 1, 1] };
+  if (n === 54 && out.swell) out.swell = { ...out.swell, top: 0.3, oct: 0 };
+  if (n === 726) { out.bass = subB({ pool: [0, 0, 4, 0] }); out.bass2 = null; out.lean = false; out.kickFifth = false; }
+  // 007, 429: acid and the other synths take turns of 8 or 16 bars, and the timbres change from turn to turn (tvar:
+  // which instrument each of the four voices is, and the acid's source and filter, per 8 bars)
+  if (n === 7 || n === 429) {
+    out.solo = { slots: [8, 16] };
+    const r = mulberry32(hash32(n, 0x5e4b)), pool = ['piano', 'pluck', 'bell', 'glass', 'wood', 'fm', 'add', 'wt'], pick = a => a[Math.floor(r() * a.length)];
+    out.tvar = { sets: [out.voices, ...[0, 1, 2].map(() => out.voices.map(() => pick(pool)))],
+      bass: [out.bass, ...[0, 1, 2].map(() => ({ ...out.bass, pal: { ...out.bass.pal, src: pick(['keep', 'pulse', 'dual', 'triangle', 'fm']), filt: pick(['lowpass', 'lowpass', 'bandpass', 'notch']), base: 0.8 + r() * 1.1 } }))] };
+  }
+  if (n === 494) { out.thin = 0.35; out.swell = SW('rev', { count: 3 });
+    out.swells = [SW('rev', { lvl: 0.45 }), SW('dly', { lvl: 0.5, ott: 0.3 }), SW('synth', { lvl: 0.5, notes: 2, bend: 7, wave: 'triangle' }), SW('air', { lvl: 0.5, bend: 12 }), SW('synth', { lvl: 0.45, notes: 3, bend: -12, top: 0.5 }), SW('air', { lvl: 0.45, bend: -8 }), SW('dly', { lvl: 0.45, dt: 0.5 })]; }
+  // hx: more from the hi-hats. k16: sixteenths all through when the drawing asks; dcMod: their length rises and falls; vary: more rhythms
+  if (n === 824) out.hx = { k16: true, dcMod: true };
+  if (n === 503) { out.hx = { vary: true }; out.fxmod = true; out.vibe = { ...out.vibe, targets: [...out.voices] }; out.swell = SW('rev', { count: 3 });
+    out.swells = [SW('rev', { lvl: 0.8 }), SW('dly', { lvl: 0.8, ott: 0.4 }), SW('synth', { lvl: 0.7, notes: 2, bend: 12, ott: 0.5 }), SW('air', { lvl: 0.7, bend: 10 })]; }
+  if (n === 930) { out.swell = SW('rev', { count: 2 }); out.swells = [SW('rev', { lvl: 0.85 }), SW('dly', { lvl: 0.85, ott: 0.3 })]; }
+  // 215: the synths are heard only inside swells (ghost: their dry sound is shut; the throws still hear them)
+  if (n === 215) { out.ghost = true; out.hx = { vary: true, dense: 0.6, kMin: 10 }; out.swell = SW('rev', { every: 1, count: 2 });
+    out.swells = [SW('rev', { lvl: 0.9 }), SW('dly', { lvl: 0.9, ott: 0.4 }), SW('rev', { lvl: 0.8, ott: 0.6 }), SW('synth', { lvl: 0.7, notes: 2, bend: 7 }), SW('air', { lvl: 0.7, bend: 12 }), SW('dly', { lvl: 0.8, dt: 0.5, fb: 0.75 }), SW('synth', { lvl: 0.6, notes: 3, bend: -12, wave: 'triangle' })]; }
+  if (n === 376 || n === 950) out.phr = true;   // busy lines in phrases with spaces, two synths answering each other
   if (n === 59) out.vmix = Object.fromEntries(out.voices.map(v => [v, { lvl: 1.26 }]));
   if (n === 129) { out.thin = 0.5; out.instOct = { bell: 0, glass: 0 }; }   // sparser, and nothing in the upper octave
   return out;

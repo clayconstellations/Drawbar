@@ -166,7 +166,8 @@ export function drumHit(piece, t, v, open, tw) {
   const now = actx.currentTime;
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 56) return;
-  const D = MAP.dr, kit = MAP.kit, out = gain(pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy)); out.connect(N.fam.drums.inp);
+  const D = MAP.dr, kit = MAP.kit, DM = world().legacy ? null : MAP.dmix, out = gain(pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy) * (DM && DM.lvl ? DM.lvl[piece] : 1));
+  if (DM && DM.lp && DM.lp[piece]) out.connect(filt('lowpass', DM.lp[piece], 0.6)).connect(N.fam.drums.inp); else out.connect(N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
   const src = [];
   let end = t + 0.3;
   const tone = (f0, f1, sw, dec, amp, type, dest) => {
@@ -383,7 +384,7 @@ export function swellVoice(W, hzs, t, dur, w, beatSec) {
     bp.frequency.setValueAtTime(up ? 6500 / Math.pow(2, span) : 6500, t); bp.frequency.exponentialRampToValueAtTime(up ? 6500 : 6500 / Math.pow(2, span), end);
     n.connect(bp).connect(out); src.push(n); rise(out.gain, w * W.lvl * 0.15);
   } else {
-    const lp = filt('lowpass', 300, 1.2), top = 1500 + 7000 * live.tone;
+    const lp = filt('lowpass', 300, 1.2), top = (1500 + 7000 * live.tone) * (W.top || 1);
     lp.frequency.setValueAtTime(250, t); lp.frequency.exponentialRampToValueAtTime(top, end);
     for (const hz of hzs) for (const c of [W.det, -W.det]) {
       const o = osc(W.wave, hz);

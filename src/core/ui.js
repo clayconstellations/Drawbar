@@ -249,7 +249,7 @@ export function initControls() {
       if (!d.on && Math.abs(dv) > 2) { d.on = true; mapInput.blur(); }
       if (d.on) { d.n = Math.max(0, Math.min(999, Math.round(d.v + dv))); mapInput.value = String(d.n).padStart(3, '0'); syncChip(); e.preventDefault(); }
     });
-    const end = () => { if (d && d.on) { mapInput.blur(); setMap(d.n); } d = null; };
+    const end = () => { if (d && d.on) { mapInput.blur(); if (d.n !== score.map) setMap(d.n); } d = null; };
     mapInput.addEventListener('pointerup', end); mapInput.addEventListener('pointercancel', end); }
   mapInput.addEventListener('input', () => {
     const v = mapInput.value.replace(/\D/g, '').slice(0, 3);
@@ -257,7 +257,8 @@ export function initControls() {
     if (v.length === 3) { setMap(+v); mapInput.blur(); }
   });
   mapInput.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = mapInput.value.replace(/\D/g, ''); if (v) setMap(+v); mapInput.blur(); } });
-  mapInput.addEventListener('blur', () => { if (!anim) mapInput.value = String(score.map).padStart(3, '0'); });
+  // v55: one or two digits count as typed (59 is map 059) when the field is left, not only on Enter
+  mapInput.addEventListener('blur', () => { if (anim) return; const v = mapInput.value.replace(/\D/g, ''); if (v && +v !== score.map && +v <= 999) setMap(+v); mapInput.value = String(score.map).padStart(3, '0'); });
 
   // The chip: a tap opens the sheet; a drag (up or right for higher) changes the number it began on, map or tempo (v47)
   { const chip = $('songBtn'); let d = null, dragged = false;
