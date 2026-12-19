@@ -414,7 +414,7 @@ export function drawPreview(X, S, B, now) {
       gr.addColorStop(0, 'rgba(238,242,255,0.16)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(238,242,255,0.16)');
       forCopies(X, () => { X.strokeStyle = gr; X.lineWidth = lw; X.stroke(path); }, { _bb: bb });
     }
-    if (M.dye) { t.born = cur.bornS; drawDye(X, t, S); return; }
+    if (M.dye) { drawDye(X, t, S, true); return; }
     if (M.live) { drawLive(X, t, S, B, now, NOPULSE); return; }
     if (t._shape) { drawCopies(X, t, 0, Infinity, PRE); return; }
   }

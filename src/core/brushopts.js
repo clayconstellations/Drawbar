@@ -16,6 +16,7 @@ const DOTS = [
 ];
 // knobs: a brush with several knobs of its own instead of a shape choice (Tube: its look)
 export const OPTS = {
+  dye: { title: 'Dye', knobs: [['rate', 'Dissolve'], ['turb', 'Turbulence']], def: { rate: 50, turb: 50 } },   // v66 (Water)
   tube: { title: 'Tube', knobs: [['shade', 'Shade'], ['gloss', 'Gloss'], ['sheen', 'Sheen']], def: { shade: 35, gloss: 55, depth: 100, sheen: 0 } },
   solids: { title: 'Solids', vary: 'Variety', def: { shape: 'auto', vary: 50 }, shapes: [
     ['auto', 'By speed', ic("<path d='M4 17l4-9 4 9zM14 7h6v6h-6z'/><circle cx='17' cy='18' r='2'/>")],
@@ -63,12 +64,12 @@ export const OPTS = {
   ] },
 };
 // Which options a material has (null: none)
-export const optKind = M => M.tube ? 'tube' : M.wire === 'auto' ? 'solids' : M.nodes ? 'nodes' : M.glyph ? 'code' : M.under ? M.under : OPTS[M.gl] ? M.gl : null;
+export const optKind = M => M.tube ? 'tube' : M.dye ? 'dye' : M.wire === 'auto' ? 'solids' : M.nodes ? 'nodes' : M.glyph ? 'code' : M.under ? M.under : OPTS[M.gl] ? M.gl : null;
 // The options in hand for a kind, made on first use
 export const optsFor = kind => {
   if (!kind) return null;
   const o = ui.opts[kind] || (ui.opts[kind] = { ...OPTS[kind].def });
   if (kind === 'tube') o.depth = 100;   // v50: the Color knob is gone; the picked colour always shows in full
-  else o.vary = OPTS[kind].def.vary;   // v60: the second control (Variety, Churn, Roughness...) is gone; always the default
+  else if (kind !== 'dye') o.vary = OPTS[kind].def.vary;   // v60: the second control (Variety, Churn, Roughness...) is gone; always the default
   return o;
 };

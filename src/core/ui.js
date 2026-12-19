@@ -104,7 +104,7 @@ export function syncUI() {
     $('optGroup').hidden = false; $('optGroup').classList.toggle('empty', !kind);
     if (kind) {
       if (seg.dataset.kind !== kind) { seg.dataset.kind = kind; seg.innerHTML = (O.shapes || []).map(([v, name, svg]) => `<button data-v="${v}" aria-label="${name}" title="${name}">${svg}</button>`).join(''); seg.hidden = !O.shapes; $('ptVaryL').textContent = O.vary; $('ptVary').setAttribute('aria-label', O.vary); $('optTitle').textContent = O.title; }
-      $('ptKnobs').hidden = !O.knobs; $('ptVaryW').hidden = true;   /* v60: Variety, Churn and Roughness are no longer offered: they stay at their defaults */ if (O.knobs) seg.hidden = true;
+      $('ptKnobs').hidden = kind !== 'tube'; $('dyeKnobs').hidden = kind !== 'dye'; $('ptVaryW').hidden = true;   /* v60: Variety, Churn and Roughness are no longer offered: they stay at their defaults */ if (O.knobs) seg.hidden = true;
       for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.v === o.shape));
       if (O.knobs) tubeKnobs.forEach(k => k.draw());
     } }
@@ -119,7 +119,7 @@ export function syncUI() {
   // v63: outside Glitch the two brush rows have room to spare, so what is the style's own is larger there: the brushes
   // (one box over both rows), or Paste's three knobs under a thin tube. The rows keep their heights: nothing else moves.
   { const plain = w.matIdx.length > 1 && !w.matIdx.some(i => MATS[i].under || (optKind(MATS[i]) && !MATS[i].tube)) && !(w.options && w.options.gridMats);
-    $('brushBox').classList.toggle('roomy', plain); $('brushBox').classList.toggle('tube', !!MATS[w.matIdx[0]].tube); $('swatches').style.setProperty('--n', w.matIdx.length); }
+    $('brushBox').classList.toggle('roomy', plain); $('brushBox').classList.toggle('tube', !!(MATS[w.matIdx[0]].tube || MATS[w.matIdx[0]].dye)); $('swatches').style.setProperty('--n', w.matIdx.length); }
   // Effect brushes (they work on what is beneath them) are square, after a divider
   { const first = w.matIdx.find(i => MATS[i].under); MATS.forEach((M, i) => { const b = $('sw-' + i); b.hidden = !w.matIdx.includes(i); b.style.order = w.matIdx.indexOf(i); b.classList.toggle('fxfirst', i === first); }); }
   $('pixBtn').hidden = !(w.options && w.options.pixel); $('pixBtn').setAttribute('aria-pressed', String(!!score.pixel));

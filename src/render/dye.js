@@ -8,6 +8,7 @@ import { NEON_W } from '../core/stroke.js';
 import { forCopies } from '../canvas/index.js';
 import { colorOf } from '../styles/index.js';
 import { toRgb } from '../core/color.js';
+import { world } from '../worlds/index.js';
 
 const DT = 0.25;            // seconds per step of the walk
 export const DYE_LIFE = 75; // seconds a blob of an average stroke lasts; a bigger brush holds more dye and lasts longer
@@ -46,42 +47,58 @@ function setup(s) {
   }
   const big = clamp(Math.sqrt(r0 / 0.03), 0.8, 1.4);
   for (const b of blobs) b.life *= big;
-  return { seed, blobs, tEnd: p[p.length - 1][2] || 0, life: blobs.reduce((m, b) => Math.max(m, b.life), 0), ph: [0, 1, 2, 3].map(q => 6.283 * hashFrac(seed, q, 0x63)) };
+  return { seed, blobs, r0, tEnd: p[p.length - 1][2] || 0, lag: Math.min(p[p.length - 1][2] || 0, 1.5), turb: turbOf(s), life: blobs.reduce((m, b) => Math.max(m, b.life), 0), ph: [0, 1, 2, 3].map(q => 6.283 * hashFrac(seed, q, 0x63)) };
 }
 const dyeOf = s => s._dye || (s._dye = setup(s));
-// When the stroke began, in session seconds. A stroke put back by undo or a clip starts again from full strength.
-function bornOf(s, S) { if (s.born == null) s.born = S - dyeOf(s).tEnd; return s.born; }
+// v66: a line is crisp while it is drawn and starts to dissolve when the hand lifts (s.rel, session seconds; not saved,
+// so a stroke put back by undo or a clip starts again from crisp). Its two knobs ride on the stroke (s.pt):
+// Dissolve runs the whole thing faster or slower (0 = about a sixth of the speed, 100 = about six times),
+// Turbulence is how hard the water stirs it (0 = hardly, 100 = three and a half times).
+const rateOf = s => Math.pow(2, (((s.pt && s.pt.rate) ?? 50) - 50) / 50 * 2.5);
+const turbOf = s => { const v = (s.pt && s.pt.turb) ?? 50; return v <= 50 ? 0.12 + 0.88 * v / 50 : 1 + (v - 50) / 50 * 2.5; };
+const CRISP = 3;   // seconds (at the middle Dissolve setting) for the crisp line to give way to the blobs
+const sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+// The stroke's age in its own time: seconds since the hand lifted, times its Dissolve rate
+function ageOf(s, S) { if (s.rel == null) s.rel = S; return Math.max(0, S - s.rel) * rateOf(s); }
 // How much of the stroke is left, 1 to 0: what the music hears
-export function dyeLevel(s, S) {
-  const D = dyeOf(s), a = (S - bornOf(s, S) - D.tEnd * 0.5) / D.life, x = clamp((a - 0.3) / 0.7, 0, 1);
-  return 1 - x * x * (3 - 2 * x);
-}
-export const dyeGone = (s, S) => S - bornOf(s, S) - dyeOf(s).tEnd > dyeOf(s).life;
+export function dyeLevel(s, S) { const x = clamp((ageOf(s, S) / dyeOf(s).life - 0.3) / 0.7, 0, 1); return 1 - x * x * (3 - 2 * x); }
+export const dyeGone = (s, S) => ageOf(s, S) - dyeOf(s).lag > dyeOf(s).life;
 // One step of a blob's walk: a random step, plus the push of a slow swirl in the water at that place and time
 function step(D, b) {
-  const tt = b.k * DT, P = D.ph, A = b.wisp ? 0.0032 : 0.0014;
+  const tt = b.k * DT, P = D.ph, A = (b.wisp ? 0.0032 : 0.0014) * D.turb, sg = b.sg * D.turb;
   b.px = b.x; b.py = b.y;
-  b.x += b.sg * gauss(D.seed, b.i, b.k, 1) + DT * A * (Math.sin(3.1 * b.y + 0.21 * tt + P[0]) + 0.6 * Math.sin(6.3 * b.y - 0.13 * tt + P[1]));
-  b.y += b.sg * gauss(D.seed, b.i, b.k, 2) + DT * A * (Math.sin(2.7 * b.x - 0.17 * tt + P[2]) + 0.6 * Math.sin(5.9 * b.x + 0.11 * tt + P[3]) + 0.35);   // and it sinks a little
+  b.x += sg * gauss(D.seed, b.i, b.k, 1) + DT * A * (Math.sin(3.1 * b.y + 0.21 * tt + P[0]) + 0.6 * Math.sin(6.3 * b.y - 0.13 * tt + P[1]));
+  b.y += sg * gauss(D.seed, b.i, b.k, 2) + DT * A * (Math.sin(2.7 * b.x - 0.17 * tt + P[2]) + 0.6 * Math.sin(5.9 * b.x + 0.11 * tt + P[3]) + 0.35);   // and it sinks a little
   b.k++;
 }
-export function drawDye(X, s, S) {
-  const D = dyeOf(s), born = s._pv && s.born == null ? S - D.tEnd : bornOf(s, S), img = sprite(colorOf(s)), list = [];
+export function drawDye(X, s, S, drawing) {
+  const D = dyeOf(s), A = drawing ? 0 : ageOf(s, S), col = colorOf(s), img = sprite(col), list = [], pale = world().render.blend === 'multiply';
+  const crisp = 1 - sm(A / CRISP), p = s.pts;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const b of D.blobs) {
-    const age = S - born - b.t;
-    if (age >= b.life) continue;
-    const a = Math.max(age, 0), kk = Math.floor(a / DT);
+  if (crisp > 0.004) for (const q of p) { const r = D.r0 * 1.6; if (q[0] - r < x0) x0 = q[0] - r; if (q[1] - r < y0) y0 = q[1] - r; if (q[0] + r > x1) x1 = q[0] + r; if (q[1] + r > y1) y1 = q[1] + r; }
+  if (!drawing) for (const b of D.blobs) {
+    // the line lets go in the order it was drawn, the whole of it within a second and a half
+    const age = A - (D.tEnd > 0 ? b.t / D.tEnd * D.lag : 0);
+    if (age >= b.life || age <= 0) continue;
+    const a = age, kk = Math.floor(a / DT);
     while (b.k < kk + 1) step(D, b);
     const f = a / DT - (b.k - 1), x = b.px + (b.x - b.px) * f, y = b.py + (b.y - b.py) * f;
     const r = b.r0 * (1.5 + (b.wisp ? 0.42 : 0.24) * Math.sqrt(a)), u = a / b.life, fade = u < 0.55 ? 1 : 1 - (u - 0.55) / 0.45;
-    const al = (b.wisp ? 0.24 : 0.7) * Math.pow(b.r0 * 1.5 / r, 1.1) * fade * fade;
+    const al = (b.wisp ? 0.24 : pale ? 0.7 : 0.5) * Math.pow(b.r0 * 1.5 / r, 1.1) * fade * fade * sm(a / (CRISP * 0.8));
     if (al < 0.004) continue;
     list.push(x, y, r, al);
     if (x - r < x0) x0 = x - r; if (y - r < y0) y0 = y - r; if (x + r > x1) x1 = x + r; if (y + r > y1) y1 = y + r;
   }
-  if (!list.length) return;
-  X.globalCompositeOperation = 'multiply';
-  forCopies(X, () => { for (let i = 0; i < list.length; i += 4) { X.globalAlpha = list[i + 3]; const r = list[i + 2]; X.drawImage(img, list[i] - r, list[i + 1] - r, 2 * r, 2 * r); } }, { _bb: [x0, y0, x1, y1] });
+  if (!list.length && crisp <= 0.004) return;
+  const path = s._shape && s._shape.paths && s._shape.paths[1] instanceof Path2D ? s._shape.paths[1] : null;
+  X.globalCompositeOperation = pale ? 'multiply' : 'screen';
+  forCopies(X, () => {
+    for (let i = 0; i < list.length; i += 4) { X.globalAlpha = list[i + 3]; const r = list[i + 2]; X.drawImage(img, list[i] - r, list[i + 1] - r, 2 * r, 2 * r); }
+    if (crisp > 0.004) {
+      X.globalAlpha = crisp;
+      if (path) { X.fillStyle = col; X.fill(path); }
+      else { X.strokeStyle = col; X.lineWidth = D.r0 * 2; X.lineCap = X.lineJoin = 'round'; X.beginPath(); X.moveTo(p[0][0], p[0][1]); for (const q of p) X.lineTo(q[0], q[1]); if (p.length < 2) X.lineTo(p[0][0] + 1e-4, p[0][1]); X.stroke(); }
+    }
+  }, { _bb: [x0, y0, x1, y1] });
   X.globalAlpha = 1; X.globalCompositeOperation = 'source-over';
 }
