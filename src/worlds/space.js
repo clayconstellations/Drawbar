@@ -5,6 +5,7 @@
 export default {
   id: 'space', name: 'Space',
   mats: ['Orion', 'Carina', 'Veil', 'Eagle', 'Stars', 'Gold stars'],
+  colors: ['#ff5fa8'],   // v62: nebulae take any colour (stars keep theirs)
   tools: ['glow', 'erase'],
   modes: ['free', 'kaleido', 'tiles'],
   limits: { strokes: 24, copies: 6, tiles: 4, turns: 3, rotate: true },

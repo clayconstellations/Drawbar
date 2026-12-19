@@ -110,7 +110,7 @@ export function syncUI() {
     } }
   $('keySel').value = score.key; $('scaleSel').value = score.scale; syncPicks();
   for (const b of $('fxSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === score.fx));
-  $('styleName').textContent = w.name;
+  $('styleName').textContent = w.name; $('styleName').dataset.long = [...TABS, w].map(x => x.name).reduce((a, b) => b.length > a.length ? b : a, '');   // v62: the key is as wide as the longest style name
   for (const md of MODES) $('mode-' + md.id).hidden = md.id === 'free' || !w.modes.includes(md.id);
   for (const t of TOOLS) $('tool-' + t.id).hidden = !w.tools.includes(t.id);
   $('tools').classList.toggle('many', w.tools.filter(x => x !== 'erase').length > 4);
@@ -134,7 +134,7 @@ export function syncUI() {
   // Colour picker (tabs with a palette): rebuilt when the tab changes; brush swatches are shown in the colour picked
   const cg = $('colors');
   $('colorGroup').classList.toggle('off', !w.colors);
-  $('colorGroup').classList.toggle('dim', ui.tool !== 'erase' && !!MATS[ui.color].under);   // effect brushes have no colour of their own
+  $('colorGroup').classList.toggle('dim', ui.tool !== 'erase' && !!(MATS[ui.color].under || MATS[ui.color].noTint));   // effect brushes have no colour of their own
   $('fxSwatches').hidden = !w.matIdx.some(i => MATS[i].under);
   // A style whose brushes are plain colours (Geometric) shows them in the same 3 x 3 grid as the colour picker
   $('swatches').classList.toggle('grid9', !!(w.options && w.options.gridMats));

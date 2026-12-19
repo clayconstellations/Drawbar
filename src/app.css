@@ -580,6 +580,18 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .sizek{flex:none; gap:0; align-items:center} .sizek .kl{font-size:8.5px; line-height:1}
 @media (max-width:372px){ .seg.modes button{width:auto; padding:0 9px} }
 .bar2 .grow{flex:1 1 auto}
+/* v62. The style picker sits over the middle of the drawing (pattern buttons to its left, Clear to its right), and a
+   key that names a choice is always as wide as its longest choice (data-long holds it, laid out unseen in the same
+   cell), so no raised or pressed area changes size when the choice does. The song chip keeps room for three digits. */
+.app:not(.wide) .bar2{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+.app:not(.wide) .bar2 .grow{display:none}
+.app:not(.wide) .bar2 #modeSeg{justify-self:start}
+.app:not(.wide) .bar2 #clearBtn{justify-self:end}
+#styleName, .pickbtn span{display:inline-grid; justify-items:start}
+#styleName::after, .pickbtn span::after{content:attr(data-long); grid-area:1/1; visibility:hidden; height:0; overflow:hidden; white-space:nowrap}
+#chipMap, #chipBpm{display:inline-block; min-width:3ch; text-align:center; font-variant-numeric:tabular-nums}
+@media (max-width:430px){ .app:not(.wide) .seg.modes button{padding:0 9px} }
+.app.wide .bar2 #modeSeg{flex:0 0 100%}   /* wide screens: the pattern buttons take a row, so the style picker always starts at the same place under them */
 
 /* v42. Brush option knobs are labelled (the one in Glitch had no name); Tube's four look knobs; its single swatch is a preview */
 #optGroup .kwrap{gap:0; align-items:center} #optGroup .kl{display:block; font-size:8.5px; line-height:1; white-space:nowrap} #optGroup .kn{width:30px; height:30px}

@@ -380,6 +380,14 @@ function gen(n) {
   if (n === 612 || n === 968) out.norep = true;   // never the same note twice running (lines, busy synth)
   if (n === 783 || n === 287) { dl(0.84, 0.84, 0.84, 0.84); tn(1.19); }   // drums 1.5 dB down, tones 1.5 dB up
   if (n === 207) out.revLp = 2200;
+  // ----- v62
+  // hocket (an experiment, 501 and 924): the synths take turns, one note each, never together (scheduler.js); mono cuts
+  // each note where its length ends; no call and answer or turns by section on top of it
+  if (n === 501 || n === 924) { out.hocket = true; out.mono = true; out.phr = null; out.solo = null; }
+  // 922: a kick with air (a breath of noise over it, a longer body, a little room on the kit) and a big punchy clap
+  if (n === 922) { out.dr = { ...out.dr, kick: { ...out.dr.kick, air: 0.8, dec: 0.34, click: 0.3 }, snare: { ...out.dr.snare, big: true, claps: 4, nFreq: 1500, nQ: 0.9, nDec: 0.24, tone: 0.25, rim: 0.15, snap: 0.9, beef: 0.8 }, busLP: 11000 };
+    out.dfx = { ...out.dfx, room: 0.22 }; dl(1, 1.3, 1, 1); }
+  if (n === 747) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }   // quiet overall: everything 3 dB up
   out.spaces = !!out.synco || (!out.bass && !out.seq && !out.chords && !out.phr && !out.ghost);
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;

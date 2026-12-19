@@ -210,6 +210,7 @@ export function drumHit(piece, t, v, open, tw) {
     const kUp = kit !== 'acoustic' && Sn.claps >= 3 && Sn.rim > 0.6 && !world().legacy ? 1.19 : 1;   // v50: and the kick 1.5 dB up in those maps
     tone(f1 * K.mul, f1, K.sweep, kd, v * 0.78 * kUp * clamp(Math.sqrt(0.3 / kd), 0.6, 1.1), K.tri ? 'triangle' : 'sine', dest);
     if (K.click > 0.03) nz(0.006 + 0.01 * K.click, v * 0.4 * K.click, 'highpass', 2200, 0.7, 0.0005, t, out);
+    if (K.air && !world().legacy) nz(0.05 + 0.09 * K.air, v * 0.2 * K.air, 'bandpass', 4200, 0.45, 0.002, t, out);   // v62 (map 922): a breath of noise over the kick
   } else if (piece === 1) {
     // Snare world: tonal or noisy, snappy or beefy, rim-like or clap-like, clean or dusty
     let dest = out;
@@ -219,12 +220,13 @@ export function drumHit(piece, t, v, open, tw) {
     }
     const body = pcHz(rt + sc[Math.min(4, L - 1)], 150) * (1 - 0.22 * Sn.beef) * tn;
     // v44: the clap snares (three or four bursts) were harsh: their top is rolled off and they are a little quieter
-    const clap = kit !== 'acoustic' && Sn.claps >= 3;
+    const big = Sn.big && !world().legacy, clap = big || (kit !== 'acoustic' && Sn.claps >= 3);   // v62 (map 922, snare.big): a big clap in any kit: four bursts, a low thump under them, brighter and louder than the other claps
     const hardRim = clap && Sn.rim > 0.6;   // v50 (maps 695, 649): a clap with a strong rim tone was harsh: darker top, the rim tone softer and wider
-    if (clap) { const lp = filt('lowpass', hardRim ? 5200 - 3000 * (Sn.rim - 0.6) : 5200, 0.6), g = gain(0.477); lp.connect(g).connect(dest); dest = lp; }
+    if (clap) { const lp = filt('lowpass', big ? 7500 : hardRim ? 5200 - 3000 * (Sn.rim - 0.6) : 5200, 0.6), g = gain(big ? 0.8 : 0.477); lp.connect(g).connect(dest); dest = lp; }
     const nAmt = v * 0.44 * (1 - 0.55 * Sn.tone) * (1 - 0.5 * Sn.rim);
     tone(body * 1.5, body, 0.03, Sn.toneDec * (1 + Sn.beef), v * 0.4 * (0.25 + Sn.tone) * (0.6 + 0.5 * Sn.beef), 'triangle', dest);
-    const nClaps = kit === 'acoustic' ? 1 : Sn.claps, gapT = 0.0105;
+    const nClaps = big ? 4 : kit === 'acoustic' ? 1 : Sn.claps, gapT = 0.0105;
+    if (big) tone(260, 150, 0.025, 0.09, v * 0.5, 'sine', dest);
     for (let i = 0; i < nClaps - 1; i++) nz(0.01, nAmt * 0.9, 'bandpass', Sn.nFreq * 0.8, 1.2, 0.001, t + i * gapT, dest);
     nz(Sn.nDec * (1 + 0.5 * Sn.beef), nAmt, 'bandpass', Sn.nFreq, Sn.nQ, 0.001, t + (nClaps - 1) * gapT, dest);
     if (Sn.snap > 0.1) nz(0.005 + 0.008 * Sn.snap, v * 0.3 * Sn.snap, 'highpass', 4000, 0.7, 0.0005, t, dest);

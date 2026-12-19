@@ -1,8 +1,22 @@
 // Space: nebulae in the colour pairs of telescope composites, star fields, galaxies and dark dust lanes.
 // Drawn as additive sprite stamps (render/space.js): unlit, nothing to re-light, a still stroke costs one image copy
 // per stamp. space: { kind, a, b } picks the generator and its two colours.
+import { hexRgb } from '../core/color.js';
+// v62: any colour for a nebula. Each nebula brush is a relation between its two colours (the one in hand in the
+// middle, a second one around it), kept from the brush's first pair: Orion's second colour is 65 degrees further round
+// the wheel and darker, Carina's is nearly opposite, Veil's a step cooler, Eagle's a step warmer and much darker. With
+// a brush's first colour in hand the pair comes out as it always was.
+const hsl = h => { const [r, g, b] = hexRgb(h).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1)), hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(hh * 60 + 360) % 360, s, l]; };
+const hex = (h, s, l) => { const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2, [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return '#' + [r, g, b].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join(''); };
+const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+export function second(K, tint) {
+  if (!tint || tint.toLowerCase() === K.a) return K.b;
+  const A = hsl(K.a), B = hsl(K.b), T = hsl(tint);
+  return hex((T[0] + B[0] - A[0] + 720) % 360, cl(T[1] * (A[1] ? B[1] / A[1] : 1)), cl(T[2] * B[2] / A[2], 0.08, 0.8));
+}
 const cloud = (a, b) => `radial-gradient(circle at 40% 42%, #fff 0 5%, ${a} 18%, ${b}cc 44%, #03040a 70%)`;
-const mat = (name, kind, a, b, swatch) => ({ name, accent: a, glow: a, glowA: 0, space: { kind, a, b }, reach: 0.2, make: () => [{ t: 'stamps' }], swatch });
+const mat = (name, kind, a, b, swatch) => ({ name, accent: a, glow: a, glowA: 0, space: { kind, a, b }, reach: 0.2, make: () => [{ t: 'stamps' }], swatch,
+  ...(kind === 'nebula' ? { swatchFor: c => cloud(c, second({ a, b }, c)) } : { noTint: true }) });   // stars, galaxies and dust keep their own colours (noTint: the colour picker is greyed out)
 export const spaceMats = [
   mat('Orion', 'nebula', '#ff5fa8', '#7a3cff', cloud('#ff5fa8', '#7a3cff')),
   mat('Carina', 'nebula', '#ffb347', '#1fb8c9', cloud('#ffb347', '#1fb8c9')),

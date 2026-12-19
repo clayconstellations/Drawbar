@@ -394,7 +394,7 @@ export function drawPreview(X, S, B, now) {
   // finished stroke will have, so seeded details do not jump when you lift.
   if (M.live || world().render.sprites || world().render.preview) {
     if (cur._pvN !== cur.pts.length) {
-      const t = { id: cur.sid, tool: 'glow', color: cur.color, tint: cur.tint, size: sz, fx: score.fx, pt: cur.pt, pts: cur.pts };
+      const t = { id: cur.sid, tool: 'glow', color: cur.color, tint: cur.tint, size: sz, fx: score.fx, pt: cur.pt, pts: cur.pts, _pv: true };   // v62: _pv is set before prepare, so a Comic line that crosses itself is not cut into pieces while it is being drawn
       prepare(t); t._pv = true; cur._pv = t; cur._pvN = cur.pts.length;
     }
     const t = cur._pv;

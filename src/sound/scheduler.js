@@ -35,13 +35,36 @@ function mvSmooth(M, beat) {
 }
 // v61 (MAP.norep: maps 612, 968): no part plays the same note twice running. The lines count as one part (whichever
 // voice plays), the busy synth as another; a repeat moves a scale step up or down (seeded), or rests. Bass is left alone.
+// v62: per instrument, and a note may come back only after two different notes: a new note that matches either of the
+// instrument's last two moves one or two scale steps (seeded which way first), or rests.
 let nrS = { n: -1 };
 function noRep(key, m, f, idx) {
   if (nrS.n !== MAP.n) nrS = { n: MAP.n };
-  if (m === nrS[key]) { const d = hashFrac(MAP.n, idx, m, 0xa9) < 0.5 ? 1 : -1, a = f(d), b = f(-d); m = a != null && a !== m ? a : b != null && b !== m ? b : null; }
-  if (m != null) nrS[key] = m;
+  const h = nrS[key] || (nrS[key] = []);
+  if (h.includes(m)) { const d = hashFrac(MAP.n, idx, m, 0xa9) < 0.5 ? 1 : -1; m = [d, -d, 2 * d, -2 * d].map(f).find(x => x != null && !h.includes(x)) ?? null; }
+  if (m != null) { h.push(m); if (h.length > 2) h.shift(); }
   return m;
 }
+// v62 (MAP.hocket: maps 501, 924, an experiment): the synths take turns, one note each, and never sound together. The
+// parts are each line voice that has notes, the busy synth and the acid line, in that order. A note is played only
+// if it belongs to the part whose turn it is and the last note has ended; then the turn passes on. Notes are cut to half
+// a beat at most (hocketDur). If the part whose turn it is stays silent for half a beat, any other part may take
+// the turn (the last two to play only after two beats).
+let hkS = { n: -1 };
+function hocket(lane, ev, t) {
+  if (hkS.n !== MAP.n || hkS.arr !== ARR) {
+    const ps = new Set(); for (const l of LANES) { if (l.role === 'seq') ps.add('seq'); else if (l.role === 'bass') { if (!l.b2) ps.add('bass'); } else if (l.role !== 'drums' && l.role !== 'swell' && l.role !== 'chord') for (const e of l.events) if (e.vi != null) ps.add('v' + e.vi); }
+    const parts = ['v0', 'v1', 'v2', 'v3', 'seq', 'bass'].filter(p => ps.has(p)), same = hkS.n === MAP.n, cur = same && hkS.parts ? hkS.parts[hkS.i] : null;
+    hkS = { n: MAP.n, arr: ARR, parts, i: Math.max(0, parts.indexOf(cur)), until: same ? hkS.until || 0 : 0, last: same ? hkS.last || 0 : 0, lp: same ? hkS.lp : null, lp2: same ? hkS.lp2 : null };
+  }
+  const p = lane.role === 'seq' ? 'seq' : lane.role === 'bass' ? 'bass' : 'v' + (ev.vi || 0), k = hkS.parts.indexOf(p), bs = 60 / score.tempo;
+  if (k < 0 || t < hkS.until - 0.004) return false;
+  const wait = (t - hkS.last) / bs;   // out of turn: after half a beat any other synth may take it, after two beats the same one may
+  if (k !== hkS.i && (wait < 0.5 || ((p === hkS.lp || (p === hkS.lp2 && hkS.parts.length > 2)) && wait < 2))) return false;   // neither of the last two to play, so a busy part cannot take every other note
+  hkS.i = (k + 1) % hkS.parts.length; hkS.last = t; hkS.lp2 = hkS.lp; hkS.lp = p;
+  return true;
+}
+const hocketDur = (t, d) => { const x = Math.min(d, 30 / score.tempo); hkS.until = t + x; return x; };
 // v57, the low register (under G3): two notes that sound together there are the same note or at least a minor third
 // apart. A new low note that would sit closer to one still sounding tries the steps around it; if none is clear it rests.
 const lows = [];
@@ -92,9 +115,10 @@ export function playEvent(lane, ev, S) {
     const cr = bass && B.kind !== 'acid' ? chordAt(beat + 0.02) : null;   // subs and dark pads follow the chord's root
     // v57: over a chord, a sub or dark pad keeps to the root and fifth, one note in four to the third
     const q7 = x => Math.round(x * L / 7), lowB = bass && B.kind !== 'acid', dOf = d => cr && lowB && d !== 0 ? (hashFrac(MAP.n, ev.idx, 0x1b) < 0.25 ? q7(2) : q7(4)) : d;
-    const mOf = (d, k = 0) => scaleMidi(activeDeg(dOf(d) + k + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base), d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
+    const mOf = (d, k = 0) => scaleMidi(activeDeg(dOf(d) + k + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base); let d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
     const m0 = lowB && !world().legacy ? lowClear(k => mOf(ev.deg, k), t, B.kind === 'pad' ? d2 + 0.4 : Math.min(d2, 1.2)) : mOf(ev.deg);
     if (m0 == null) return;
+    if (MAP.hocket && !lane.b2) { if (!hocket(lane, ev, t)) return; d2 = hocketDur(t, d2); }
     if (!bass && MAP.norep) { const m1 = noRep('seq', m0, k => mOf(ev.deg, k), ev.idx); if (m1 == null) return; return void (midiNote(6, m1, ev.w, t, d2), seqVoice(B, mtof(m1), t, ev.w * trk('seq'), d2, ev.pan || 0)); }
     const hzOf = d => mtof(mOf(d)), hz = mtof(m0);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
@@ -119,10 +143,11 @@ export function playEvent(lane, ev, S) {
   const bt = beatAt(S), lowU = hashFrac(MAP.n, ev.idx, 0x1a), sus = inst === 'pad' ? Math.max(tdur, 1.2) + 0.5 : Math.min(tdur + 0.3, 1.5);
   let midi = lineNote(ev, inst, bt);   // the beat decides which notes are in play (maps with active notes)
   if (!world().legacy && midi < LOW) { midi = lowClear(k => lineNote(ev, inst, bt, k, lowU), t, sus); if (midi == null) return; }
-  if (MAP.norep && !world().legacy) { midi = noRep('line', midi, k => lineNote(ev, inst, bt, k, midi < LOW ? lowU : null), ev.idx); if (midi == null) return; }
+  if (MAP.norep && !world().legacy) { midi = noRep(inst, midi, k => lineNote(ev, inst, bt, k, midi < LOW ? lowU : null), ev.idx); if (midi == null) return; }
+  let hd = tdur; if (MAP.hocket && !world().legacy) { if (!hocket(lane, ev, t)) return; hd = hocketDur(t, tdur); }
   const hz = fold(mtof(midi));
-  midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, tdur);   // the same pitch the built-in voice plays, on that voice's channel
-  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : tdur, ev.pan, bright, ev.s);
+  midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, hd);   // the same pitch the built-in voice plays, on that voice's channel
+  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
 // what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.

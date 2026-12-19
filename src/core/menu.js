@@ -45,5 +45,5 @@ export function pickFrom(sel) {
 }
 // The buttons show what their selects hold (call after setting a select's value or options from code)
 export function syncPicks() {
-  for (const { sel, btn } of picks) { const o = sel.options[sel.selectedIndex] || sel.options[0]; btn.firstChild.textContent = o ? o.textContent : ''; btn.disabled = sel.disabled; }
+  for (const { sel, btn } of picks) { const o = sel.options[sel.selectedIndex] || sel.options[0]; btn.firstChild.textContent = o ? o.textContent : ''; btn.firstChild.dataset.long = [...sel.options].map(x => x.textContent).reduce((a, b) => b.length > a.length ? b : a, '');   /* v62: the key is as wide as its longest choice */ btn.disabled = sel.disabled; }
 }

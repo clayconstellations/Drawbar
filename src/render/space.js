@@ -3,11 +3,12 @@
 import { TAU, mulberry32, hash32 } from '../core/math.js';
 import { hexRgb } from '../core/color.js';
 import { forCopies, fs } from '../canvas/index.js';
+import { second } from '../styles/space.js';
 
 const SZ = 128, sprites = new Map();
 function make(key, paint) {
   let c = sprites.get(key);
-  if (!c) { c = document.createElement('canvas'); c.width = c.height = SZ; paint(c.getContext('2d')); sprites.set(key, c); }
+  if (!c) { if (sprites.size > 400) sprites.delete(sprites.keys().next().value);   /* v62: any colour may be asked for, so the store is capped (a sprite in use by a stroke lives on) */ c = document.createElement('canvas'); c.width = c.height = SZ; paint(c.getContext('2d')); sprites.set(key, c); }
   return c;
 }
 const rg = (g, x, y, r, stops) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); stops.forEach(([o, c]) => gr.addColorStop(o, c)); g.fillStyle = gr; g.fillRect(0, 0, SZ, SZ); };
@@ -118,10 +119,10 @@ const PLANETS = ['#d9a066', '#8fb7e8', '#c9785a', '#b7a6d9', '#9ad0b0'];
 // stamps sits at a fixed place on that original line and is seeded by the place alone (v30), so erasing part of a
 // stroke removes the knots under the eraser and leaves every other one exactly as it was. (Before, each remaining
 // piece was seeded afresh from its own start, so one touch of the eraser rearranged the whole stroke.)
-export function spaceShape(M, id, line, beads, L0 = 0) {
+export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
   let rr = mulberry32(hash32(id, 808)), rr2 = mulberry32(hash32(id, 809));
   const r = () => rr(), r2 = () => rr2();
-  const st = [], tw = [], dr = [], up = [], K = M.space, path = new Path2D();
+  const st = [], tw = [], dr = [], up = [], K = tint && M.space.kind === 'nebula' ? { ...M.space, a: tint.toLowerCase(), b: second(M.space, tint) } : M.space, path = new Path2D();
   // A planet: upright (see drawUpright), laid over, sized so its disc is r across
   const addPlanet = (x, y, rad) => { const q = Math.floor(r() * PLANETS.length * 6); up.push([planet(PLANETS[q % PLANETS.length], Math.floor(q / PLANETS.length) % 3, q % 2), x, y, rad / 0.6, 0.94, true]); };
   // Star brushes keep to the line you draw (v25): no wandering, no thin patches, a short scatter

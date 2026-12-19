@@ -109,7 +109,7 @@ export function prepare(s) {
       // Code: the cells the line passes through
       s._shape = glyphShape(glyphCells(lineSamples(xs, ys, w, n - 1, L), s.id), w0);
     } else if (s.tool === 'glow' && M.space) {
-      s._shape = spaceShape(M, s.seed == null ? s.id : s.seed, { xs, ys, w, L, n, w0 }, null, s.L0 || 0);
+      s._shape = spaceShape(M, s.seed == null ? s.id : s.seed, { xs, ys, w, L, n, w0 }, null, s.L0 || 0, s.tint);
     } else if (s.tool === 'glow' && M.micro) {
       // Micro: organisms grown along the line. See-through, so they neither hide strokes nor are hidden
       const pieces = growMicro(M.micro, M.keys, s.id, { xs, ys, nx, ny, w, L, n });
@@ -169,7 +169,7 @@ export function prepare(s) {
       // Comic tubes (v37): where a comic stroke crosses or lies over itself it is also kept as a run of overlapping
       // pieces, drawn in order (see drawShape), so the later part passes over the earlier one with its own outline
       // instead of the two melting into one blob. Only strokes that do cross pay for this.
-      if (inkOf && !M.puffs && !M.drip && n > 12 && selfCross(xs, ys, w, L, n)) {
+      if (inkOf && !M.puffs && !M.drip && n > 12 && !s._pv && selfCross(xs, ys, w, L, n)) {   // v62: not while drawing (each piece is a full draw of the stroke: 150 to 200 ms a frame for a scribble, which froze the canvas); the tube lies over itself once the line is finished
         const cl = Math.max(w0 * 5, s._len / 14), parts = [], reach = w0 * 3;
         for (let a0 = 0; a0 < n - 1;) {
           let b0 = a0 + 2; while (b0 < n - 1 && L[b0] - L[a0] < cl) b0 += 2;
@@ -239,7 +239,7 @@ export function prepare(s) {
 function shapeFromBeads(s, M, beads) {
   const bw0 = beads.reduce((a, b) => a + b.r, 0) / beads.length;
   if (M.glyph) { s._shape = glyphShape(glyphCells(beads.map(b => [b.x, b.y, b.r]), s.id), bw0); return; }
-  if (M.space) { s._shape = spaceShape(M, s.id, null, beads); return; }
+  if (M.space) { s._shape = spaceShape(M, s.id, null, beads, 0, s.tint); return; }
   if (M.micro) { const pieces = growMicro(M.micro, M.keys, s.id, null, beads); s._shape = { paths: { ...pieces, 1: pieces.all }, w0: bw0, wd: bw0, ink: null, noHide: true }; return; }
   // Dense blooms are thinned (every 2nd or 3rd bead) so a line of them stays quick to draw in every copy
   const every = M.beadEvery || 1, pieces = growPlant(M.plant, M.keys, s.id, null, every > 1 && beads.length > 2 ? beads.filter((b, i) => i % every === 0) : beads);
