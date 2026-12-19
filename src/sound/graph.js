@@ -95,7 +95,8 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.comp.connect(N.master).connect(N.out).connect(actx.destination);
   N.mix = gain(1); N.mix.connect(N.comp);
   // All wet returns meet here; the Space knob turns this one gain, so it answers instantly
-  N.wet = gain(1); N.wet.connect(N.mix);
+  N.wetDuck = gain(1);   // v64: every wet return dips here as a borrowed chord arrives or leaves (scheduleChordDuck)
+  N.wet = gain(1); N.wet.connect(N.wetDuck).connect(N.mix);
   N.revSend = gain(1);
   N.revLP = filt('lowpass', 18000, 0.5);   // v56, MAP.revLp: a darker reverb in a few maps
   N.revLong = gain(1); N.revSend.connect(N.revLong).connect(convolver(makeIR(3.2, false, 4242))).connect(N.revLP).connect(gain(0.9)).connect(N.wet);   // v60: revLong shuts while a map with a short reverb plays (MAP.revShort)
@@ -222,7 +223,7 @@ export function applyTempoParams(tc = 0.25) {
   const t = actx.currentTime, beat = 60 / score.tempo, barSec = 4 * beat;
   N.dly.delayTime.setTargetAtTime(MAP.delayBeats * beat, t, tc);
   N.tremOsc.frequency.setTargetAtTime(1 / (MAP.tremBeats * beat), t, tc);
-  if (N.glD && MAP.vibe.glitch) N.glD.delayTime.setTargetAtTime((world().legacy ? MAP.vibe.glitch.slice : Math.max(MAP.vibe.glitch.slice, 0.125)) * beat, t, 0.02);
+  if (N.glD && MAP.vibe.glitch && !(MAP.vibe.glitch.always && !world().legacy)) N.glD.delayTime.setTargetAtTime((world().legacy ? MAP.vibe.glitch.slice : Math.max(MAP.vibe.glitch.slice, 0.125)) * beat, t, 0.02);
   for (const m of ARR.mods) N.mods[m.target].o.frequency.setTargetAtTime(1 / (m.rateBars * barSec), t, tc);
 }
 export function applyTone(tc) {
@@ -359,4 +360,27 @@ export function applyAudio(tc = 0.25) {
 export function retuneThin(t) {
   const ms = [0, 2, 4].map(d => scaleMidi(d, 60));
   N.bps.forEach((b, i) => b.frequency.setTargetAtTime(mtof(ms[i % 3] + (i >= 3 ? 12 : 0)), t, 0.05));
+}
+
+// v64: playing on when the page is in the background (Preferences, off by default). A phone stops a page's Web Audio
+// when another app comes forward, but lets an <audio> element go on, so the mix is sent to one. Called from a touch
+// (the switch, or the first touch that starts the sound). Not possible to check here on a real phone.
+let bgEl = null, bgDest = null;
+export function applyBg() {
+  if (!actx || !N.out || typeof actx.createMediaStreamDestination !== 'function') return;
+  const on = !!prefs.bg;
+  try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {}
+  if (on === !!bgEl) { if (bgEl) bgEl.play().catch(() => {}); return; }
+  try {
+    if (on) {
+      bgDest = actx.createMediaStreamDestination();
+      bgEl = new Audio(); bgEl.srcObject = bgDest.stream; bgEl.setAttribute('playsinline', '');
+      N.out.connect(bgDest); N.out.disconnect(actx.destination);
+      bgEl.play().catch(() => { N.out.connect(actx.destination); });   // refused: back to the ordinary output
+      if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Drawbar' });
+    } else {
+      N.out.connect(actx.destination); N.out.disconnect(bgDest);
+      bgEl.pause(); bgEl.srcObject = null; bgEl = null; bgDest = null;
+    }
+  } catch (e) { try { N.out.connect(actx.destination); } catch (e2) {} bgEl = null; bgDest = null; }
 }

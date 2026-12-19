@@ -1,5 +1,5 @@
 // State: score (everything saved with a piece), mix (the four macro knobs), ui, prefs, undo/redo
-export const score = { mode: 'kaleido', copies: 4, spiral: 0, tiles: 3, turns: 1, mirror: true, fscale: 50, frot: false, fmirror: false, timing: 'clocked', inst: 'both', world: 'classic', pixel: false, fx: 'smear', lrate: 100, map: 417, tempo: 92, key: 2, scale: 2, mods: {}, strokes: [] };
+export const score = { mode: 'kaleido', copies: 4, spiral: 0, tiles: 3, turns: 1, mirror: true, fscale: 50, frot: false, krot: true, trot: false, tslide: true, fmirror: false, timing: 'clocked', inst: 'both', world: 'classic', pixel: false, fx: 'smear', lrate: 100, map: 417, tempo: 92, key: 2, scale: 2, mods: {}, strokes: [] };
 export const MIX_DEF = { density: 1, prob: 1, space: 0.5, tone: 0.7 };
 export const mix = { ...MIX_DEF };
 // Modulation (core/mod.js). live: the sound knobs as they are right now (the knob's own value, moved by its modulator);
@@ -19,7 +19,7 @@ let nextId = 1;
 export const takeId = () => nextId++;
 export const seeId = id => { nextId = Math.max(nextId, id + 1); };
 export const undoStack = [], redoStack = [];
-export const SET_KEYS = ['map', 'key', 'scale', 'tempo', 'mode', 'copies', 'spiral', 'tiles', 'turns', 'mirror', 'fscale', 'frot', 'fmirror', 'timing', 'inst', 'world', 'pixel', 'fx', 'lrate', 'mods'];
+export const SET_KEYS = ['map', 'key', 'scale', 'tempo', 'mode', 'copies', 'spiral', 'tiles', 'turns', 'mirror', 'fscale', 'frot', 'krot', 'trot', 'tslide', 'fmirror', 'timing', 'inst', 'world', 'pixel', 'fx', 'lrate', 'mods'];
 export const snap = () => ({
   set: Object.fromEntries(SET_KEYS.map(k => [k, k === 'mods' ? JSON.parse(JSON.stringify(score.mods || {})) : gv(k)])),
   strokes: score.strokes.map(s => ({ id: s.id, tool: s.tool, color: s.color, size: s.size, fx: s.fx, tint: s.tint, head: s.head, pt: s.pt, seed: s.seed, L0: s.L0, pts: s.pts.map(p => p.slice()), start: s.start, startBeat: s.startBeat })),
@@ -34,3 +34,7 @@ export const loopSlow = () => 1;
 // Rate also slows everything else that moves in Glitch (tumbling, character churn, smear, jitter, the effect brushes):
 // their clock runs at this share of real time, from 1 down to 1/8
 export const rateSpeed = () => 1;
+
+// v64: is the picture turning? Each pattern keeps its own answer (the kaleidoscope turns unless told not to).
+export const ROTK = { free: 'frot', kaleido: 'krot', tiles: 'trot' };
+export const rotOn = () => score.mode === 'kaleido' ? score.krot !== false : !!score[ROTK[score.mode]];

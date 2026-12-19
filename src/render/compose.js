@@ -12,7 +12,7 @@ import { loopSlow, score } from '../core/state.js';
 import { BEAD_R, NEON_W, prepare, smoothStroke } from '../core/stroke.js';
 import { drawUpright } from './space.js';
 import { TOOL } from '../core/tools.js';
-import { beatAt, rotAt, scrollAt, visNow } from '../core/transport.js';
+import { beatAt, rotAt, scrollAt, tileRot, visNow } from '../core/transport.js';
 import { composeRot, drawShape, setComposeRot } from './ops.js';
 import { buildShape, capsAlong, centerPath, geoChain } from './shapes.js';
 import { ARR } from '../sound/arranger.js';
@@ -571,10 +571,12 @@ function starLayer() {
   forCopies(starX, () => drawBgStars(starX, n, E), box);
   return starC;
 }
+// Where the repeating cell lands on screen: scaled, slid (Slide) and, since v64, turned about the middle (Rotate)
+const tileM = (img, cd, W, H, B) => new DOMMatrix().translateSelf(W / 2, H / 2).rotateSelf(tileRot(B) * 180 / Math.PI).translateSelf(0, -scrollAt(B) * geo.R).scaleSelf(geo.R * cd[0] / img.width, geo.R * cd[1] / img.height);
 function blitLayer(c, img, W, H, B, rot, cd) {
   if (cd) {
     const pat = c.createPattern(img, 'repeat');
-    pat.setTransform(new DOMMatrix([geo.R * cd[0] / img.width, 0, 0, geo.R * cd[1] / img.height, W / 2, H / 2 - scrollAt(B) * geo.R]));
+    pat.setTransform(tileM(img, cd, W, H, B));
     c.fillStyle = pat; c.fillRect(0, 0, W, H);
   } else { c.save(); c.translate(W / 2, H / 2); c.rotate(rot); c.drawImage(img, -img.width / 2, -img.height / 2); c.restore(); }
 }
@@ -583,7 +585,7 @@ function blitPicture(c, W, H, B, rot, cd, glow) {
     const sc = scrollAt(B);
     const fillPat = (img, alpha, op) => {
       const pat = c.createPattern(img, 'repeat');
-      pat.setTransform(new DOMMatrix([geo.R * cd[0] / img.width, 0, 0, geo.R * cd[1] / img.height, W / 2, H / 2 - sc * geo.R]));
+      pat.setTransform(tileM(img, cd, W, H, B));
       c.globalAlpha = alpha; c.globalCompositeOperation = op; c.fillStyle = pat; c.fillRect(0, 0, W, H);
     };
     if (glow) fillPat(glowC, 0.32, 'lighter');

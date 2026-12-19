@@ -176,7 +176,7 @@ export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0) {
       const kAt = i => {
         const u = L[i] / len;
         if (u < u0 || u > u1) return 0;
-        const m = 1.05 - u / load - 0.8 * Math.min(sp[i] / 2.5, 1) - 0.85 * vn(L[i] / run, b) - split - edge * 0.12 + 0.45;
+        const m = 1.05 - 0.4 * u / load - 0.8 * Math.min(sp[i] / 2.5, 1) - 0.85 * vn(L[i] / run, b) - split - edge * 0.12 + 0.45;
         return m <= 0 ? 0 : Math.pow(Math.min(m / 0.3, 1), 0.6);
       };
       // Each run of ink is one ribbon: up one side of the hair and back down the other. (Until v29 every step was its

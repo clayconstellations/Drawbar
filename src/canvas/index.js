@@ -1,7 +1,7 @@
 // Canvas modes (score.mode): free, kaleido, tiles. Shared readers, and dispatch to the mode's own copies and eraser.
 import { mod, clamp } from '../core/math.js';
 import { score, ui } from '../core/state.js';
-import { eraseRadius } from '../core/tools.js';
+import { LINE, brushSize } from '../core/tools.js';
 import { MAP } from '../sound/maps.js';
 import * as free from './free.js';
 import * as kaleido from './kaleido.js';
@@ -53,8 +53,8 @@ export function forCopies(c, fn, s, from = 0, to = Infinity) {
 }
 // On repeating grids one eraser touch hits every tile, so it shrinks with the tile
 export function effEraseR() {
-  const R = eraseRadius(ui.eraseV);
-  return tiled() ? R * clamp(tileGeo().a * 0.5, 0.15, 0.6) : R;
+  // v64: the eraser is as wide as the brush in hand, in every pattern
+  return LINE * brushSize(ui.brushV);
 }
 // A test for whether a stroke point (in stroke space) is under the eraser at p (in screen space), through every copy
 export function eraseTester(p) {

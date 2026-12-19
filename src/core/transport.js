@@ -3,7 +3,7 @@ import { cellDims, cycleBeats } from '../canvas/index.js';
 import { TAU, mod } from './math.js';
 import { score } from './state.js';
 import { syncSound } from './ui.js';
-import { actx, applyAudio, applyTone, buildAudio } from '../sound/graph.js';
+import { actx, applyAudio, applyBg, applyTone, buildAudio } from '../sound/graph.js';
 import { N } from '../sound/nodes.js';
 
 export const perfOrigin = performance.now() / 1000;
@@ -22,13 +22,17 @@ export function visNow() { return sessionNow() - (audioReady ? (actx.outputLaten
 export const beatAt = S => tempo.aB + (S - tempo.aS) * tempo.bpm / 60;
 export const secAt = B => tempo.aS + (B - tempo.aB) * 60 / tempo.bpm;
 export function setBpm(b) { const S = playing ? Math.max(lastEnd, sessionNow()) : sessionNow(); tempo.aB = beatAt(S); tempo.aS = S; tempo.bpm = b; }
-export const rotAt = B => score.mode === 'kaleido' || (score.mode === 'free' && score.frot) ? TAU * B / 24 : 0;
-export function scrollAt(B) { const cd = cellDims(); return cd ? mod(cd[1] * B / cycleBeats(), cd[1]) : 0; }
+// v64: the kaleidoscope can hold still (krot), tiles can turn (trot, tileRot) and stop sliding (tslide). None of the
+// three changes the music: the reading of the kaleidoscope and of the tiles goes on as if they moved.
+export const rotAt = B => (score.mode === 'kaleido' && score.krot !== false) || (score.mode === 'free' && score.frot) ? TAU * B / 24 : 0;
+export const tileRot = B => score.mode === 'tiles' && score.trot ? TAU * B / 24 : 0;
+export function scrollAt(B) { const cd = cellDims(); return cd && score.tslide !== false ? mod(cd[1] * B / cycleBeats(), cd[1]) : 0; }
 // Sound starts on the first touch (browser autoplay rules)
 export function startAudio() {
   if (!actx) buildAudio();
   const go = () => {
     if (!audioReady) { audioOffset = (performance.now() / 1000 - perfOrigin) - actx.currentTime; audioReady = true; applyAudio(); applyTone(0.01); }
+    applyBg();
     playing = true;
     lastEnd = sessionNow() + 0.03;
     N.master.gain.cancelScheduledValues(actx.currentTime);

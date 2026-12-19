@@ -32,7 +32,13 @@
       <button id="cogBtn" class="icon cogbtn" aria-label="Preferences" title="Preferences" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
     <div class="bar2" id="bar2">
-      <div class="seg modes" id="modeSeg" role="group" aria-label="Pattern type"></div>
+      <div class="patkeys" id="patKeys">
+        <div class="seg modes" id="modeSeg" role="group" aria-label="Pattern type"></div>
+        <div class="seg modes" id="moveSeg" role="group" aria-label="Movement">
+          <button id="rotBtn" aria-pressed="false" aria-label="Rotate" title="Rotate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M17.5 3.5v4h-4"/></svg></button>
+          <button id="slideBtn" aria-pressed="false" aria-label="Slide" title="Slide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5"/><path d="M6.5 10.5L12 5l5.500 5.500"/></svg></button>
+        </div>
+      </div>
       <div class="stylewrap">
             <button id="styleBtn" class="stylebtn" aria-haspopup="true" aria-expanded="false" aria-controls="worldTabs" title="Style"><span id="styleName">Comic</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg></button>
             <nav class="worlds" id="worldTabs" role="tablist" aria-label="Styles" hidden></nav>
@@ -44,7 +50,7 @@
   <div class="left" id="left">
     <div class="stage" id="stage"><canvas id="cv" aria-label="Drawing canvas. Draw to change the music."></canvas>
       <div class="corner tl"><div class="kwrap" id="pk1w"><div class="kn" id="pk1" role="slider" tabindex="0" aria-label="Copies"></div><span class="kl" id="pk1l">Copies</span></div></div>
-      <div class="corner tr"><div class="kwrap" id="pk2w"><div class="kn" id="pk2" role="slider" tabindex="0" aria-label="Spiral"></div><button id="rotBtn" class="icon toggle round" aria-pressed="false" aria-label="Rotate" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M17.5 3.5v4h-4"/></svg></button><span class="kl" id="pk2l">Spiral</span></div></div>
+      <div class="corner tr"><div class="kwrap" id="pk2w"><div class="kn" id="pk2" role="slider" tabindex="0" aria-label="Spiral"></div><span class="kl" id="pk2l">Spiral</span></div></div>
       <div class="corner bl"><div class="kwrap" id="pk3w"><div class="kn" id="pk3" role="slider" tabindex="0" aria-label="Zoom"></div><span class="kl">Zoom</span></div></div>
       <div class="corner br"><div class="kwrap"><button id="mirrorBtn" class="icon toggle round" aria-pressed="true" aria-label="Mirror"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3v18" stroke-dasharray="2 2.4"/><path d="M9.5 7L4 17h5.5z" fill="currentColor"/><path d="M14.5 7L20 17h-5.5z"/></svg></button><span class="kl">Mirror</span></div></div>
     </div>
@@ -114,6 +120,7 @@
   <div class="vrow"><div class="seg" id="lookSeg" role="group" aria-label="Look of the controls"><button data-v="soft">Soft</button><button data-v="flat">Flat</button></div></div>
   <h3>Drawing</h3>
   <label class="srow" for="prSmooth">Smooth lines<span class="switch"><input type="checkbox" id="prSmooth"><span></span></span></label>
+  <label class="srow" for="prBg">Play in background<span class="switch"><input type="checkbox" id="prBg"><span></span></span></label>
   <h3>MIDI out</h3>
   <label class="srow" for="prMidi">Send MIDI<span class="switch"><input type="checkbox" id="prMidi"><span></span></span></label>
   <div class="srow">Port<select id="midiPort" class="pick" aria-label="MIDI port"></select></div>

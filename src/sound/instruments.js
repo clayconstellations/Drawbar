@@ -10,10 +10,15 @@ import { world } from '../worlds/index.js';
 export let voiceEnds = [];
 // v63: every tonal note still sounding (its output gain and when it ends), so a change of map can let them all go
 let sounding = [];
-const hold = (g, end) => { const now = actx.currentTime; if (sounding.length > 40) sounding = sounding.filter(x => x.end > now); sounding.push({ g, end }); };
+// v64: a cut the scheduler has asked for (setCut): every note started while it is set ends there, very quickly (a
+// change into or out of a borrowed chord: the old scale's notes must not hang over the new one)
+let CUT = null;
+export const setCut = at => { CUT = at; };
+const hold = (g, end) => { const now = actx.currentTime; if (sounding.length > 40) sounding = sounding.filter(x => x.end > now); sounding.push({ g, end });
+  if (CUT != null && CUT < end) { const c = Math.max(CUT - 0.02, now); g.setValueAtTime(1, c); g.setTargetAtTime(0, c, 0.008); } };
 // A change of map is a note-off for everything: each note fades over about a third of a second from where it is
 // (reverb and echo tails ring on as they do), so nothing is held into the next map
-export function releaseNotes(tc = 0.09) {
+export function releaseNotes(tc = 0.3) {   // v64: about a second to nothing (v63: a third of a second; before that, notes rang out in full)
   if (!actx) return;
   const now = actx.currentTime;
   for (const x of sounding) if (x.end > now) try { x.g.cancelScheduledValues(now); x.g.setTargetAtTime(0, now, tc); } catch (e) {}
@@ -64,7 +69,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
   const X = !world().legacy && MAP.vmix ? MAP.vmix[type] : null;
   if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
   else out.connect(pn);
-  pn.connect(thinIn(type) || N.fam[type === 'bpluck' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
+  pn.connect(thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
   if (cutAt != null) { out.gain.setValueAtTime(1, Math.max(t, cutAt)); out.gain.setTargetAtTime(0, Math.max(t, cutAt), 0.06); }   // v63 (MAP.strict): let go as the next chord arrives
   if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
   const src = [];
@@ -92,6 +97,18 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
       lp.frequency.setValueAtTime(Math.max(Math.min(f * 10 * bright, 12000), f * 1.3), t);
       lp.frequency.exponentialRampToValueAtTime(Math.max(f * 1.2, 80), t + 0.5);
       o.connect(lp).connect(env(t, 0.004, vel * 0.2, 1.4)).connect(out); src.push(o);
+      break;
+    }
+    case 'bpluck2': {
+      // v64 (map 587): a second bass pluck, hollow where the first is fat: a narrow pulse (two squares, one turned over
+      // and a little late) with a sine under it, through a band that sweeps down fast, then a low-pass
+      while (f < 55) f *= 2;
+      end = t + 0.7;
+      const bp = filt('bandpass', 900, 2.2), lp = filt('lowpass', 2400, 0.7), top = Math.min(f * (7 + 8 * Math.min(bright, 1.6)), 7000), e = env(t, 0.002, vel * 0.34, 0.36);
+      bp.frequency.setValueAtTime(top, t); bp.frequency.setTargetAtTime(Math.max(f * 1.5, 110), t + 0.003, 0.045);
+      { const a = osc('square', f), b = osc('square', f), dl = actx.createDelay(0.05), inv = gain(-1); dl.delayTime.value = 0.22 / f; a.connect(gain(0.5)).connect(bp); b.connect(inv).connect(dl).connect(gain(0.5)).connect(bp); src.push(a, b); }
+      { const o = osc('sine', f); o.connect(gain(0.3)).connect(lp); src.push(o); }
+      bp.connect(lp).connect(e).connect(out);
       break;
     }
     case 'bpluck': {

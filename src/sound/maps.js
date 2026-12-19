@@ -416,6 +416,29 @@ function gen(n) {
   if ([931, 725, 483].includes(n)) { out.dr = { ...out.dr, micro: { zap: 2400 + 350 * (hash32(n, 0x5e57) % 6) }, drive: 0, busLP: 15000, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } }; out.dfx = { ...out.dfx, room: 0 }; }
   if (n === 931) { out.bass = null; out.bass2 = null; out.lean = false; }
   if (n === 922) dl(0.75, 0.56, 1, 1);   // kick 2.5 dB and snare 5 dB down
+  // ----- v64. One-map changes asked for by the owner.
+  // The owner will supply samples for 351 (tom and snare) and 238. Nothing is built for samples yet.
+  // 587: the acid 3.5 dB down, and a second bass pluck (bpluck2: a hollow pulse an octave above the first) that takes its turn in the hocket like the others
+  if (n === 587) { out.voices = ['bpluck', 'bpluck2', 'bpluck', 'bpluck2']; out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * 0.67 }; }
+  // 828, 443: more kicks (at least five a bar once the canvas is busy; no fixed kick pattern in the way)
+  if (n === 828 || n === 443) { out.kickK = 5; out.snare = { ...out.snare, brk: null, bi: -1 }; out.dx = { ...out.dx, kick316: null, snare316: null }; }
+  // 483: its stutter never stops: the caught slice is renewed every eighth, quarter or half note and its rate changes each time (scheduleGlitch)
+  if (n === 483 && out.vibe.glitch) out.vibe = { ...out.vibe, glitch: { ...out.vibe.glitch, always: true } };
+  if (n === 931 || n === 725) dl(1, 1.4, 1.4, 1.4);   // everything in the kit but the kick 3 dB up
+  if (n === 303) out.chords = { ...out.chords, lvl: out.chords.lvl * 0.63 };   // its arpeggio 4 dB down
+  if (n === 922) { dl(0.8, 0.8, 0.8, 0.8); tn(0.8); }   // the whole map 2 dB down
+  // 615: less reverb (the drawing's amount at 0.5, a smaller room on the drums) and a kick whose pitch falls less far and faster
+  if (n === 615) { out.revAmt = 0.5; out.dfx = { ...out.dfx, room: 0.08 }; out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 2.2, sweep: 0.05 } }; }
+  // ...and the kicks like it (starting 3.7 times over their note or more, taking 0.095 s or more to fall: 108 maps): each by an amount of its own
+  else if (!out.dr.micro && out.dr.kick.mul >= 3.7 && out.dr.kick.sweep >= 0.095) { const h = hash32(n, 0x5e59), u = (h & 255) / 255, v = ((h >>> 8) & 255) / 255; out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 1 + (out.dr.kick.mul - 1) * (0.45 + 0.4 * u), sweep: out.dr.kick.sweep * (0.5 + 0.4 * v) } }; }
+  // 238: other effects on its synths (granular, delay and tremolo in place of shimmer, vibrato and smear; a phaser and wow in place of the lossy stage)
+  if (n === 238) { out.fx = ['granular', 'delay', 'tremolo']; out.targets = out.targets.filter(k => !MODT[k].fx || out.fx.includes(MODT[k].fx));
+    out.vibe = { ...out.vibe, lossy: 0, phaser: 0.6, phBase: out.vibe.phBase || 700, glitch: null, texture: 0.4 }; out.lush = { delay: 0.45, fb: 0.5, gran: 0.5, lossy: 0, tape: 0.3, all: false }; }
+  // Moving strokes (v64, Glitch's Loop, Trace and Ripple) reach further in a little over half of all maps: some of them trigger
+  // drums, some bend the drums' sound, some bend the synths' (arranger.js: movers; scheduler.js: movAt)
+  { const h = hash32(n, 0x5e58), b = k => (h >>> k) & 1, u = k => ((h >>> k) & 15) / 15;
+    const trig = (h >>> 3) % 6 === 0, dm = (h >>> 5) % 6 === 0, sm = (h >>> 7) % 6 === 0;
+    out.mov = trig || dm || sm ? { trig, dm: dm ? { tn: b(12) || !b(13) ? 0.35 + 0.4 * u(14) : 0, dc: b(13) ? 0.5 + 0.5 * u(18) : 0 } : null, sm: sm ? { bright: b(22) || !b(23) ? 0.7 + 0.7 * u(24) : 0, pan: b(23) ? 0.8 : 0 } : null } : null; }
   out.spaces = !!out.synco || (!out.bass && !out.seq && !out.chords && !out.phr && !out.ghost);
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;

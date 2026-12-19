@@ -283,6 +283,7 @@ export function arrange() {
     for (const l of lanes) if (l.role === 'lines') l.gateBeats = ch.lane.period;   // the lines follow the chords, so they repeat when the progression does
   }
   const loops = S.filter(s => TOOL[s.tool].kind === 'anim');
+  const trigLanes = [], movers = { dm: [], sm: [] };
   const others = loops.slice(0, -1), slots = Math.max(1, MAP.maxLoops - 1), G = Math.max(1, Math.ceil(others.length / slots));
   const C = COPIES[score.copies];
   if (tonal) loops.forEach((s, j) => {
@@ -307,9 +308,17 @@ export function arrange() {
       r.keep.push(...echoes);
     }
     const isNewest = j === loops.length - 1;
+    // v64, MAP.mov: what this moving stroke also does, by its own shape: nothing, trigger drums (every other note of
+    // its loop, the drum by the note's height), bend the drums' sound, or bend the synths' (where its tip is, read in
+    // movAt as the music plays)
+    const job = moverJob(s);
+    if (job === 'trig' && score.inst !== 'tones') trigLanes.push({ role: 'drums', trig: true, base, period, origin,
+      events: r.keep.filter((c, i) => !c.shift && i % 2 === 0).map(c => { const piece = MAP.drumPerm[Math.min(3, Math.floor(c.h * 4))]; return { ph: c.ph, piece, w: [0.5, 0.42, 0.3, 0.34][piece] * (0.7 + 0.3 * c.w), s, open: false }; }) });
+    else if (job === 'dm' || job === 'sm') movers[job].push({ s, loop: true, base, period, origin });
     lanes.push({ role: 'loop', base, period, origin, events: r.keep, gate: isNewest || G === 1 ? null : bar => mod(Math.floor(bar / 2), G) === j % G, gateBeats: isNewest || G === 1 ? 0 : 8 * G });
   });
   // Index events so density can thin them in a repeatable pattern
+  for (const l of trigLanes) if (l.events.length) lanes.push(l);
   for (const lane of lanes) { lane.events.sort((a, b) => a.ph - b.ph); lane.events.forEach((e, i) => e.idx = i); }
   assignVoices(lanes);
   if (MAP.poly && !world().legacy) {
@@ -370,6 +379,8 @@ export function arrange() {
     for (const l of lanes) if (l.role === 'lines' || l.role === 'loop' || (MAP.synco && l.role === 'seq')) addGate(l, fn, 128);
   }
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
+  // v64: a Ripple stroke may bend the drums' or the synths' sound too, on the wave it sways with
+  if (!world().legacy && MAP.mov) for (const s of S) if (s.tool === 'ripple') { const job = moverJob(s); if (job === 'dm' || job === 'sm') movers[job].push({ s, loop: false }); }
   const overflow = dropped / Math.max(kept + dropped, 1e-6);
   const targets = world().legacy ? MAP.targets : MAP.targets.filter(t => t !== 'drum.cut');   // v42: no filter sweep on the drums (owner's request)
   const nSlots = clamp(n - MAP.modStart, 0, targets.length);
@@ -378,7 +389,7 @@ export function arrange() {
     const s = S[n - 1 - k];
     mods.push({ target: targets[k], rateBars: [8, 4, 2, 1, 0.5][Math.min(4, Math.floor(s._f[2] * 5))], depth: clamp((0.3 + 0.7 * s._f[1]) * MAP.modMul * (1 + overflow), 0, 1.4) });
   }
-  return { P, amt, lanes, drones, mods, overflow, ...(prog ? { prog } : {}) };
+  return { P, amt, lanes, drones, mods, overflow, ...(prog ? { prog } : {}), ...(movers.dm.length || movers.sm.length ? { movers } : {}) };
 }
 
 // v52: how busy the canvas is sets how dense the music is, directly (before, only through the map's hidden mix of
@@ -460,7 +471,7 @@ export function buildDrums(list, P0, solo) {
   const PR = salt => legacy ? null : [1, 1, 0.72 + 0.28 * hashFrac(tsig, salt, 3), 0.6 + 0.4 * hashFrac(tsig, salt, 4), 0.65 + 0.35 * hashFrac(tsig, salt, 5)];
   // v56 (map 429, hx.ratSec): stretches without ratchets: off for half of every 16 or 32 bars, the drawing picks which half
   const ratOut = HX && HX.ratSec ? (() => { const m = hashFrac(tsig, 0x95) < 0.5 ? 8 : 16, a = Math.floor(hashFrac(tsig, 0x96) * 2) * (m / 2); return [m, a, a + m / 2]; })() : null;
-  const KSX = !legacy && MAP.ksx;
+  const KSX = !legacy;   // v64: in every map (v63: 828 only)
   const pattern = (pcs, salt) => {
     const ev = [], mainS = [], tw = TW(salt), pr = PR(salt), kst = new Map();
     const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcPer = [6, 10, 12, 20, 28][Math.floor(hashFrac(tsig, salt, 0x93) * 5)], dcPh = hashFrac(tsig, salt, 0x94);
@@ -562,6 +573,17 @@ export function buildDrums(list, P0, solo) {
       }
     });
   }
+  // v64: a kick and a snare never at the same moment, in any map. The pattern and the fills already see to it; what is
+  // left is the roll and hits from different sections: the kick rests on the turns the other sounds, or goes.
+  { const gone = new Set(), sn = ev.filter(e => e.piece === 1);
+    for (const k of ev) if (k.piece === 0) for (const q of sn) {
+      if (Math.abs(k.ph - q.ph) > 1 / 80) continue;
+      if (k.sec && q.sec && (k.sec[2] <= q.sec[1] || q.sec[2] <= k.sec[1])) continue;   // never in the same section
+      if (q.cyc) (k.out = k.out || []).push([q.cyc[0], q.cyc[1], q.cyc[1] + 1]);
+      else if (k.cyc) (q.out = q.out || []).push([k.cyc[0], k.cyc[1], k.cyc[1] + 1]);
+      else gone.add(k);
+    }
+    if (gone.size) ev = ev.filter(e => !gone.has(e)); }
   return { role: 'drums', base: 'beat', period: 8, origin: 0, events: ev, gateBeats: 16 * N };
 }
 
@@ -574,6 +596,15 @@ function contour(s) {
   for (let i = 0; i < n; i++) { const p = s.pts[Math.min(s.pts.length - 1, Math.round(i / (n - 1) * (s.pts.length - 1)))]; hs.push(rawH(p[0], p[1])); }
   const lo = Math.min(...hs), span = Math.max(Math.max(...hs) - lo, 0.1);
   return u => { const x = mod(u, 1) * (n - 1), i = Math.floor(x), j = Math.min(n - 1, i + 1); return clamp((hs[i] + (hs[j] - hs[i]) * (x - i) - lo) / span, 0, 1); };
+}
+// v64, MAP.mov: one job per moving stroke, from its own shape; a third of the strokes keep to their notes alone
+function moverJob(s) {
+  const M = !world().legacy && MAP.mov;
+  if (!M) return null;
+  const jobs = [M.trig && s.tool !== 'ripple' ? 'trig' : null, M.dm ? 'dm' : null, M.sm ? 'sm' : null].filter(Boolean);
+  if (!jobs.length) return null;
+  const h = hash32(MAP.n, 0x6d, Math.round(s._len * 40), Math.round(s._hm * 61), s.pts.length % 7);
+  return h % 3 === 0 ? null : jobs[(h >>> 3) % jobs.length];
 }
 const sigOf = (list, salt) => hash32(MAP.n, salt, list.length, ...list.slice(0, 2).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61)));
 const swung = (st, P) => (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32;
@@ -739,6 +770,8 @@ function handDrums(HC, P, solo) {
   const LT = P.dlite ?? P.lite ?? 1, hs = HC.cands.map(c => c.h).sort((a, b) => a - b), qv = k => hs[Math.min(hs.length - 1, Math.floor(hs.length * k / 4))];
   const cs = HC.cands.map(c => ({ ...c, piece: MAP.drumPerm[c.h < qv(1) ? 0 : c.h < qv(2) ? 1 : c.h < qv(3) ? 2 : 3] }));
   const keep = select(cs, Math.max((solo ? 8 : 6) * (0.4 + 0.6 * LT), (solo ? 18 : 12) * P.dens) * HC.bars, HC.steps, false, false, 0).keep;
+  // v64: no kick where a snare falls at the same moment
+  { const sn = keep.filter(c => c.piece === 1); for (let i = keep.length - 1; i >= 0; i--) if (keep[i].piece === 0 && sn.some(q => Math.abs(q.ph - keep[i].ph) < 1e-3)) keep.splice(i, 1); }
   return { role: 'drums', base: HC.base, period: HC.period, origin: HC.origin, hand: true,
     events: keep.map(c => ({ ph: c.ph, piece: c.piece, h: c.h, w: [0.5, 0.42, 0.3, 0.34][c.piece] * (solo ? 1.25 : 1) * (0.75 + 0.25 * c.w), s: c.s, open: c.piece === 2 && hashFrac(MAP.n, c.step, 5) < MAP.dr.hat.openProb })) };
 }

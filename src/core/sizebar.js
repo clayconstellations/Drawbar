@@ -16,8 +16,7 @@ export const DEF_BRUSH = 70.6, DEF_ERASE = 50;   // 70.6: what 75 on the scale b
 export function sizeDia() {
   const maxD = $('sizeBar').clientHeight - 4, er = ui.tool === 'erase';
   if (!er) return Math.max(3, Math.min(maxD, 2 * (TOOL[ui.tool].stamp ? stampRadius(ui.brushV) : LINE * brushSize(ui.brushV)) * geo.Rcss));
-  const dOf = v => eraseRadius(v) * (effEraseR() / eraseRadius(ui.eraseV)) * 2 * geo.Rcss;
-  return Math.max(5, dOf(ui.eraseV) * Math.min(1, maxD / dOf(100)));
+  return Math.max(3, Math.min(maxD, 2 * effEraseR() * geo.Rcss));   // v64: the eraser is the brush's size
 }
 // v45: drawn like the other controls (the box is a plain button box, in CSS). Inside it is a stroke as thick as the
 // brush really is on screen: full colour up to the brush tip, faint beyond it. The tip is the handle: a disc the size
@@ -25,12 +24,12 @@ export function sizeDia() {
 const tipR = d => Math.min(Math.max(d / 2, 4) + 3.5, $('sizeBar').clientHeight / 2 - 2);
 const padOf = d => tipR(d) + 3;
 // Where the tip sits for a value: the line is inset by the tip's own size, so a big brush never leaves the box
-function xOf(v, W) { const k = ui.tool === 'erase' ? 'eraseV' : 'brushV', was = ui[k]; ui[k] = v; const p = padOf(sizeDia()); ui[k] = was; return p + (W - 2 * p) * v / 100; }
+function xOf(v, W) { const k = 'brushV', was = ui[k]; ui[k] = v; const p = padOf(sizeDia()); ui[k] = was; return p + (W - 2 * p) * v / 100; }
 export function drawSizeBar() {
   const el = $('sizeBar'), D = el.clientHeight, W = el.clientWidth, dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (!D) return;
   if (sizeCv.width !== Math.round(W * dpr) || sizeCv.height !== Math.round(D * dpr)) { sizeCv.width = Math.round(W * dpr); sizeCv.height = Math.round(D * dpr); }
-  const g = sizeCv.getContext('2d'), er = ui.tool === 'erase', v = er ? ui.eraseV : ui.brushV, d = sizeDia(), c = D / 2, p = padOf(d), x = p + (W - 2 * p) * v / 100;
+  const g = sizeCv.getContext('2d'), er = ui.tool === 'erase', v = ui.brushV, d = sizeDia(), c = D / 2, p = padOf(d), x = p + (W - 2 * p) * v / 100;
   const col = er ? '#ece8dc' : ink(), line = (x0, x1, a) => { g.globalAlpha = a; g.beginPath(); g.moveTo(x0, c); g.lineTo(x1, c); g.lineCap = 'round'; g.lineWidth = d; g.strokeStyle = col; g.stroke(); g.globalAlpha = 1; };
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, D);
   line(p, W - p, er ? 0.14 : 0.2);
@@ -49,14 +48,14 @@ export function drawSizeBar() {
 export function initSizeBar() {
   const el = $('sizeBar');
   let drag = null, lastTap = 0;
-  const get = () => ui.tool === 'erase' ? ui.eraseV : ui.brushV;
-  const setV = v => { v = clamp(v, 0, 100); if (ui.tool === 'erase') ui.eraseV = v; else ui.brushV = v; drawSizeBar(); };
+  const get = () => ui.brushV;
+  const setV = v => { v = clamp(v, 0, 100); ui.brushV = v; drawSizeBar(); };
   el.addEventListener('pointerdown', e => {
     e.preventDefault();
     if (sizeOff()) return;
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
     const now = performance.now();
-    if (now - lastTap < 320) { setV(ui.tool === 'erase' ? DEF_ERASE : DEF_BRUSH); lastTap = 0; drag = null; return; }
+    if (now - lastTap < 320) { setV(DEF_BRUSH); lastTap = 0; drag = null; return; }
     lastTap = now; drag = { id: e.pointerId }; el.classList.add('dragging'); setV(at(e));
   });
   // The value is where the finger is along the slider

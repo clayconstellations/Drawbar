@@ -8,14 +8,14 @@ import { OPTS, optKind, optsFor } from './brushopts.js';
 import { isVisual, layout } from './layout.js';
 import { anim, randomize, rebuild, restore, setMap, setTempo } from './settings.js';
 import { drawSizeBar } from './sizebar.js';
-import { checkpoint, prefs, redoStack, savePrefs, score, snap, ui, undoStack } from './state.js';
+import { ROTK, checkpoint, prefs, redoStack, rotOn, savePrefs, score, snap, ui, undoStack } from './state.js';
 import { TOOL, TOOLS } from './tools.js';
 import { MAP, applyKeyScale } from '../sound/maps.js';
 import { audioReady, paused, playing, setPaused, setWantPlay, startAudio, wantPlay } from './transport.js';
 import { MATS, PALETTE } from '../styles/index.js';
 import { accent } from '../worlds/index.js';
 import { switchWorld } from './settings.js';
-import { applyVolumes } from '../sound/graph.js';
+import { applyBg, applyVolumes } from '../sound/graph.js';
 import { TABS, WORLDS, world } from '../worlds/index.js';
 import { colorField } from './colorfield.js';
 import { syncMod } from './modui.js';
@@ -123,16 +123,17 @@ export function syncUI() {
   // Effect brushes (they work on what is beneath them) are square, after a divider
   { const first = w.matIdx.find(i => MATS[i].under); MATS.forEach((M, i) => { const b = $('sw-' + i); b.hidden = !w.matIdx.includes(i); b.style.order = w.matIdx.indexOf(i); b.classList.toggle('fxfirst', i === first); }); }
   $('pixBtn').hidden = !(w.options && w.options.pixel); $('pixBtn').setAttribute('aria-pressed', String(!!score.pixel));
-  $('pk2w').hidden = free && !L.rotate;
+  $('pk2w').hidden = free;
   for (const md of MODES) $('mode-' + md.id).setAttribute('aria-pressed', String(m === md.id));
   for (const v of ['tones', 'both', 'drums']) $('inst-' + v).setAttribute('aria-pressed', String(score.inst === v));
   $('timeC').setAttribute('aria-pressed', String(score.timing === 'clocked'));
   $('timeH').setAttribute('aria-pressed', String(score.timing === 'hand'));
-  $('pk2').hidden = free; $('rotBtn').hidden = !free;
+  $('pk2').hidden = free;
+  $('rotBtn').classList.toggle('gone', free && !L.rotate); $('slideBtn').classList.toggle('gone', m !== 'tiles'); $('slideBtn').setAttribute('aria-pressed', String(score.tslide !== false));
   $('pk1l').textContent = P1[pm()][3]; $('pk1').setAttribute('aria-label', P1[pm()][3]);
-  $('pk2l').textContent = free ? 'Rotate' : P2[pm()][3]; $('pk2').setAttribute('aria-label', P2[pm()][3]);
+  $('pk2l').textContent = P2[pm()][3]; $('pk2').setAttribute('aria-label', P2[pm()][3]);
   $('mirrorBtn').setAttribute('aria-pressed', String(mirrored()));
-  $('rotBtn').setAttribute('aria-pressed', String(score.frot));
+  $('rotBtn').setAttribute('aria-pressed', String(rotOn()));
   for (const t of TOOLS) $('tool-' + t.id).setAttribute('aria-pressed', String(ui.tool === t.id));
   $('toolLbl').textContent = ui.tool === 'erase' ? 'Eraser' : TOOL[ui.tool].name;   // v49: the tool in hand, named under the row
   // Colour picker (tabs with a palette): rebuilt when the tab changes; brush swatches are shown in the colour picked
@@ -208,10 +209,11 @@ export function initControls() {
   pix.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="5" height="5"/><rect x="9.5" y="9.5" width="5" height="5"/><rect x="15" y="4" width="5" height="5"/><rect x="4" y="15" width="5" height="5"/><rect x="15" y="15" width="5" height="5"/></svg>';
   pix.addEventListener('click', () => { change(() => score.pixel = !score.pixel); layout(); });
   $('swatches').appendChild(pix);
-  MODES.forEach(md => {
+  // v64: Tile first (every style has it), then Kaleido; both are pictures, each on or off; both off is the plain canvas
+  [...MODES].sort((a, b) => (b.id === 'tiles') - (a.id === 'tiles') || (b.id === 'kaleido') - (a.id === 'kaleido')).forEach(md => {
     const b = document.createElement('button');
     b.id = 'mode-' + md.id; b.dataset.v = md.id; b.title = md.name; b.setAttribute('aria-label', md.name);
-    b.textContent = md.id === 'tiles' ? 'Tile' : md.id === 'kaleido' ? 'Kaleido' : md.name;   // v41: words, each one on or off; both off is the plain canvas
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + md.icon + '</svg>';
     $('modeSeg').appendChild(b);
   });
   $('modeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) change(() => score.mode = v === score.mode ? 'free' : v); });
@@ -221,7 +223,9 @@ export function initControls() {
   $('trkRow').addEventListener('click', e => { const b = e.target.closest('.ms button'); if (!b) return; const m = b.dataset.m, k = m || b.dataset.s, o = m ? ui.mute : ui.solo; o[k] = !o[k]; syncTracks(); applyVolumes(); });
   $('instSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.inst) change(() => score.inst = v); });
   $('mirrorBtn').addEventListener('click', () => change(() => { if (score.mode === 'free') score.fmirror = !score.fmirror; else score.mirror = !score.mirror; }));
-  $('rotBtn').addEventListener('click', () => change(() => score.frot = !score.frot));
+  // v64: Rotate is in the pattern row and works in every pattern (each remembers its own); Slide is the tiles' travel
+  $('rotBtn').addEventListener('click', () => change(() => { const k = ROTK[score.mode]; score[k] = !rotOn(); }));
+  $('slideBtn').addEventListener('click', () => change(() => score.tslide = score.tslide === false));
   $('undoBtn').addEventListener('click', () => { if (undoStack.length && !anim) { if (preview) endPreview(); redoStack.push(snap()); restore(undoStack.pop()); } });
   $('redoBtn').addEventListener('click', () => { if (redoStack.length && !anim) { if (preview) endPreview(); undoStack.push(snap()); restore(redoStack.pop()); } });
   $('clearBtn').addEventListener('click', () => { if (score.strokes.length) change(() => score.strokes = []); });
@@ -277,9 +281,8 @@ export function initControls() {
     const k = e.target.closest('button')?.dataset.k; if (!k) return;
     if (k === 'ok') { closePad(true); return; }
     let v = fresh ? '' : mapInput.value.replace(/\D/g, ''); fresh = false;
-    v = k === 'del' ? v.slice(0, -1) : (v + k).slice(0, 3);
+    v = k === 'del' ? v.slice(0, -1) : v.length >= 3 ? k : v + k;   // v64: nothing changes until OK; a fourth digit starts the number again
     mapInput.value = v;
-    if (v.length === 3) closePad(true);
   });
   pad.addEventListener('mousedown', e => e.preventDefault());
   document.addEventListener('pointerdown', e => { if (padOpen && !pad.contains(e.target) && e.target !== mapInput) closePad(true); }, true);
@@ -299,7 +302,6 @@ export function initControls() {
     fresh = false;
     const v = mapInput.value.replace(/\D/g, '').slice(0, 3);
     mapInput.value = v;
-    if (v.length === 3) { if (padOpen) closePad(true); else { setMap(+v); mapInput.blur(); } }
   });
   mapInput.addEventListener('keydown', e => { if (e.key === 'Enter') { if (padOpen) { closePad(true); return; } const v = mapInput.value.replace(/\D/g, ''); if (v) setMap(+v); mapInput.blur(); } });
   // v55: one or two digits count as typed (59 is map 059) when the field is left, not only on Enter
@@ -330,6 +332,7 @@ export function initControls() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { openSettings(false); openSong(false); openStyles(false); $('exportDlg').hidden = true; setVisual(false); } });
   // Light mode turns every colour in the app over (dark to light, hues kept). Picture only: the sound never changes.
   applyLight();
+  $('prBg').checked = !!prefs.bg; $('prBg').addEventListener('change', e => { prefs.bg = e.target.checked; savePrefs(); applyBg(); });
   for (const [id, k] of [['prMap', 'rMap'], ['prKey', 'rKey'], ['prScale', 'rScale'], ['prTempo', 'rTempo'], ['prMode', 'rMode'], ['prFolds', 'rFolds'], ['prSmooth', 'smooth']]) {
     $(id).checked = !!prefs[k];
     $(id).addEventListener('change', e => { prefs[k] = e.target.checked; savePrefs(); applyLight(); });

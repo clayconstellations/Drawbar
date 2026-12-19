@@ -8,7 +8,7 @@ import { prepare, smoothStroke, snapStroke, speedN } from './stroke.js';
 import { TOOL, brushSize, stampRadius } from './tools.js';
 import { clamp } from './math.js';
 import { stampPts } from '../render/stamps.js';
-import { audioReady, beatAt, playing, rotAt, scrollAt, sessionNow, startAudio, visNow, wantPlay } from './transport.js';
+import { audioReady, beatAt, playing, rotAt, scrollAt, tileRot, sessionNow, startAudio, visNow, wantPlay } from './transport.js';
 import { syncUI } from './ui.js';
 import { optKind, optsFor } from './brushopts.js';
 import { cv, geo, redrawSoon } from '../render/compose.js';
@@ -29,7 +29,7 @@ export function toScreen(e) {
 export function unrot(v) {
   const B = beatAt(visNow());
   const k = fs();
-  if (tiled()) return { x: v.x / k, y: (v.y + scrollAt(B)) / k };
+  if (tiled()) { const a = -tileRot(B), c = Math.cos(a), s = Math.sin(a); return { x: (v.x * c - v.y * s) / k, y: (v.x * s + v.y * c + scrollAt(B)) / k }; }
   const a = -rotAt(B), c = Math.cos(a), s = Math.sin(a);
   return { x: (v.x * c - v.y * s) / k, y: (v.x * s + v.y * c) / k };
 }
