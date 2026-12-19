@@ -9,7 +9,7 @@ import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
 import { bassVoice, drumHit, seqVoice, swellVoice, voice } from './instruments.js';
 import { MAP, SND } from './maps.js';
 import { N } from './nodes.js';
-import { LOW, activeDeg, chordAt, lineNote, scaleMidi } from './pitch.js';
+import { LOW, activeDeg, chordAt, lineNote, scaleMidi, setStrict, useBeat } from './pitch.js';
 import { TOOL } from '../core/tools.js';
 import { world } from '../worlds/index.js';
 import { notePulse } from './pulse.js';
@@ -51,13 +51,14 @@ function noRep(key, m, f, idx) {
 // a beat at most (hocketDur). If the part whose turn it is stays silent for half a beat, any other part may take
 // the turn (the last two to play only after two beats).
 let hkS = { n: -1 };
+const hkPart = e => 'i' + (e.inst || MAP.voices[e.vi || 0]);   // v63: a part is an instrument (two voices on the same instrument are one part); a sub or dark pad stays outside
 function hocket(lane, ev, t) {
   if (hkS.n !== MAP.n || hkS.arr !== ARR) {
-    const ps = new Set(); for (const l of LANES) { if (l.role === 'seq') ps.add('seq'); else if (l.role === 'bass') { if (!l.b2) ps.add('bass'); } else if (l.role !== 'drums' && l.role !== 'swell' && l.role !== 'chord') for (const e of l.events) if (e.vi != null) ps.add('v' + e.vi); }
-    const parts = ['v0', 'v1', 'v2', 'v3', 'seq', 'bass'].filter(p => ps.has(p)), same = hkS.n === MAP.n, cur = same && hkS.parts ? hkS.parts[hkS.i] : null;
+    const ps = new Set(); for (const l of LANES) { if (l.role === 'seq') ps.add('seq'); else if (l.role === 'bass') { if (!l.b2 && MAP.bass && MAP.bass.kind === 'acid') ps.add('bass'); } else if (l.role !== 'drums' && l.role !== 'swell' && l.role !== 'chord') for (const e of l.events) if (e.vi != null) ps.add(hkPart(e)); }
+    const parts = [...new Set(MAP.voices.map(v => 'i' + v)), 'seq', 'bass'].filter(p => ps.has(p)), same = hkS.n === MAP.n, cur = same && hkS.parts ? hkS.parts[hkS.i] : null;
     hkS = { n: MAP.n, arr: ARR, parts, i: Math.max(0, parts.indexOf(cur)), until: same ? hkS.until || 0 : 0, last: same ? hkS.last || 0 : 0, lp: same ? hkS.lp : null, lp2: same ? hkS.lp2 : null };
   }
-  const p = lane.role === 'seq' ? 'seq' : lane.role === 'bass' ? 'bass' : 'v' + (ev.vi || 0), k = hkS.parts.indexOf(p), bs = 60 / score.tempo;
+  const p = lane.role === 'seq' ? 'seq' : lane.role === 'bass' ? 'bass' : hkPart(ev), k = hkS.parts.indexOf(p), bs = 60 / score.tempo;
   if (k < 0 || t < hkS.until - 0.004) return false;
   const wait = (t - hkS.last) / bs;   // out of turn: after half a beat any other synth may take it, after two beats the same one may
   if (k !== hkS.i && (wait < 0.5 || ((p === hkS.lp || (p === hkS.lp2 && hkS.parts.length > 2)) && wait < 2))) return false;   // neither of the last two to play, so a busy part cannot take every other note
@@ -75,7 +76,14 @@ function lowClear(mk, t, dur) {
 }
 // v58: the Play pane's track levels (prefs.trk; the bass has its own bus, see applyVolumes)
 const trk = k => trkGain(k);
+// v63: while a borrowed chord is in force every part reads the parallel scale (useBeat), and in MAP.strict maps the
+// melody parts keep to the chord's root, third and fifth
 export function playEvent(lane, ev, S) {
+  if (lane.role === 'drums' || world().legacy) return play(lane, ev, S);
+  useBeat(beatAt(S) + 0.02); setStrict(!!MAP.strict && lane.role !== 'bass' && lane.role !== 'chord' && lane.role !== 'swell');
+  try { play(lane, ev, S); } finally { useBeat(null); setStrict(false); }
+}
+function play(lane, ev, S) {
   const at = S + pausedTotal - audioOffset;
   if (at < actx.currentTime - 0.02) return;
   const t = Math.max(at, actx.currentTime);
@@ -89,6 +97,7 @@ export function playEvent(lane, ev, S) {
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
   if (lane.role === 'swell') {
     const W = ev.sw || MAP.swell, L = MAP.scale.length, beat = beatAt(S + ev.len * pSec);   // the notes in play where it lands
+    useBeat(beat + 0.02);
     // v58: no note a tritone from one already in the swell (stacked thirds on some degrees made a diminished chord: map 609)
     const sm = []; for (const d of ev.degs) { const m = scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct); if (!sm.some(o => mod(m - o, 12) === 6)) sm.push(m); }
     swellVoice(W, sm.map(mtof), t, ev.len * pSec, ev.w * trk('swell'), 60 / score.tempo);
@@ -118,7 +127,7 @@ export function playEvent(lane, ev, S) {
     const mOf = (d, k = 0) => scaleMidi(activeDeg(dOf(d) + k + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base); let d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
     const m0 = lowB && !world().legacy ? lowClear(k => mOf(ev.deg, k), t, B.kind === 'pad' ? d2 + 0.4 : Math.min(d2, 1.2)) : mOf(ev.deg);
     if (m0 == null) return;
-    if (MAP.hocket && !lane.b2) { if (!hocket(lane, ev, t)) return; d2 = hocketDur(t, d2); }
+    if (MAP.hocket && !lane.b2 && (!bass || B.kind === 'acid')) { if (!hocket(lane, ev, t)) return; d2 = hocketDur(t, d2); }
     if (!bass && MAP.norep) { const m1 = noRep('seq', m0, k => mOf(ev.deg, k), ev.idx); if (m1 == null) return; return void (midiNote(6, m1, ev.w, t, d2), seqVoice(B, mtof(m1), t, ev.w * trk('seq'), d2, ev.pan || 0)); }
     const hzOf = d => mtof(mOf(d)), hz = mtof(m0);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
@@ -140,14 +149,17 @@ export function playEvent(lane, ev, S) {
   const bright = ARR.P.bright * MAP.colorMod[toneIdx(ev.s) % 7].bright * toneEnv(inst) * (tf && tf.bright ? Math.pow(2, 0.9 * tf.bright) : 1);
   // v56 (map 503, MAP.rpan): some notes land at a place of their own in the stereo field (each note has its own panner)
   if (MAP.rpan && !world().legacy) { const q = Math.floor(beatAt(S) * 4); if (hashFrac(MAP.n, ev.idx, q, 0xa7) < MAP.rpan.p) ev = { ...ev, pan: (hashFrac(MAP.n, ev.idx, q, 0xa8) * 2 - 1) * MAP.rpan.w }; }
-  const bt = beatAt(S), lowU = hashFrac(MAP.n, ev.idx, 0x1a), sus = inst === 'pad' ? Math.max(tdur, 1.2) + 0.5 : Math.min(tdur + 0.3, 1.5);
+  const bt = beatAt(S), lowU = hashFrac(MAP.n, ev.idx, 0x1a), sus = MAP.hocket ? Math.min(tdur, 30 / score.tempo) : inst === 'pad' ? Math.max(tdur, 1.2) + 0.5 : Math.min(tdur + 0.3, 1.5);
   let midi = lineNote(ev, inst, bt);   // the beat decides which notes are in play (maps with active notes)
   if (!world().legacy && midi < LOW) { midi = lowClear(k => lineNote(ev, inst, bt, k, lowU), t, sus); if (midi == null) return; }
   if (MAP.norep && !world().legacy) { midi = noRep(inst, midi, k => lineNote(ev, inst, bt, k, midi < LOW ? lowU : null), ev.idx); if (midi == null) return; }
   let hd = tdur; if (MAP.hocket && !world().legacy) { if (!hocket(lane, ev, t)) return; hd = hocketDur(t, tdur); }
   const hz = fold(mtof(midi));
   midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, hd);   // the same pitch the built-in voice plays, on that voice's channel
-  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s);
+  // v63 (MAP.strict): a note that is not in the next chord is let go as that chord arrives (long bell and glass notes rang on over it)
+  let cut = null;
+  if (MAP.strict && !world().legacy) { const ch = chordAt(bt + 0.02); if (ch) { const span = 4 * ARR.prog.bars, nb = (Math.floor(bt / span + 1e-6) + 1) * span, nx = chordAt(nb + 0.02); if (nx && !nx.pcs.has(mod(Math.round(midi), 12))) cut = t + (nb - bt) * 60 / score.tempo; } }
+  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s, cut);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
 // what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.

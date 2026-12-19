@@ -13,6 +13,8 @@ import { ARR, rearrange, setLiveStroke } from '../sound/arranger.js';
 import { applyAudio, applyTempoParams } from '../sound/graph.js';
 import { MAP, applyKeyScale, scalePool, useMap } from '../sound/maps.js';
 import { SCALE_DEFS } from '../sound/vocab.js';
+import { releaseNotes } from '../sound/instruments.js';
+import { midiRelease } from '../sound/midi.js';
 import { matIndex } from '../styles/index.js';
 import { WORLD, world } from '../worlds/index.js';
 import { layout } from './layout.js';
@@ -35,8 +37,11 @@ export function strokeAdded(s) {
 export function liveSound(s) { setLiveStroke(s); rearrange(); applyAudio(0.08); }
 // The hidden-stroke test found a change: hidden strokes are silent, so re-arrange
 export function hiddenChanged() { rearrange(); applyAudio(); }
+// v63: a change of map is a note-off for every note playing (the built-in sound and MIDI): they fade at once and
+// nothing is held into the next map
+const letGo = () => { releaseNotes(); midiRelease(); };
 export function applySettings(st, tc) {
-  if (st.map !== score.map || MAP.n !== st.map) { score.map = st.map; useMap(st.map); }
+  if (st.map !== score.map || MAP.n !== st.map) { score.map = st.map; useMap(st.map); letGo(); }
   for (const k of SET_KEYS) if (k !== 'map' && k !== 'tempo' && k !== 'mods' && st[k] !== undefined) score[k] = st[k];
   // Modulators come as a copy (undo and clips must not share them); the settings above are the knobs' own values
   if (st.lrate === undefined) score.lrate = 100;   // pieces from before the Rate knob run at full speed
@@ -93,7 +98,7 @@ export function stepRandomize(now) {
   setTempo(a.fromTempo + (a.target.tempo - a.fromTempo) * e, true);
   if (!a.swapped && p >= 0.5) {
     a.swapped = true;
-    score.map = a.target.map; useMap(a.target.map);
+    score.map = a.target.map; useMap(a.target.map); letGo();
     score.key = a.target.key; score.scale = a.target.scale;
     applyKeyScale();
     rebuild(Math.max(0.05, a.dur / 4000));

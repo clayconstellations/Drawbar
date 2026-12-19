@@ -777,3 +777,22 @@ html.neu .trkrow .ms button[aria-pressed="true"]{background:var(--bg); color:var
 .sizek:has(.sizedot.off) .kl{opacity:.4}
 html.neu .mapstep button, html.neu .mappad button{background:var(--bg); border-color:transparent; border-radius:10px; box-shadow:var(--up2)}
 html.neu .mapstep button:active, html.neu .mappad button:active{background:var(--bg); box-shadow:var(--dn2)}
+
+/* v63. The two brush rows are one box. Outside Glitch they have room to spare, so the style's own controls are larger:
+   the brushes sit over both rows, and Paste shows a thin tube lying over three larger knobs. The rows keep their
+   heights, so nothing else moves. */
+.brushbox{display:flex; flex-direction:column; align-items:center; gap:inherit; width:100%; min-width:0; position:relative}
+.app:not(.wide) .brushbox.roomy #swatches{position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); --cell:min(62px, calc((100vw - 48px) / var(--n, 5)), calc((100vh - 560px) / 3))}
+.brushbox.roomy #swatches:not(.grid9) .sw{width:var(--cell); height:var(--cell); flex:0 0 var(--cell)}
+.brushbox.roomy #swatches:not(.grid9) .sw::after{inset:13%}
+.app.wide .brushbox.roomy #swatches:not(.grid9){--cell:62px; width:auto; max-width:calc(3 * 62px + 8px); flex-wrap:wrap; justify-content:center}
+.app.wide .brushbox.roomy .optrow{display:none}
+.app:not(.wide) .brushbox.tube #swatches{position:absolute; left:50%; top:1px; transform:translateX(-50%)}
+.app:not(.wide) .brushbox.tube #optGroup{position:absolute; left:50%; bottom:0; top:auto; transform:translateX(-50%); width:auto; height:auto}
+.brushbox.tube #matGroup.solo .sw{width:min(230px, 60vw); height:14px; min-height:14px; min-width:0; border-radius:7px}
+.app.wide .brushbox.tube #matGroup.solo .sw{width:200px; flex:0 0 200px} .app.wide .brushbox.tube #swatches{justify-content:center}
+.brushbox.tube #matGroup.solo .sw::after{border-radius:7px !important; background:var(--bar, var(--c))}
+.brushbox.tube #optGroup .kn{width:46px; height:46px} .brushbox.tube .tubek{gap:26px} .brushbox.tube #optGroup .kl{font-size:10px; margin-top:1px}
+.app.wide .brushbox.tube #optGroup .kn{width:52px; height:52px} .app.wide .brushbox.tube .tubek{gap:18px}
+@media (max-height:700px){ .app:not(.wide) .brushbox.tube #optGroup .kn{width:38px; height:38px} }
+@media (max-height:460px){ .app.wide .brushbox.roomy #swatches:not(.grid9){--cell:40px; max-width:none; flex-wrap:nowrap} .app.wide .brushbox.tube #optGroup .kn{width:34px; height:34px} }

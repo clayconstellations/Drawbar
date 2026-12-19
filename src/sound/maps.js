@@ -388,6 +388,34 @@ function gen(n) {
   if (n === 922) { out.dr = { ...out.dr, kick: { ...out.dr.kick, air: 0.8, dec: 0.34, click: 0.3 }, snare: { ...out.dr.snare, big: true, claps: 4, nFreq: 1500, nQ: 0.9, nDec: 0.24, tone: 0.25, rim: 0.15, snap: 0.9, beef: 0.8 }, busLP: 11000 };
     out.dfx = { ...out.dfx, room: 0.22 }; dl(1, 1.3, 1, 1); }
   if (n === 747) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }   // quiet overall: everything 3 dB up
+  // ----- v63. One-map changes asked for by the owner.
+  // The owner will supply samples for 943 (impacts, atmospheres), 828, 078 (atmospheres) and 458. Nothing is built for samples yet.
+  const three = () => { const h = hash32(n, 0x5e4f), t = [SW('rev', { lvl: 0.9 }), SW('synth', { lvl: 0.75, notes: 2, bend: [7, 12, -12][h % 3] }), SW('dly', { lvl: 0.9, ott: 0.3 })]; return t.map((_, i) => t[(i + (h >>> 4)) % 3]); };
+  const busyHats = { k16: true, vary: true, more: true };   // sixteenths all through when the drawing asks, and fifteen hat rhythms to pick from
+  // borrow: [least, most]: that share of a progression's chords is borrowed from the parallel scale (arranger.js, pitch.js)
+  // 022: the melody parts keep to the chord's root, third and fifth, and a note that is not in the next chord is let go as it arrives
+  if (n === 22) { out.strict = true; out.chords = { ...out.chords, loose: false }; }
+  // 587: bass plucks (a subtractive voice of its own), FM bleeps (the busy synth) and an acid line, taking turns note by note; no pad, no chord part
+  if (n === 587) { out.voices = ['bpluck', 'bpluck', 'bpluck', 'bpluck']; out.mute = []; out.chords = null; out.bass = { ...acid, res: Math.max(acid.res, 10), pal: { ...acid.pal, src: 'keep', filt: 'lowpass', poles: 2, dir: 1 } }; out.bass2 = null; out.lean = false; out.seq = { ...seq, type: 'fm', oct: 1 };
+    out.vibe = { ...out.vibe, harm: null }; out.hocket = true; out.mono = true; out.phr = null; out.solo = null; }
+  if (n === 818 || n === 880) dl(1.33, 1.33, 1.33, 1.33);   // drums 2.5 dB up
+  // 259: breakbeats among its kick and snare patterns (the drawing moves through the list), and the acid and the other synths take turns in sections
+  if (n === 259) { const bi = hash32(n, 0x5e56) % BREAKS.length; out.snare = { g316: 0, gp: 0.7, adj: 0, ...out.snare, brk: BREAKS[bi], bi }; out.solo = { slots: [4, 8] }; }
+  // 443: the drawing sets more: every drum and synth setting follows it (csnd), the drums can get much busier, and the progression has more to choose from
+  if (n === 443) { out.csnd = true; out.hx = busyHats; out.dDens = 1.6; out.snare = { g316: 2, gp: 0.7, adj: 2, brk: null, bi: -1 };
+    out.chords = { ...out.chords, roots: [0, 1, 4, 3, 5], types: [...out.chords.types, [0, 2, 4, 6]], count: 4 }; }
+  if (n === 303) { dl(1.26, 1.26, 1.26, 1.26); out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * 1.26 }; out.chords = { ...out.chords, borrow: [0.25, 0.5] }; }   // drums and bass 2 dB up; borrowed chords
+  // 351: the synths take turns note by note over a progression with borrowed chords (quiet: no chord part is played; the synths and the sub spell it out)
+  if (n === 351) { out.chords = { ...chords, quiet: true, borrow: [0.25, 0.5] }; out.hocket = true; out.mono = true; out.phr = null; out.solo = null; }
+  if (n === 923) out.bass = { ...out.bass, slow: true };   // its low pad changes note only as the chords do (every 4 bars here)
+  if (n === 943) { out.hx = busyHats; out.dx = { ...out.dx, hatK: Math.max(out.dx.hatK, 10) }; out.swell = SW('rev', { every: 2, count: 2 }); out.swells = three(); }
+  // 828: kick and snare never on the same sixteenth (ksx), busier hats, more swells
+  if (n === 828) { out.ksx = true; out.hx = busyHats; out.swell = { ...out.swell, every: 2, count: 2 }; out.swells = three(); }
+  if (n === 78) out.chords = { ...chords, borrow: [0.25, 0.5] };   // a chord progression, with borrowed chords
+  // micro: a micro kit (clicks, sine pips, slivers of noise: drumHit), clean and dry. 931 also loses its acid line.
+  if ([931, 725, 483].includes(n)) { out.dr = { ...out.dr, micro: { zap: 2400 + 350 * (hash32(n, 0x5e57) % 6) }, drive: 0, busLP: 15000, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } }; out.dfx = { ...out.dfx, room: 0 }; }
+  if (n === 931) { out.bass = null; out.bass2 = null; out.lean = false; }
+  if (n === 922) dl(0.75, 0.56, 1, 1);   // kick 2.5 dB and snare 5 dB down
   out.spaces = !!out.synco || (!out.bass && !out.seq && !out.chords && !out.phr && !out.ghost);
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;

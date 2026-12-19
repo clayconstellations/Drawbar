@@ -45,6 +45,17 @@ export function midiNote(ch, note, vel, t, dur) {
   if (!midi.on || !out) return;
   const n = Math.max(0, Math.min(127, Math.round(note))), c = Math.max(0, Math.min(7, ch | 0));
   send([0x90 | c, n, Math.max(1, Math.min(127, Math.round(vel * 127)))], t); send([0x80 | c, n, 0], t + Math.max(0.03, dur));
+  if (pend.length > 64) { const now = actx.currentTime; pend = pend.filter(x => x.off > now); }
+  pend.push({ c, n, on: t, off: t + Math.max(0.03, dur) });
+}
+// v63: a change of map ends every note at once: a note-off now for each one sounding or about to (the later note-off
+// that was already sent for it is harmless). Drones (channel 5) are held by their strokes and stay.
+let pend = [];
+export function midiRelease() {
+  if (!midi.on || !out || !actx) { pend = []; return; }
+  const now = actx.currentTime;
+  for (const x of pend) if (x.off > now) send([0x80 | x.c, x.n, 0], Math.max(now, x.on + 0.005));
+  pend = [];
 }
 export function midiDrum(piece, t, vel, open) {
   if (!midi.on || !out) return;

@@ -1,10 +1,17 @@
 // Pitch: always snaps to octaves (this fixed clashing parts)
 import { toneIdx } from '../styles/index.js';
 import { MAP } from './maps.js';
-import { INST_OCT } from './vocab.js';
+import { INST_OCT, SCALE_DEFS } from './vocab.js';
 import { world } from '../worlds/index.js';
 
-export function scaleMidi(deg, base) { const sc = MAP.scale, L = sc.length, o = Math.floor(deg / L); return 12 * Math.round(base / 12) + MAP.root + 12 * o + sc[deg - o * L]; }
+// v63, borrowed chords: while a chord taken from the parallel scale is in force (major for a minor scale, minor for a
+// major one, same key note, same number of notes), every part reads that scale. CUR is set by the scheduler for the
+// note it is about to play (useBeat) and cleared after it.
+const PAR = { 0: 1, 1: 0, 3: 0, 4: 1, 6: 0, 7: 8, 8: 7, 9: 7 };
+export const parallel = () => { const i = SCALE_DEFS.indexOf(MAP.scale); return PAR[i] != null ? SCALE_DEFS[PAR[i]] : null; };
+let CUR = null;
+export const useBeat = beat => { const c = beat == null ? null : chordAt(beat); CUR = c && c.sc ? c.sc : null; };
+export function scaleMidi(deg, base) { const sc = CUR || MAP.scale, L = sc.length, o = Math.floor(deg / L); return 12 * Math.round(base / 12) + MAP.root + 12 * o + sc[deg - o * L]; }
 // Active notes (MAP.harm): which of the scale's degrees are in play at this beat, and the nearest one to d.
 const sets = new Map();
 function activeSet(step, L) {
@@ -33,7 +40,7 @@ export function chordAt(beat) {
     const q = x => Math.round(x * L / 7), ch = PROG.list[k], r = q(ch.r) % L, root = r > L / 2 ? r - L : r;
     // v46: a note a semitone from one already in the chord is left out (a flat ninth, a sixth beside the fifth, a
     // flat second in a suspended chord). The root, fifth and third are placed first. A major seventh stays.
-    const sc = MAP.scale, semi = d => 12 * Math.floor(d / L) + sc[((d % L) + L) % L], kept = [], rank = x => x === 0 ? 0 : x === 4 ? 1 : x === 2 ? 2 : 3;
+    const alt = ch.alt ? parallel() : null, sc = alt || MAP.scale, semi = d => 12 * Math.floor(d / L) + sc[((d % L) + L) % L], kept = [], rank = x => x === 0 ? 0 : x === 4 ? 1 : x === 2 ? 2 : 3;
     for (const x of [...ch.steps].sort((a, b) => rank(a) - rank(b))) {
       const d = root + q(x), pc = ((semi(d) % 12) + 12) % 12;
       if (kept.some(k => k.d === d)) continue;
@@ -47,14 +54,19 @@ export function chordAt(beat) {
     for (let i = 0; i < ch.inv && degs.length > 2; i++) degs = [...degs.slice(1), degs[0] + L];
     const set = new Set(degs.map(d => ((d % L) + L) % L));
     if (PROG.loose && semi(root + 1) - semi(root) === 2) set.add((((root + 1) % L) + L) % L);   // only a whole step above the root
-    pcache.set(key, c = { root, degs, set });
+    // triad: the root, third and fifth alone (MAP.strict: what the melody parts may land on); pcs: every chord note as a pitch class
+    const tri = new Set(kept.filter(k => k.x === 0 || k.x === 2 || k.x === 4).map(k => ((k.d % L) + L) % L));
+    pcache.set(key, c = { root, degs, set, tri: tri.size >= 2 ? tri : set, pcs: new Set(kept.map(k => (((k.pc + MAP.root) % 12) + 12) % 12)), ...(alt ? { sc: alt } : {}) });
   }
   return c;
 }
+// v63 (MAP.strict, map 022): the melody parts keep to the chord's root, third and fifth (set by the scheduler per note)
+let STRICT = false;
+export const setStrict = v => { STRICT = v; };
 const nearest = (set, d, L) => { for (let k = 0; k < L; k++) for (const o of k ? [-k, k] : [0]) if (set.has((((d + o) % L) + L) % L)) return d + o; return d; };
 export function activeDeg(d, beat) {
   const ch = chordAt(beat);
-  if (ch) return nearest(ch.set, d, MAP.scale.length);   // chords come before active notes
+  if (ch) return nearest(STRICT ? ch.tri : ch.set, d, MAP.scale.length);   // chords come before active notes
   const H = MAP.harm;
   if (!H || beat == null || world().legacy) return d;
   const L = MAP.scale.length, set = activeSet(H.steps[((Math.floor(beat / 4 / H.bars) % H.steps.length) + H.steps.length) % H.steps.length], L);

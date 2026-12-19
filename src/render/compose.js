@@ -2,14 +2,14 @@
 import { COPIES, cellDims, effEraseR, forCopies, fs, tileGeo } from '../canvas/index.js';
 import { page, preview } from '../core/clips.js';
 import { $ } from '../core/dom.js';
-import { cur, eraseAt, erasing, unrot } from '../core/input.js';
+import { cur, eraseAt, erasing, smoothAmt, unrot } from '../core/input.js';
 import { relayout } from '../core/layout.js';
 import { SQ3, TAU, clamp, mod } from '../core/math.js';
 import { anim, hiddenChanged, rebuild, stepRandomize } from '../core/settings.js';
 import { modTick } from '../core/mod.js';
 import { applySpace, applyTone } from '../sound/graph.js';
 import { loopSlow, score } from '../core/state.js';
-import { BEAD_R, NEON_W, prepare } from '../core/stroke.js';
+import { BEAD_R, NEON_W, prepare, smoothStroke } from '../core/stroke.js';
 import { drawUpright } from './space.js';
 import { TOOL } from '../core/tools.js';
 import { beatAt, rotAt, scrollAt, visNow } from '../core/transport.js';
@@ -394,7 +394,10 @@ export function drawPreview(X, S, B, now) {
   // finished stroke will have, so seeded details do not jump when you lift.
   if (M.live || world().render.sprites || world().render.preview) {
     if (cur._pvN !== cur.pts.length) {
-      const t = { id: cur.sid, tool: 'glow', color: cur.color, tint: cur.tint, size: sz, fx: score.fx, pt: cur.pt, pts: cur.pts, _pv: true };   // v62: _pv is set before prepare, so a Comic line that crosses itself is not cut into pieces while it is being drawn
+      // v63: smoothed as the finished line will be. Smoothing also evens out the hand's speed, and a line is thinner where
+      // the hand is fast, so a quick mark was thin while drawn and filled out on lifting (seen in Comic, which always smooths).
+      const sm = smoothAmt();
+      const t = { id: cur.sid, tool: 'glow', color: cur.color, tint: cur.tint, size: sz, fx: score.fx, pt: cur.pt, pts: sm > 0 && cur.pts.length > 2 ? smoothStroke(cur.pts, sz, sm) : cur.pts, _pv: true };   // v62: _pv is set before prepare, so a Comic line that crosses itself is not cut into pieces while it is being drawn
       prepare(t); t._pv = true; cur._pv = t; cur._pvN = cur.pts.length;
     }
     const t = cur._pv;

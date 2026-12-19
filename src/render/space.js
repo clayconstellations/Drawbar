@@ -136,7 +136,7 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
     if (r() < 0.035) { const [px, py] = far(x, y, R, tight ? 1.2 : 3); addPlanet(px, py, R * (0.05 + 0.1 * r())); r(); }
     if (r() < 0.03) { const [px, py] = far(x, y, R, tight ? 1.4 : 3.5); st.push([galaxy('#a9c4ff', Math.floor(r() * 3)), px, py, R * (0.2 + 0.25 * r()), r() * TAU, 0.5 + 0.4 * r()]); }
   };
-  const near = (x, y, Rs) => { const a = r() * TAU, d = Rs * Math.pow(r(), 0.7); return [x + Math.cos(a) * d, y + Math.sin(a) * d]; };
+  const near = (x, y, Rs) => { const a = r() * TAU, d = Rs * Math.sqrt(r()); return [x + Math.cos(a) * d, y + Math.sin(a) * d]; };   // v63: spread evenly over the disc (they crowded the middle, so the band read as thinner than the brush)
   const knot = (x, y, R, ang = 0, Rs = R) => {
     if (K.kind === 'nebula') {
       { r2(); r2(); r2(); r2(); r2(); }   // (seeds once spent on v25's filaments, removed in v27: kept so drift stays as it was)
@@ -156,7 +156,7 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
       st.push([dust(st.length % 3), ...around(x, y, R * 0.4), R * (0.7 + 0.6 * r()), r() * TAU, 0.9, true]);
     } else if (K.kind === 'stars') {
       // Stars stay inside the brush's own width (Rs), whatever the brush size; only their sizes follow R
-      for (let k = 0, n = 2 + Math.floor(r() * r() * 10); k < n; k++) { const [px, py] = near(x, y, Rs); st.push([dot(r() < 0.7 ? K.a : K.b), px, py, R * (0.02 + 0.09 * r() * r()), 0, 0.3 + 0.7 * r() * r()]); }
+      for (let k = 0, n = 4 + Math.floor(r() * r() * 14); k < n; k++) { const [px, py] = near(x, y, Rs); st.push([dot(r() < 0.7 ? K.a : K.b), px, py, R * (0.02 + 0.09 * r() * r()), 0, 0.3 + 0.7 * r() * r()]); }
       if (r() < 0.25) { const [sx, sy] = near(x, y, Rs * 0.8); bright(sx, sy, Math.min(R * (0.15 + 0.4 * r() * r() * r()), Rs * 1.45), r() < 0.6 ? K.a : K.b); }
       if (r() < 0.06 && K.planets) { const [px, py] = near(x, y, Rs); addPlanet(px, py, R * (0.05 + 0.08 * r())); r(); }
     }
@@ -190,7 +190,7 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
       if (K.kind === 'galaxy') {
         if (gap <= 0) { st.push([galaxy(K.a, st.length % 3), ...around(x, y, R * 0.5), R * (0.6 + 0.6 * r()), r() * TAU, 1]); gap = 4 + Math.floor(r() * 4); }
         gap--; if (r() < 0.5) tiny(x, y, R * 1.5, '#ffffff');
-      } else knot(x, y, R, Math.atan2(dy, dx), w[i] * 1.5);
+      } else knot(x, y, R, Math.atan2(dy, dx), tight ? Math.max(w[i], w0 * 0.85) * 2 : w[i] * 1.5);   // v63: star brushes fill the brush's whole width, and a quick hand no longer thins them
     }
   }
   return { paths: { 1: path }, w0: line ? line.w0 : beads[0].r, ink: null, stamps: st, up, tw: tw.slice(0, 8), drift: dr, noHide: true };

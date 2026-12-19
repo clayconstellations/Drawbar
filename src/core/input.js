@@ -18,7 +18,7 @@ import { world } from '../worlds/index.js';
 export let cur = null, erasing = null;
 // How much the line is smoothed, 0 to 1: all the way with the Smooth lines preference; otherwise the style's own
 // built-in amount (Materials 1, Comic 0.35), or none
-const smoothAmt = () => prefs.smooth !== false ? 1 : world().render.smooth === true ? 1 : world().render.smooth || 0;
+export const smoothAmt = () => prefs.smooth !== false ? 1 : world().render.smooth === true ? 1 : world().render.smooth || 0;
 export function toScreen(e) {
   const r = cv.getBoundingClientRect(), k = cv.width / r.width;
   let x = (e.clientX - r.left - r.width / 2) * k / geo.R, y = (e.clientY - r.top - r.height / 2) * k / geo.R;

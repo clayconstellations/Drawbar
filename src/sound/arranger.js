@@ -8,7 +8,7 @@ import { TOOL } from '../core/tools.js';
 import { HIDDEN } from '../render/compose.js';
 import { BREAKS, K316, MAP, S316, setSnd } from './maps.js';
 import { BUDGET, FX } from './vocab.js';
-import { setProg } from './pitch.js';
+import { parallel, setProg } from './pitch.js';
 import { world } from '../worlds/index.js';
 
 // Material colour as an angle. Fixed at the 15 materials of v18, so adding materials never changes the music of a drawing.
@@ -279,7 +279,7 @@ export function arrange() {
   }
   let prog = null;
   if (tonal && n && !world().legacy && MAP.chords) {
-    const ch = buildChords(S, P, HC); prog = ch.prog; lanes.push(ch.lane);
+    const ch = buildChords(S, P, HC); prog = ch.prog; if (!MAP.chords.quiet) lanes.push(ch.lane);   // v63, quiet: the progression is not played as chords; the other parts still follow it
     for (const l of lanes) if (l.role === 'lines') l.gateBeats = ch.lane.period;   // the lines follow the chords, so they repeat when the progression does
   }
   const loops = S.filter(s => TOOL[s.tool].kind === 'anim');
@@ -460,8 +460,9 @@ export function buildDrums(list, P0, solo) {
   const PR = salt => legacy ? null : [1, 1, 0.72 + 0.28 * hashFrac(tsig, salt, 3), 0.6 + 0.4 * hashFrac(tsig, salt, 4), 0.65 + 0.35 * hashFrac(tsig, salt, 5)];
   // v56 (map 429, hx.ratSec): stretches without ratchets: off for half of every 16 or 32 bars, the drawing picks which half
   const ratOut = HX && HX.ratSec ? (() => { const m = hashFrac(tsig, 0x95) < 0.5 ? 8 : 16, a = Math.floor(hashFrac(tsig, 0x96) * 2) * (m / 2); return [m, a, a + m / 2]; })() : null;
+  const KSX = !legacy && MAP.ksx;
   const pattern = (pcs, salt) => {
-    const ev = [], mainS = [], tw = TW(salt), pr = PR(salt);
+    const ev = [], mainS = [], tw = TW(salt), pr = PR(salt), kst = new Map();
     const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcPer = [6, 10, 12, 20, 28][Math.floor(hashFrac(tsig, salt, 0x93) * 5)], dcPh = hashFrac(tsig, salt, 0x94);
     for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
       const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
@@ -472,6 +473,7 @@ export function buildDrums(list, P0, solo) {
         if (P.swing && st % 2) ph += P.swing * 0.5 / 32;
         const busy = i === 2 && X.hatK, w = p.v * (TRE && i === 2 ? ((st + TRE) % 3 === 0 ? 1.05 : 0.66) : st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(DN, st, 67) : 1);
         const twi = tw && i === 2 && HX && HX.dcMod ? { tn: tw[2].tn, dc: tw[2].dc * (0.35 + 1.6 * (0.5 + 0.5 * Math.sin(TAU * ((bar * 16 + st) / dcPer + dcPh)))) } : tw && tw[i];
+        if (KSX && i === 0) kst.set(ev.length, bar * 16 + st);
         ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && !(HX && HX.dcMod) && hashFrac(DN, bar, st) < MAP.dr.hat.openProb, ...(tw ? { tw: twi, pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}) });
         if (i === 1) mainS.push(bar * 16 + st);
         // Ratchet: now and then a hat is followed at once by one or two quieter ones inside the same sixteenth
@@ -486,8 +488,11 @@ export function buildDrums(list, P0, solo) {
       // ghosts on a three-sixteenth pulse running across both bars
       if (SN.g316) for (let st = SN.g316 - 1 + salt % 3; st < 32; st += 3) if (hashFrac(DN, st, salt, 73) < SN.gp) ghosts.add(st);
       if (BR) for (const st of BR.g) if (hashFrac(DN, st, salt, 75) < 0.85) ghosts.add(st);
-      for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st)) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(DN, st, 77)), s: list[0], open: false, tw: tw && tw[1], pr: pr ? pr[4] : undefined });
+      const kickAt = new Set(kst.values());
+      for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st) && !(KSX && kickAt.has(st))) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(DN, st, 77)), s: list[0], open: false, tw: tw && tw[1], pr: pr ? pr[4] : undefined });
     }
+    // v63 (map 828, MAP.ksx): kick and snare never land on the same sixteenth: the kick gives way to a main snare (a ghost snare gives way to the kick, above)
+    if (KSX && kst.size) return ev.filter((e, j) => !(kst.has(j) && mainS.includes(kst.get(j))));
     return ev;
   };
   if (legacy) {
@@ -551,7 +556,8 @@ export function buildDrums(list, P0, solo) {
       const len = 3 + Math.floor(H(20 + j) * (LT < 0.5 ? 2 : 6));   // 3 to 8 sixteenths (short while little is drawn)
       for (let q = 0; q < len; q++) {
         if (q < len - 2 && hashFrac(sig, j, q, 0x52) > 0.68) continue;
-        const u = hashFrac(sig, j, q, 0x53), piece = u < 0.55 ? 1 : u < 0.85 ? 3 : 0;
+        const u = hashFrac(sig, j, q, 0x53), p0 = u < 0.55 ? 1 : u < 0.85 ? 3 : 0, stf = 32 - len + q;
+        const piece = KSX && p0 !== 3 && base.some(e => e.piece === 1 - p0 && Math.round(e.ph * 32) === stf) ? 3 : p0;   // v63: a fill never puts kick and snare on one sixteenth
         ev.push({ ph: (32 - len + q) / 32, piece, w: Math.max(pcs[1].v, 0.35) * (0.45 + 0.55 * (q + 1) / len), s: list[0], open: false, cyc: [2 * N, turn] });
       }
     });
@@ -588,6 +594,8 @@ export function buildBass(S, P, drums, B = MAP.bass) {
     });
   } else if (B.kind === 'pad') {
     // a few long notes, each held until the next; where they fall is set by the lowest stroke
+    // v63 (map 923, B.slow): one note, held, changing only every 2 or 4 bars (with a chord progression: as often as the chords do, 2 bars at least)
+    if (B.slow) { const bars = MAP.chords ? Math.max(2, MAP.chords.bars) : S.length % 2 ? 2 : 4; return { role: 'bass', base: 'beat', period: 4 * bars, origin: 0, events: [{ ph: 0, w: 0.7, s: src[0], deg: 0, len: 1 }] }; }
     const cnt = clamp(B.n + (S.length > 6 ? 1 : 0), 1, 4), rot = Math.round(strokePhase(src[0]) * 4) * 4, steps = [];
     for (let st = 0; st < 32; st++) if (euclid(cnt, 32, st, st ? rot : 0) || st === 0) steps.push(st);
     steps.forEach((st, j) => {
@@ -658,6 +666,13 @@ export function buildChords(S, P, HC) {
     const r = k === 0 ? C.roots[0] : pool[hash32(MAP.n, 0xc40 + k, F[k % 7], F[(k * 2 + 3) % 7]) % pool.length];   // the first chord sits on the pool's home note
     list.push({ r, steps: C.types[hash32(MAP.n, 0xc80 + k, F[(k + 2) % 7], F[(k * 2 + 5) % 7]) % C.types.length], inv: [0, 0, 1, 2][hash32(MAP.n, 0xcc0 + k, F[1], F[5]) % 4] });
     prev = r;
+  }
+  // v63 (C.borrow: [least, most]): some chords are borrowed from the parallel scale (pitch.js). How often is the
+  // drawing's choice between the two figures; which chords, too. The first chord always belongs to the scale.
+  if (C.borrow && parallel()) {
+    const share = C.borrow[0] + (C.borrow[1] - C.borrow[0]) * hashFrac(MAP.n, 0xd00, F[0], F[2]), want = clamp(Math.round(share * count), 1, Math.max(1, count >> 1));
+    const order = list.map((_, k) => k).slice(1).sort((x, y) => hashFrac(MAP.n, 0xd40 + x, F[(x + 1) % 7], F[(x + 4) % 7]) - hashFrac(MAP.n, 0xd40 + y, F[(y + 1) % 7], F[(y + 4) % 7]));
+    for (const k of order.slice(0, want)) list[k].alt = true;
   }
   const TB = C.bars * count, ev = [], at = (bar, st) => (bar * 16 + st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / (TB * 16), rot = F[6] * 2;
   for (let k = 0; k < count; k++) for (let b = 0; b < C.bars; b++) {

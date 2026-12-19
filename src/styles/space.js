@@ -29,3 +29,4 @@ export const spaceMats = [
 ];
 // Stars is stars only; Gold stars also brings the odd planet (v28)
 spaceMats[5].space.planets = true;
+spaceMats[0].label = 'Nebula';   // v63: the one nebula brush offered

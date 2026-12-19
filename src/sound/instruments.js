@@ -8,6 +8,17 @@ import { pieceTrim } from './trim.js';
 import { world } from '../worlds/index.js';
 
 export let voiceEnds = [];
+// v63: every tonal note still sounding (its output gain and when it ends), so a change of map can let them all go
+let sounding = [];
+const hold = (g, end) => { const now = actx.currentTime; if (sounding.length > 40) sounding = sounding.filter(x => x.end > now); sounding.push({ g, end }); };
+// A change of map is a note-off for everything: each note fades over about a third of a second from where it is
+// (reverb and echo tails ring on as they do), so nothing is held into the next map
+export function releaseNotes(tc = 0.09) {
+  if (!actx) return;
+  const now = actx.currentTime;
+  for (const x of sounding) if (x.end > now) try { x.g.cancelScheduledValues(now); x.g.setTargetAtTime(0, now, tc); } catch (e) {}
+  sounding = [];
+}
 export const resetVoices = () => { voiceEnds = []; lowEnds = []; seqEnds = []; swEnds = []; waves.clear(); pWaves.clear(); };
 // Wavetable: two seeded spectra per map, as periodic waves (made once per map)
 const waves = new Map();
@@ -42,7 +53,7 @@ export function strokeWave(s) {
   s._wave = actx.createPeriodicWave(re, im);
   return s._wave;
 }
-export function voice(type, f, t, vel, dur, pan, bright, s) {
+export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
   const now = actx.currentTime;
   t = Math.max(now, t - thinLate(type));   // v60: a voice through the spectral thinning starts early by the thinning's lateness
   voiceEnds = voiceEnds.filter(e => e > now);
@@ -53,7 +64,8 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
   const X = !world().legacy && MAP.vmix ? MAP.vmix[type] : null;
   if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
   else out.connect(pn);
-  pn.connect(thinIn(type) || N.fam[type].inp);
+  pn.connect(thinIn(type) || N.fam[type === 'bpluck' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
+  if (cutAt != null) { out.gain.setValueAtTime(1, Math.max(t, cutAt)); out.gain.setTargetAtTime(0, Math.max(t, cutAt), 0.06); }   // v63 (MAP.strict): let go as the next chord arrives
   if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
   const src = [];
   let end = t + 2;
@@ -80,6 +92,17 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
       lp.frequency.setValueAtTime(Math.max(Math.min(f * 10 * bright, 12000), f * 1.3), t);
       lp.frequency.exponentialRampToValueAtTime(Math.max(f * 1.2, 80), t + 0.5);
       o.connect(lp).connect(env(t, 0.004, vel * 0.2, 1.4)).connect(out); src.push(o);
+      break;
+    }
+    case 'bpluck': {
+      // v63 (map 587): a subtractive bass pluck: two saws a few cents apart and a square an octave down, through a
+      // resonant low-pass that snaps shut
+      while (f < 41) f *= 2;
+      end = t + 0.9;
+      const lp = filt('lowpass', 400, 5), lp2 = filt('lowpass', 400, 0.7), top = Math.min(f * (5 + 9 * Math.min(bright, 1.6)), 9000), rest = Math.max(f * 1.1, 70), e = env(t, 0.003, vel * 0.2, 0.5);
+      for (const fl of [lp, lp2]) { fl.frequency.setValueAtTime(top, t); fl.frequency.setTargetAtTime(rest, t + 0.004, 0.06); }
+      for (const [ty, mul, cents, amp] of [['sawtooth', 1, -6, 0.5], ['sawtooth', 1, 6, 0.5], ['square', 0.5, 0, 0.35]]) { const o = osc(ty, f * mul); o.detune.value = cents; o.connect(gain(amp)).connect(lp); src.push(o); }
+      lp.connect(lp2).connect(e).connect(out);
       break;
     }
     case 'wave': {
@@ -159,7 +182,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s) {
     for (const [hz, cents] of [[0.35 + (f % 11) / 28, 26 * X.wob], [5.7 + (f % 5) / 4, 5 * X.wob]]) { const l = osc('sine', hz), g = gain(cents); l.connect(g); tuned.forEach(o => g.connect(o.detune)); src.push(l); }
   }
   src.forEach(o => { o.start(t); o.stop(end); });
-  voiceEnds.push(end);
+  voiceEnds.push(end); hold(out.gain, end);
   setTimeout(() => { try { out.disconnect(); pn.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 
@@ -168,7 +191,7 @@ export function drumHit(piece, t, v, open, tw) {
   const now = actx.currentTime;
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 56) return;
-  const D = (!world().legacy && SND && SND.dr) || MAP.dr, kit = MAP.kit, DM = world().legacy ? null : MAP.dmix, out = gain(pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy) * (DM && DM.lvl ? DM.lvl[piece] : 1));
+  const D = (!world().legacy && SND && SND.dr) || MAP.dr, kit = MAP.kit, DM = world().legacy ? null : MAP.dmix, out = gain((D.micro && !world().legacy ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy)) * (DM && DM.lvl ? DM.lvl[piece] : 1));   // (the trims were measured for the kit a micro map had before)
   if (DM && DM.lp && DM.lp[piece]) out.connect(filt('lowpass', DM.lp[piece], 0.6)).connect(N.fam.drums.inp); else out.connect(N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
   const src = [];
   let end = t + 0.3;
@@ -194,7 +217,27 @@ export function drumHit(piece, t, v, open, tw) {
   const K = { ...D.kick, dec: D.kick.dec * dc }, Sn = { ...D.snare, nDec: D.snare.nDec * dc, toneDec: D.snare.toneDec * dc, nFreq: D.snare.nFreq * tn }, H = { ...D.hat, freq: D.hat.freq * tn, dec: D.hat.dec * dc, open: D.hat.open * dc, metal: clamp(D.hat.metal + ((tw && tw.mt) || 0), 0, 1) };
   // metal hats at a low pitch let far more through, and open ones ring long: both are turned down (map 577)
   const hLev = 0.32 * clamp(Math.pow(H.freq / 9000, 0.9), 0.5, 1) * (open ? 0.75 : 1) * (kit === 'hand' && !world().legacy ? 0.75 : 1) * (H.metal > 0.7 && !world().legacy ? 0.7 : 1);   /* v53 (map 348): very metallic hats 3 dB down */   // v51: the hand kit's hats 2.5 dB down (map 378; the kit is trimmed up as a whole)
-  if (kit === 'hand') {
+  if (D.micro && !world().legacy) {
+    // v63 (maps 931, 725, 483, dr.micro): a micro kit: clicks, sine pips and slivers of noise, all a few milliseconds
+    // long, clean and dry. Which of a piece's few sounds a hit takes follows its loudness, so ghosts and accents differ.
+    const vr = Math.floor(v * 61) % 3, m = D.micro;
+    if (piece === 0) {
+      tone(kick * 3.2, kick, 0.012, 0.12 + 0.2 * K.dec, v * 0.85);   // a short sine thump on the key note
+      nz(0.0015, v * 0.5, 'highpass', 3000, 0.7, 0.0003);   // and a one-sample-like click on its front
+    } else if (piece === 1) {
+      if (vr === 0) nz(0.012 + 0.02 * Sn.nDec, v * 0.55, 'bandpass', clamp(Sn.nFreq * 1.4, 1800, 7000), 2.5, 0.0005);   // a sliver of noise in a narrow band
+      else if (vr === 1) { nz(0.004, v * 0.5, 'highpass', 5000, 0.7, 0.0003); tone(1900 * tn, 1900 * tn, 0.001, 0.016, v * 0.3, 'square'); }   // a tick and a square pip
+      else { tone(3400 * tn, 420, 0.02, 0.03, v * 0.4, 'sine'); nz(0.008, v * 0.3, 'bandpass', 3200, 1.2, 0.0005); }   // a zap falling through three octaves
+    } else if (piece === 2) {
+      const hz = clamp(H.freq * 1.15, 6500, 13000);
+      if (open) { tone(hz, hz, 0.001, 0.05 + 0.2 * H.open, v * 0.1); nz(0.03 + 0.1 * H.open, v * 0.07, 'highpass', 9000, 0.7, 0.001); }
+      else if (vr === 0) tone(hz, hz, 0.001, 0.008 + 0.1 * H.dec, v * 0.16);   // a high sine pip
+      else nz(0.002 + 0.03 * H.dec, v * 0.34, 'highpass', vr === 1 ? 7500 : 10500, 0.7, 0.0003);   // or a hair of hiss
+    } else {
+      if (vr === 2) tone(third * 4, third * 4, 0.001, 0.012, v * 0.22, 'square');   // a tuned blip
+      else { tone(m.zap, 180, 0.012, 0.018, v * 0.4); nz(0.002, v * 0.3, 'highpass', 4000, 0.7, 0.0003); }   // a chirp
+    }
+  } else if (kit === 'hand') {
     if (piece === 0) { const cg = pcHz(rt + sc[Math.min(4, L - 1)], 150); tone(cg * 1.15, cg, 0.04, 0.22 + 0.35 * K.dec, v * 0.65); nz(0.02, v * 0.12, 'bandpass', 1600, 1.5); }
     else if (piece === 1) { const sl = pcHz(rt, 260); tone(sl * 1.12, sl, 0.02, 0.06 + 0.12 * Sn.beef, v * 0.35); nz(0.03 + 0.06 * Sn.nDec * 3, v * 0.42, 'bandpass', 1800 + Sn.nFreq * 0.3, 1.3); }
     else if (piece === 2) nz(H.dec * 1.3 + 0.02, v * 0.32, 'bandpass', 5500 + H.freq * 0.3, 1.6, 0.012);
@@ -337,7 +380,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
     if (P.sub) { const o = osc('sine', hz / 2); tune.push([o, 0.5]); src.push(o); o.connect(gain(P.sub * 0.35)).connect(g); }
   }
   src.forEach(o => { o.start(t); o.stop(end); });
-  lowEnds.push(end);
+  lowEnds.push(end); hold(out.gain, end);
   setTimeout(() => { try { out.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 // The busy synth: a short bleep. fm: a sine bent by a second one whose push dies away in an instant (glassy, metallic);
@@ -364,7 +407,7 @@ export function seqVoice(Q, hz, t, vel, dur, pan) {
     o.connect(lp).connect(g); src.push(o);
   }
   src.forEach(o => { o.start(t); o.stop(end); });
-  seqEnds.push(end);
+  seqEnds.push(end); hold(out.gain, end);
   setTimeout(() => { try { out.disconnect(); pn.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 

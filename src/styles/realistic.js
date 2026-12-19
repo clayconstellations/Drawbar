@@ -95,9 +95,15 @@ const tubeSwatch = (c0, o = TUBE_DEF) => {
   return (sn > 0.04 ? `radial-gradient(circle at 70% 72%, rgba(255,196,226,${(0.7 * sn).toFixed(2)}) 0 18%, transparent 46%), radial-gradient(circle at 44% 40%, rgba(194,236,255,${(0.6 * sn).toFixed(2)}) 0 16%, transparent 44%), ` : '')
     + `radial-gradient(circle at 36% 32%, ${tint(c, 0.15 + 0.8 * gl)} 0 ${Math.round(3 + 9 * (1 - gl) * gl * 4 / 4 + 4 * gl)}%, ${tint(c, 0.2 * (1 - sh))} ${Math.round(34 - 14 * gl)}%, ${shade(c, 0.1 + 0.5 * sh)} 62%, ${shade(c, 0.3 + 0.55 * sh)} 100%)`;
 };
+// v63: the same look as a tube lying on its side (the Paste preview): light along the upper part, dark underside
+const tubeBar = (c0, o = TUBE_DEF) => {
+  const sh = o.shade / 100, gl = o.gloss / 100, co = o.depth / 100, sn = o.sheen / 100, c = tint(grey(c0, 0.18 + 0.82 * co), 0.3 * (1 - co) * (1 - sh));
+  return (sn > 0.04 ? `linear-gradient(180deg, transparent 30%, rgba(194,236,255,${(0.55 * sn).toFixed(2)}) 46%, transparent 60%, rgba(255,196,226,${(0.65 * sn).toFixed(2)}) 76%, transparent 92%), ` : '')
+    + `linear-gradient(180deg, ${tint(c, 0.2 * (1 - sh))} 0%, ${tint(c, 0.15 + 0.8 * gl)} ${Math.round(24 - 4 * gl)}%, ${tint(c, 0.2 * (1 - sh))} ${Math.round(46 - 12 * gl)}%, ${shade(c, 0.1 + 0.5 * sh)} 72%, ${shade(c, 0.3 + 0.55 * sh)} 100%)`;
+};
 export const tube = { name: 'Tube', label: 'Tube', accent: '#f39bbd', glow: '#f39bbd', glowA: 0, tube: true,
   make: () => tubeOps('#f39bbd', { shade: 35, gloss: 100, depth: 100, sheen: 100 }),   // every layer, so every width is built
-  tintOps: c => tubeOps(c, TUBE_DEF), paramOps: tubeOps, swatch: tubeSwatch('#f39bbd'), swatchFor: tubeSwatch };
+  tintOps: c => tubeOps(c, TUBE_DEF), paramOps: tubeOps, swatch: tubeSwatch('#f39bbd'), swatchFor: tubeSwatch, barFor: tubeBar };
 
 // ----- v48: six more for the Materials style (with Cloud and Slime), none dearer than Slime (5 blurred layers)
 // Foam: small bubbles, pale, each with a faint rim and a glint. 2 blurred layers.
