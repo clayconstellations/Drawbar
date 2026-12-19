@@ -1,5 +1,6 @@
 // Scheduling: schedule() every 25 ms with 120 ms lookahead. Density = Euclidean thinning, Probability = seeded hash.
-import { toneIdx } from '../styles/index.js';
+import { MATS, toneIdx } from '../styles/index.js';
+import { dyeLevel } from '../render/dye.js';
 import { fs, rawH } from '../canvas/index.js';
 import { clamp, fold, hash32, hashFrac, lerp, mod, mtof, mulberry32 } from '../core/math.js';
 import { live, prefs, score } from '../core/state.js';
@@ -137,6 +138,8 @@ function play(lane, ev, S) {
   if (at < actx.currentTime - 0.02) return;
   const t = Math.max(at, actx.currentTime);
   notePulse(S, ev.w, lane.role === 'drums', ev.s && ev.s.id);   // for visuals that react to the music
+  // v65 (Water): a note is as loud as what is left of the dye it is read from
+  if (ev.s && ev.s.pts && MATS[ev.s.color] && MATS[ev.s.color].dye) { const lv = dyeLevel(ev.s, S); if (lv < 0.03) return; ev = { ...ev, w: ev.w * lv }; }
   if (lane.role === 'drums') {
     let tw = ev.tw;
     // v56 (map 429, MAP.hx.tmod): the hats' tone drifts: pitch on a 13-bar wave, how metallic on a 19-bar one

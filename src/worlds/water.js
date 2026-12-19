@@ -1,0 +1,13 @@
+// Water (v65): food colouring in water. Lines of dye wander by Brownian motion, spread and fade until they are gone,
+// from the picture and from the music. Every stroke is redrawn every frame as soft blobs (up to about 220 image copies
+// a stroke per copy), so copies are kept few: the plain canvas and tiles, no kaleidoscope. Still tools only.
+export default {
+  id: 'water', name: 'Water',
+  mats: ['Dye'],
+  colors: ['#e0245e'],
+  tools: ['glow', 'erase'],
+  modes: ['free', 'tiles'],
+  limits: { strokes: 14, copies: 0, tiles: 3, turns: 1, rotate: true },
+  start: { mode: 'free', copies: 2, spiral: 0, tiles: 3, turns: 1, mirror: false, fscale: 50, frot: false, fmirror: false, tool: 'glow', color: 'Dye' },
+  render: { smooth: 0.35, bg: 'water', blend: 'multiply', dye: true },
+};

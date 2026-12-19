@@ -6,7 +6,7 @@ import { $ } from './dom.js';
 import { clamp, ease } from './math.js';
 import { SET_KEYS, checkpoint, mix, modBase, prefs, redoStack, savePrefs, score, seeId, snap, ui, undoStack } from './state.js';
 import { prepare } from './stroke.js';
-import { setBpm } from './transport.js';
+import { sessionNow, setBpm } from './transport.js';
 import { mapInput, syncChip, syncUI } from './ui.js';
 import { appendStroke, trimLater, checkHiddenSoon, ensureCanvases, fb, markGroupsDirty, refreshHidden, releaseCanvases, syncDraw } from '../render/compose.js';
 import { ARR, rearrange, setLiveStroke } from '../sound/arranger.js';
@@ -15,7 +15,8 @@ import { MAP, applyKeyScale, scalePool, useMap } from '../sound/maps.js';
 import { SCALE_DEFS } from '../sound/vocab.js';
 import { releaseNotes } from '../sound/instruments.js';
 import { midiRelease } from '../sound/midi.js';
-import { matIndex } from '../styles/index.js';
+import { MATS, matIndex } from '../styles/index.js';
+import { dyeGone } from '../render/dye.js';
 import { WORLD, world } from '../worlds/index.js';
 import { layout } from './layout.js';
 
@@ -36,6 +37,14 @@ export function strokeAdded(s) {
 // a line is doing before you lift. Its notes shift as the line changes; the finished stroke takes over on lifting.
 export function liveSound(s) { setLiveStroke(s); rearrange(); applyAudio(0.08); }
 // The hidden-stroke test found a change: hidden strokes are silent, so re-arrange
+// v65 (Water): dye that has wholly dissolved leaves the drawing, and so the music. Called with the scheduler's tick,
+// so it also happens while the page is in the background.
+export function dyeStep() {
+  if (!world().render.dye || !score.strokes.length) return;
+  const S = sessionNow(), left = score.strokes.filter(s => !(MATS[s.color].dye && dyeGone(s, S)));
+  if (left.length === score.strokes.length) return;
+  score.strokes = left; rearrange(); markGroupsDirty(); applyAudio(); syncUI();
+}
 export function hiddenChanged() { rearrange(); applyAudio(); }
 // v63: a change of map is a note-off for every note playing (the built-in sound and MIDI): they fade at once and
 // nothing is held into the next map

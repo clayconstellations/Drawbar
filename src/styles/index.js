@@ -21,10 +21,11 @@ import { flatGreen } from './flat.js';
 import { vineFlowers } from './garden.js';
 import { tube } from './realistic.js';
 import { foam, jelly, fur, mochi, honey, wool } from './realistic.js';
+import { dye } from './water.js';
 
 // New materials are only ever appended: a stroke stores its material as an index into this list (clips depend on it)
 export const MATS = [liquidMetal, ...creams, ...comics, comicCloud, inkHatch, ...drips, softCloud, slimeMat, flowerVine,
-  ...pixels, ...shapes, ...neons, ...sprays, ...flats, ...glyphMats, ...plants, ...signals, ...spaceMats, pop, nodes, screentone, brushInk, solids, ...lineMats, ...underMats, ...microMats, clay, glass, wax, pearl, brushed, rubber, flatGreen, ...vineFlowers, tube, foam, jelly, fur, mochi, honey, wool];
+  ...pixels, ...shapes, ...neons, ...sprays, ...flats, ...glyphMats, ...plants, ...signals, ...spaceMats, pop, nodes, screentone, brushInk, solids, ...lineMats, ...underMats, ...microMats, clay, glass, wax, pearl, brushed, rubber, flatGreen, ...vineFlowers, tube, foam, jelly, fur, mochi, honey, wool, dye];
 export const matIndex = name => { const i = MATS.findIndex(m => m.name === name); if (i < 0) throw new Error('No material ' + name); return i; };
 for (const M of MATS) { M.ops = M.make();
   // Moving strokes are redrawn every frame, so they use crisp layers instead of the costly blurred ones

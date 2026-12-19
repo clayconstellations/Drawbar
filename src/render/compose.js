@@ -12,6 +12,7 @@ import { loopSlow, score } from '../core/state.js';
 import { BEAD_R, NEON_W, prepare, smoothStroke } from '../core/stroke.js';
 import { drawUpright } from './space.js';
 import { TOOL } from '../core/tools.js';
+import { drawDye } from './dye.js';
 import { beatAt, rotAt, scrollAt, tileRot, visNow } from '../core/transport.js';
 import { composeRot, drawShape, setComposeRot } from './ops.js';
 import { buildShape, capsAlong, centerPath, geoChain } from './shapes.js';
@@ -413,6 +414,7 @@ export function drawPreview(X, S, B, now) {
       gr.addColorStop(0, 'rgba(238,242,255,0.16)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(238,242,255,0.16)');
       forCopies(X, () => { X.strokeStyle = gr; X.lineWidth = lw; X.stroke(path); }, { _bb: bb });
     }
+    if (M.dye) { t.born = cur.bornS; drawDye(X, t, S); return; }
     if (M.live) { drawLive(X, t, S, B, now, NOPULSE); return; }
     if (t._shape) { drawCopies(X, t, 0, Infinity, PRE); return; }
   }
@@ -514,6 +516,7 @@ export function frame(now) {
       continue;
     }
     frameNorm(fctx, fb);
+    if (MATS[it.s.color].dye) { drawDye(fctx, it.s, S); continue; }
     if (MATS[it.s.color].live) { pulses = pulses || pulseFrame(S); drawLive(fctx, it.s, still ? 0 : S, still ? 0 : B, still ? 0 : now, pulses); continue; }
     const path = drawAnim(fctx, it.s, S, B);
     if (!path) continue;
@@ -535,6 +538,7 @@ export function frame(now) {
   ctx.fillStyle = discGrad; ctx.fill(); ctx.clip();
   if (world().render.space) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); drawSpaceBg(ctx, W, H); ctx.restore(); }
   if (world().render.bg === 'paper') { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); drawPaperBg(ctx, W, H); ctx.restore(); }
+  if (world().render.bg === 'water') { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = waterBg(ctx, W, H); ctx.fillRect(0, 0, W, H); ctx.restore(); }
   if (world().render.bg === 'micro') { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); drawMicroBg(ctx, W, H); ctx.restore(); }
   drawGuides(B, rot);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -551,6 +555,12 @@ export function frame(now) {
     ctx.shadowColor = 'rgba(236,232,220,0.8)'; ctx.shadowBlur = 10; ctx.strokeStyle = 'rgba(236,232,220,0.85)'; ctx.lineWidth = 0.005; ctx.stroke(); ctx.restore();
   }
   if (preview && page === 'clips') { const nc = $('nowCv'), nx = nc.getContext('2d'); nx.clearRect(0, 0, 128, 128); const s = Math.min(W, H); nx.drawImage(cv, (W - s) / 2, (H - s) / 2, s, s, 0, 0, 128, 128); }
+}
+// Water's backdrop: pale, a little brighter in the middle (kept per size)
+let waterG = null, waterKey = '';
+function waterBg(c, W, H) {
+  if (waterKey !== W + 'x' + H) { waterKey = W + 'x' + H; waterG = c.createRadialGradient(W / 2, H * 0.46, 0, W / 2, H / 2, Math.max(W, H) * 0.62); waterG.addColorStop(0, '#f4f8fa'); waterG.addColorStop(0.7, '#e3ecf1'); waterG.addColorStop(1, '#cfdde6'); }
+  return waterG;
 }
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 // Put the composed picture (and its glow) on a screen-sized context: turned for free and kaleidoscope, tiled and
@@ -589,14 +599,14 @@ function blitPicture(c, W, H, B, rot, cd, glow) {
       c.globalAlpha = alpha; c.globalCompositeOperation = op; c.fillStyle = pat; c.fillRect(0, 0, W, H);
     };
     if (glow) fillPat(glowC, 0.32, 'lighter');
-    fillPat(fb, 1, 'source-over');
+    fillPat(fb, 1, world().render.blend || 'source-over');
     c.globalAlpha = 1;
   } else {
     c.save();
     c.translate(W / 2, H / 2); c.rotate(rot);
     const F = fb.width;
     if (glow) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.32; c.drawImage(glowC, -F / 2, -F / 2, F, F); }
-    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1; c.globalCompositeOperation = world().render.blend || 'source-over';   // Water: dye darkens the water, as ink does paper
     c.drawImage(fb, -F / 2, -F / 2);
     c.restore();
   }

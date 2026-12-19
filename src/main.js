@@ -11,7 +11,7 @@ import { layout } from './core/layout.js';
 import { initMod } from './core/modui.js';
 import { playing, lastEnd, setLastEnd, sessionNow } from './core/transport.js';
 import { rearrange } from './sound/arranger.js';
-import { applySettings, switchWorld } from './core/settings.js';
+import { applySettings, dyeStep, switchWorld } from './core/settings.js';
 import { prefs, savePrefs, snap, ui } from './core/state.js';
 import { TABS, world } from './worlds/index.js';
 import { MATS } from './styles/index.js';
@@ -50,10 +50,10 @@ syncUI();
 requestAnimationFrame(frame);
 // v64: the scheduler's tick comes from a worker, whose timer a browser does not slow down when the page is in the
 // background (a page's own timers drop to about one a second there). Where a worker is refused, the page's timer.
-{ let iv = 0; const own = () => { if (!iv) iv = setInterval(schedule, 25); };
+{ let iv = 0; const tick = () => { dyeStep(); schedule(); }, own = () => { if (!iv) iv = setInterval(tick, 25); };
   try {
     const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)'], { type: 'text/javascript' })));
-    wk.onmessage = schedule; wk.onerror = () => { wk.terminate(); own(); };
-    setInterval(schedule, 1000);   // a safety net, should the worker ever fall silent
+    wk.onmessage = tick; wk.onerror = () => { wk.terminate(); own(); };
+    setInterval(tick, 1000);   // a safety net, should the worker ever fall silent
   } catch (e) { own(); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && playing) setLastEnd(Math.max(lastEnd, sessionNow())); });
