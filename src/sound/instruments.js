@@ -1,5 +1,5 @@
 // Instruments: voice() (piano, pluck, wave = stroke wavetable, bell, glass, wood, pad) and drumHit() (hand / acoustic / electro / lofi kits)
-import { TAU, clamp, mod, mtof } from '../core/math.js';
+import { TAU, clamp, hashFrac, mod, mtof } from '../core/math.js';
 import { actx, adsr, driveCurve, env, filt, gain, noiseSrc, osc, panner, swellBus, thinIn, thinLate } from './graph.js';
 import { MAP, SND } from './maps.js';
 import { live } from '../core/state.js';
@@ -14,14 +14,20 @@ let sounding = [];
 // change into or out of a borrowed chord: the old scale's notes must not hang over the new one)
 let CUT = null;
 export const setCut = at => { CUT = at; };
-const hold = (g, end) => { const now = actx.currentTime; if (sounding.length > 40) sounding = sounding.filter(x => x.end > now); sounding.push({ g, end });
+const hold = (g, end, key) => { const now = actx.currentTime; if (sounding.length > 40) sounding = sounding.filter(x => x.end > now); sounding.push({ g, end, key });
   if (CUT != null && CUT < end) { const c = Math.max(CUT - 0.02, now); g.setValueAtTime(1, c); g.setTargetAtTime(0, c, 0.008); } };
 // A change of map is a note-off for everything: each note fades over about a third of a second from where it is
 // (reverb and echo tails ring on as they do), so nothing is held into the next map
-export function releaseNotes(tc = 0.5) {   /* v67: 0.5 (0.3 in v64) */   // v64: about a second to nothing (v63: a third of a second; before that, notes rang out in full)
+// v69: no one fade time: each synth lets go over 30 to 70% of the time its note had left, the share its own per
+// synth per map (seeded), so the parts leave one after another; a note is never faded slower than it would have ended
+export function releaseNotes() {
   if (!actx) return;
   const now = actx.currentTime;
-  for (const x of sounding) if (x.end > now) try { x.g.cancelScheduledValues(now); x.g.setTargetAtTime(0, now, tc); } catch (e) {}
+  for (const x of sounding) if (x.end > now) try {
+    let h = 0; for (const c of String(x.key)) h = h * 31 + c.charCodeAt(0) | 0;
+    const len = clamp((x.end - now) * (0.3 + 0.4 * hashFrac(MAP.n, h, 0x5e5e)), 0.12, 2.4);
+    x.g.cancelScheduledValues(now); x.g.setTargetAtTime(0, now, len / 3);
+  } catch (e) {}
   sounding = [];
 }
 export const resetVoices = () => { voiceEnds = []; lowEnds = []; seqEnds = []; swEnds = []; waves.clear(); pWaves.clear(); };
@@ -58,17 +64,26 @@ export function strokeWave(s) {
   s._wave = actx.createPeriodicWave(re, im);
   return s._wave;
 }
-export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
+export function voice(type, f, t, vel, dur, pan, bright, s, cutAt, dz) {
   const now = actx.currentTime;
   t = Math.max(now, t - thinLate(type));   // v60: a voice through the spectral thinning starts early by the thinning's lateness
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 48) return;
   const out = gain(1), pn = panner(pan || 0);
+  // v69 (dz): the note of a dissolving mark, by how much of the mark is left (lv): through a low-pass that has closed that
+  // far, a high-pass that has risen that far, or with its dry sound turned down and sends to the reverb and the echo up
+  let tail = out;
+  if (dz) {
+    const u = dz.lv;
+    if (dz.k === 1) tail = out.connect(filt('lowpass', 160 * Math.pow(110, u), 0.7));
+    else if (dz.k === 2) tail = out.connect(filt('highpass', 20 * Math.pow(450, 1 - u), 0.7));
+    else if (dz.k === 4) { tail = out.connect(gain(u * u)); out.connect(gain(0.55 * (1 - u))).connect(N.revSend); out.connect(gain(0.4 * (1 - u))).connect(N.dly); }
+  }
   // v52, MAP.vmix: one map's own mix for one voice: level, a low-pass that follows the note (cut x its pitch), a send
   // to the map's delay, and a tape wobble (wob) on that voice alone
   const X = !world().legacy && MAP.vmix ? MAP.vmix[type] : null;
-  if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
-  else out.connect(pn);
+  if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); tail.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
+  else tail.connect(pn);
   pn.connect(thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
   if (cutAt != null) { out.gain.setValueAtTime(1, Math.max(t, cutAt)); out.gain.setTargetAtTime(0, Math.max(t, cutAt), 0.06); }   // v63 (MAP.strict): let go as the next chord arrives
   if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
@@ -199,12 +214,12 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
     for (const [hz, cents] of [[0.35 + (f % 11) / 28, 26 * X.wob], [5.7 + (f % 5) / 4, 5 * X.wob]]) { const l = osc('sine', hz), g = gain(cents); l.connect(g); tuned.forEach(o => g.connect(o.detune)); src.push(l); }
   }
   src.forEach(o => { o.start(t); o.stop(end); });
-  voiceEnds.push(end); hold(out.gain, end);
+  voiceEnds.push(end); hold(out.gain, end, type);
   setTimeout(() => { try { out.disconnect(); pn.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 
 export function drumHit(piece, t, v, open, tw) {
-  const tn = tw ? (piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, dc = tw ? tw.dc : 1;   // v43: tuning and length for this section, set by the drawing
+  const tn = tw ? (piece === 1 && MAP.snFix && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, dc = tw ? tw.dc : 1;   // v43: tuning and length for this section, set by the drawing
   const now = actx.currentTime;
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 56) return;
@@ -397,7 +412,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
     if (P.sub) { const o = osc('sine', hz / 2); tune.push([o, 0.5]); src.push(o); o.connect(gain(P.sub * 0.35)).connect(g); }
   }
   src.forEach(o => { o.start(t); o.stop(end); });
-  lowEnds.push(end); hold(out.gain, end);
+  lowEnds.push(end); hold(out.gain, end, 'bass');
   setTimeout(() => { try { out.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 // The busy synth: a short bleep. fm: a sine bent by a second one whose push dies away in an instant (glassy, metallic);
@@ -424,7 +439,7 @@ export function seqVoice(Q, hz, t, vel, dur, pan) {
     o.connect(lp).connect(g); src.push(o);
   }
   src.forEach(o => { o.start(t); o.stop(end); });
-  seqEnds.push(end); hold(out.gain, end);
+  seqEnds.push(end); hold(out.gain, end, 'seq');
   setTimeout(() => { try { out.disconnect(); pn.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 

@@ -9,7 +9,7 @@ import { isVisual, layout } from './layout.js';
 import { anim, randomize, rebuild, restore, setMap, setTempo } from './settings.js';
 import { drawSizeBar } from './sizebar.js';
 import { canDissolve, dropDissolve } from '../render/dissolve.js';
-import { ROTK, checkpoint, dissolving, prefs, redoStack, rotOn, savePrefs, score, snap, ui, undoStack } from './state.js';
+import { ROTK, checkpoint, dissolving, lost, prefs, redoStack, rotOn, savePrefs, score, snap, ui, undoStack } from './state.js';
 import { TOOL, TOOLS } from './tools.js';
 import { MAP, applyKeyScale } from '../sound/maps.js';
 import { audioReady, paused, playing, setPaused, setWantPlay, startAudio, wantPlay } from './transport.js';
@@ -119,7 +119,7 @@ export function syncUI() {
   for (const b of $('fxSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === score.fx));
   $('styleName').textContent = w.name; $('styleName').dataset.long = [...TABS, w].map(x => x.name).reduce((a, b) => b.length > a.length ? b : a, '');   // v62: the key is as wide as the longest style name
   for (const md of MODES) $('mode-' + md.id).hidden = !w.modes.includes(md.id);
-  $('disBtn').classList.toggle('gone', !canDissolve(w));
+  $('disBtn').classList.toggle('gone', !canDissolve(w) || score.mode !== 'free');   // v69: only on the plain canvas
   for (const t of TOOLS) $('tool-' + t.id).hidden = !w.tools.includes(t.id);
   $('tools').classList.toggle('many', w.tools.filter(x => x !== 'erase').length > 4);
   $('matGroup').classList.toggle('off', w.matIdx.length < 2 && !MATS[w.matIdx[0]].tube);   // (Tube: the one swatch shows what the knobs give)
@@ -227,7 +227,13 @@ export function initControls() {
     $('modeSeg').appendChild(b);
   });
   // v68: Plain, Tile, Kaleido and Dissolve are one family: exactly one is lit; a tap on the lit one goes back to Plain
-  const setDis = on => { score.dissolve = on; for (const s of score.strokes) { delete s.rel; dropDissolve(s); } };
+  const setDis = on => {
+    score.dissolve = on;
+    // v69: switching it off puts back every mark that dissolved away (unless undo already has), in the order drawn
+    if (!on && lost.list.length) { const have = new Set(score.strokes.map(s => s.id)); score.strokes = [...score.strokes, ...lost.list.filter(s => !have.has(s.id))].sort((a, b) => a.id - b.id); }
+    lost.list = [];
+    for (const s of score.strokes) { delete s.rel; dropDissolve(s); }
+  };
   $('modeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (!v || (v === 'free' && score.mode === 'free' && !score.dissolve)) return; change(() => { score.mode = v === score.mode ? 'free' : v; setDis(false); }); });
   $('disBtn').addEventListener('click', () => change(() => { const on = !dissolving(); score.mode = 'free'; setDis(on); }));
   $('fxSeg').addEventListener('click', e => { let v = e.target.closest('button')?.dataset.v; if (!v) return; if (v === score.fx) v = v === 'smear' ? 'jitter' : 'smear'; score.fx = v; syncUI(); });   // tapping the one in hand switches (on a phone only that one shows)   // applies to the strokes drawn next
@@ -245,7 +251,7 @@ export function initControls() {
   }));
   $('undoBtn').addEventListener('click', () => { if (undoStack.length && !anim) { if (preview) endPreview(); redoStack.push(snap()); restore(undoStack.pop()); } });
   $('redoBtn').addEventListener('click', () => { if (redoStack.length && !anim) { if (preview) endPreview(); undoStack.push(snap()); restore(redoStack.pop()); } });
-  $('clearBtn').addEventListener('click', () => { if (score.strokes.length) change(() => score.strokes = []); });
+  $('clearBtn').addEventListener('click', () => { if (score.strokes.length) change(() => { score.strokes = []; lost.list = []; }); });
   $('playBtn').addEventListener('click', () => {
     // Before any sound has started the button already reads "playing": a tap then means stop (nothing starts on the next touch)
     if (!audioReady && wantPlay && !playing) { setWantPlay(false); syncSound(); return; }

@@ -38,4 +38,6 @@ export const rateSpeed = () => 1;
 // v64: is the picture turning? Each pattern keeps its own answer (the kaleidoscope turns unless told not to).
 export const ROTK = { free: 'frot', kaleido: 'krot', tiles: 'trot' };
 export const dissolving = () => !!score.dissolve && score.mode === 'free';   // v68
+// v69: marks that dissolved away and left the drawing, kept (not saved) so switching Dissolve off can put them back
+export const lost = { list: [] };
 export const rotOn = () => score.mode === 'kaleido' ? score.krot !== false : !!score[ROTK[score.mode]];

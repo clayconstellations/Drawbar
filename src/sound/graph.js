@@ -269,6 +269,18 @@ function shifter(key, semi, from, to) {
   if (!N.sh[key]) { const ps = pitchShifter(semi), send = gain(0), lp = filt('lowpass', 6000); from.connect(send).connect(ps.inp); ps.out.connect(lp).connect(to); N.sh[key] = send; }
   return N.sh[key];
 }
+// v69: a second, smaller vibe chain (a phaser, and a point octave copies can be taken from), built the first time a map
+// asks (MAP.vibe2), so the voices it names get effects of their own while the map's other voices use the first chain.
+// About fifteen nodes; in maps that do not use it nothing is sent in, so it idles.
+function vibe2() {
+  if (N.v2In) return;
+  N.v2In = gain(1); N.v2Dry = gain(1); N.v2Wet = gain(0); N.v2Tap = gain(1);
+  N.v2Aps = [0, 1, 2, 3].map(i => filt('allpass', 500 * (1 + i * 0.7), 0.7)); N.v2Lfo = osc('sine', 0.3); N.v2Depth = gain(300);
+  N.v2Lfo.connect(N.v2Depth); for (const ap of N.v2Aps) N.v2Depth.connect(ap.frequency);
+  N.v2In.connect(N.v2Dry).connect(N.v2Tap); N.v2In.connect(N.v2Aps[0]); N.v2Aps[0].connect(N.v2Aps[1]).connect(N.v2Aps[2]).connect(N.v2Aps[3]).connect(N.v2Wet).connect(N.v2Tap); N.v2Lfo.start();
+  N.v2Tap.connect(gain(0.7)).connect(N.dryTone);
+  for (const f of FAMS) if (f !== 'drums' && f !== 'drones') { const s = N.fam[f].send2 = gain(0); N.fam[f].hs.connect(s).connect(N.v2In); }
+}
 // v43: the swells' own bus, built the first time a map has swells. In: swell voices and the two throws (a reverb and
 // an echo fed by the tones, their outputs shut until a swell opens one). Out: plain, and through the three-band squeeze.
 export function swellBus() {
@@ -323,7 +335,16 @@ export function applyVibe(tc = 0.25) {
     if (on) { const nd = on === 'drums' ? N.cxD : N.cxT; if (thinOn !== MAP.n) { nd.parameters.get('amt').setTargetAtTime(C.amt, t, 0.05); nd.parameters.get('tilt').setTargetAtTime(0, t, 0.05); } }
     for (const nd of [N.cxD, N.cxT]) if (nd && nd !== (on === 'drums' ? N.cxD : on ? N.cxT : null)) { const pa = nd.parameters.get('amt'); pa.cancelScheduledValues(t); pa.setTargetAtTime(0, t + 0.001, 0.05); }   // the one not in use idles (a wave already scheduled for the next beat is dropped)
     thinOn = on ? MAP.n : null; }
-  for (const f of FAMS) if (f !== 'drums' && f !== 'drones') { const on = tg.has(f) || !!(LU && LU.lossy && LU.all); set(N.fam[f].send.gain, on ? 1 : 0); set(N.fam[f].dry.gain, on ? 0 : 1); }
+  const V2 = world().legacy ? null : MAP.vibe2;
+  if (V2) vibe2();
+  for (const f of FAMS) if (f !== 'drums' && f !== 'drones') {
+    const two = !!V2 && V2.targets.includes(f), on = !two && (tg.has(f) || !!(LU && LU.lossy && LU.all));
+    set(N.fam[f].send.gain, on ? 1 : 0); set(N.fam[f].dry.gain, on || two ? 0 : 1); if (N.v2In) set(N.fam[f].send2.gain, two ? 1 : 0);
+  }
+  if (N.v2In) {
+    if (V2) { set(N.v2Wet.gain, V2.phaser); set(N.v2Lfo.frequency, V2.phRate); set(N.v2Depth.gain, V2.phBase * 0.6); N.v2Aps.forEach((ap, i) => set(ap.frequency, V2.phBase * (1 + i * 0.7))); }
+    for (const [key, semi] of [['up', 12], ['down', -12]]) { const amt = V2 && V2.harm ? V2.harm[key] * 0.5 : 0; if (amt > 0 || N.sh['h2' + key]) set(shifter('h2' + key, semi, N.v2Tap, N.hBus).gain, amt); }
+  }
   set(N.vSat.wet.gain, V.sat * 0.9); set(N.vSat.dry.gain, 1 - V.sat * 0.75);
   set(N.vPh.wet.gain, V.phaser); set(N.phLfo.frequency, V.phRate); set(N.phDepth.gain, V.phBase * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, V.phBase * (1 + i * 0.7)));
   { const ly = Math.max(V.lossy, LU ? LU.lossy : 0); set(N.vLossy.wet.gain, ly); set(N.vLossy.dry.gain, 1 - ly); }

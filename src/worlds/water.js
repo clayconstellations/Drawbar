@@ -3,7 +3,7 @@
 // a stroke per copy), so copies are kept few: the plain canvas and tiles, no kaleidoscope. Still tools only.
 const PALE = false;
 export default {
-  id: 'water', name: 'Water',
+  id: 'water', name: 'Water', cut: true,   // v69: no longer offered (Dissolve is in every style); its tab shows only while an old Water clip is open
   mats: ['Dye'],
   colors: ['#e0245e'],
   tools: ['glow', 'erase'],

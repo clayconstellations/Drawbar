@@ -141,7 +141,16 @@ function play(lane, ev, S) {
   notePulse(S, ev.w, lane.role === 'drums', ev.s && ev.s.id);   // for visuals that react to the music
   // v65 (Water): a note is as loud as what is left of the dye it is read from
   // v68: the same for any still mark while Dissolve is on
-  if (ev.s && ev.s.pts && MATS[ev.s.color] && !MATS[ev.s.color].dye && !MATS[ev.s.color].live && dissolving() && TOOL[ev.s.tool].kind === 'static') { const lv = disLevel(ev.s, S); if (lv < 0.03) return; ev = { ...ev, w: ev.w * lv }; }
+  if (ev.s && ev.s.pts && MATS[ev.s.color] && !MATS[ev.s.color].dye && !MATS[ev.s.color].live && dissolving() && TOOL[ev.s.tool].kind === 'static') {
+    // v69 (MAP.dz): what the mark's going does to its notes: 0 they fade; 1 a low-pass closes on them; 2 a high-pass
+    // rises through them; 3 more and more of them drop out (seeded per note); 4 the dry sound leaves, reverb and echo stay.
+    // 1, 2 and 4 act on line notes (each has a filter or sends of its own); a mark's drum, bass and chord notes fade.
+    const lv = disLevel(ev.s, S); if (lv < 0.03) return;
+    const k = MAP.dz || 0, line = lane.role !== 'drums' && lane.role !== 'swell' && lane.role !== 'chord' && lane.role !== 'bass' && lane.role !== 'seq';
+    if (k === 3) { if (lv < 1 && hashFrac(ev.s.id, Math.round(beatAt(S) * 16), 0x5e5f) > lv) return; }
+    else if (k && line) ev = { ...ev, w: ev.w * Math.min(1, lv / 0.15), dz: lv < 1 ? { k, lv } : null };
+    else ev = { ...ev, w: ev.w * lv };
+  }
   if (ev.s && ev.s.pts && MATS[ev.s.color] && MATS[ev.s.color].dye) { const lv = dyeLevel(ev.s, S); if (lv < 0.03) return; ev = { ...ev, w: ev.w * lv }; }
   if (lane.role === 'drums') {
     let tw = ev.tw;
@@ -221,7 +230,7 @@ function play(lane, ev, S) {
   // v63 (MAP.strict): a note that is not in the next chord is let go as that chord arrives (long bell and glass notes rang on over it)
   let cut = null;
   if (MAP.strict && !world().legacy) { const ch = chordAt(bt + 0.02); if (ch) { const span = 4 * ARR.prog.bars, nb = (Math.floor(bt / span + 1e-6) + 1) * span, nx = chordAt(nb + 0.02); if (nx && !nx.pcs.has(mod(Math.round(midi), 12))) cut = t + (nb - bt) * 60 / score.tempo; } }
-  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s, cut);
+  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s, cut, ev.dz);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
 // what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.

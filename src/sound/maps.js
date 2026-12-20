@@ -456,6 +456,22 @@ function gen(n) {
   // 238: other effects on its synths (granular, delay and tremolo in place of shimmer, vibrato and smear; a phaser and wow in place of the lossy stage)
   if (n === 238) { out.fx = ['granular', 'delay', 'tremolo']; out.targets = out.targets.filter(k => !MODT[k].fx || out.fx.includes(MODT[k].fx));
     out.vibe = { ...out.vibe, lossy: 0, phaser: 0.6, phBase: out.vibe.phBase || 700, glitch: null, texture: 0.4 }; out.lush = { delay: 0.45, fb: 0.5, gran: 0.5, lossy: 0, tape: 0.3, all: false }; }
+  // ----- v69. One-map changes asked for by the owner.
+  // 749: clap, snare and kick 2 dB down. 236: synths 1.5 dB up.
+  if (n === 749) dl(0.794, 0.794, 1, 1);
+  if (n === 236) tn(1.19);
+  // 931: its micro kit sat lower than 725's and 483's because those two have their synths 3 dB down and 931's were at full
+  // level. Now its synths are 3 dB down too, and v68's extra 3 dB on snare, hats and percussion is taken back.
+  if (n === 931) { tn(0.71); dl(1, 0.71, 0.71, 0.71); }
+  // 933 and the snares like it (a strongly pitched body: tone 0.7 or more, not the hand or micro kit): the drawing no longer
+  // tunes the snare (its body is on a scale note, and the tuning pulled it off)
+  if (out.kit !== 'hand' && !out.dr.micro && out.dr.snare.tone >= 0.7) out.snFix = true;
+  // 725: a second vibe chain (graph.js: built the first time a map asks) carries its other voices, with the map's own
+  // phaser and its octave copies back; the soft bell keeps the first chain (phaser, lossy, stutter) without copies
+  if (n === 725) { const V = out.vibe; out.vibe2 = { targets: (out.voices || []).filter(v => v !== 'fm'), phaser: 0.35, phRate: V.phRate, phBase: V.phBase, harm: { up: V.harm.up, down: V.harm.down } }; out.vibe = { ...V, harm: null }; }
+  // Dissolve (v69): what a dissolving mark does to its notes, one of five per map: fade, low-pass away, high-pass away,
+  // notes dropping out, the dry sound leaving while reverb and echo stay
+  out.dz = hash32(n, 0x5e5d) % 5;
   // Moving strokes (v64, Glitch's Loop, Trace and Ripple) reach further in a little over half of all maps: some of them trigger
   // drums, some bend the drums' sound, some bend the synths' (arranger.js: movers; scheduler.js: movAt)
   { const h = hash32(n, 0x5e58), b = k => (h >>> k) & 1, u = k => ((h >>> k) & 15) / 15;

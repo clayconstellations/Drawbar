@@ -5,7 +5,7 @@ import { openExport } from './export.js';
 import { layout } from './layout.js';
 import { clamp } from './math.js';
 import { restore } from './settings.js';
-import { MIX_DEF, checkpoint, mix, score, snap, ui } from './state.js';
+import { MIX_DEF, checkpoint, lost, mix, score, snap, ui } from './state.js';
 import { beatAt, playing, sessionNow, startAudio } from './transport.js';
 import { cv } from '../render/compose.js';
 import { applyAudio } from '../sound/graph.js';
@@ -109,6 +109,7 @@ export function loadClip(c) {
   let st;
   try { st = unpackState(c.data); } catch (e) { toast('That clip could not be opened'); return; }
   if (preview) endPreview();
+  lost.list = [];
   // A clip opens in its own style tab
   if (st.snap.set.world !== score.world) switchWorld(st.snap.set.world);
   checkpoint();

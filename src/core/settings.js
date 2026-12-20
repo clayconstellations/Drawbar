@@ -4,7 +4,7 @@ import { COPIES, TURNS } from '../canvas/index.js';
 import { endPreview, preview } from './clips.js';
 import { $ } from './dom.js';
 import { clamp, ease } from './math.js';
-import { SET_KEYS, checkpoint, dissolving, mix, modBase, prefs, redoStack, savePrefs, score, seeId, snap, ui, undoStack } from './state.js';
+import { SET_KEYS, checkpoint, dissolving, lost, mix, modBase, prefs, redoStack, savePrefs, score, seeId, snap, ui, undoStack } from './state.js';
 import { prepare } from './stroke.js';
 import { sessionNow, setBpm } from './transport.js';
 import { mapInput, syncChip, syncUI } from './ui.js';
@@ -48,7 +48,7 @@ export function dyeStep() {
   const S = sessionNow(), gone = s => MATS[s.color].dye ? dyeGone(s, S) : dis && TOOL[s.tool].kind === 'static' && !MATS[s.color].live && disGone(s, S);
   const left = score.strokes.filter(s => !gone(s));
   if (left.length === score.strokes.length) return;
-  for (const s of score.strokes) if (!left.includes(s)) dropDissolve(s);
+  for (const s of score.strokes) if (!left.includes(s)) { dropDissolve(s); if (!MATS[s.color].dye) lost.list.push(s); }
   score.strokes = left; rearrange(); markGroupsDirty(); applyAudio(); syncUI();
 }
 export function hiddenChanged() { rearrange(); applyAudio(); }
@@ -141,7 +141,8 @@ export function switchWorld(id) {
   if (id === score.world || !WORLD[id] || anim) return;
   if (preview) endPreview();
   releaseCanvases();   // a tab you are not looking at keeps only its drawing as plain data: no layers, no sound
-  worldStash[score.world] = { snap: snap(), mix: { ...mix }, undo: undoStack.splice(0), redo: redoStack.splice(0), tool: ui.tool, color: ui.color, tint: ui.tint };
+  worldStash[score.world] = { snap: snap(), mix: { ...mix }, undo: undoStack.splice(0), redo: redoStack.splice(0), tool: ui.tool, color: ui.color, tint: ui.tint, lost: lost.list };
+  lost.list = (worldStash[id] && worldStash[id].lost) || [];
   const w = WORLD[id], st = worldStash[id];
   if (st) {
     undoStack.push(...st.undo); redoStack.push(...st.redo);
