@@ -1,5 +1,5 @@
 // Rendering: the canvases, cached still-stroke layers (pool), glow, re-lighting with cross-fade, auto quality, and frame()
-import { COPIES, cellDims, effEraseR, forCopies, fs, tileGeo } from '../canvas/index.js';
+import { COPIES, cellDims, effEraseR, forCopies, fs, setSolo, tileGeo } from '../canvas/index.js';
 import { page, preview } from '../core/clips.js';
 import { $ } from '../core/dom.js';
 import { cur, eraseAt, erasing, smoothAmt, unrot } from '../core/input.js';
@@ -11,9 +11,9 @@ import { applySpace, applyTone } from '../sound/graph.js';
 import { dissolving, loopSlow, score } from '../core/state.js';
 import { BEAD_R, NEON_W, prepare, smoothStroke } from '../core/stroke.js';
 import { drawUpright } from './space.js';
-import { TOOL } from '../core/tools.js';
+import { LINE, TOOL } from '../core/tools.js';
 import { drawDye } from './dye.js';
-import { drawDissolve, dropDissolve } from './dissolve.js';
+import { DIS_HOLD, drawDissolve, dropDissolve } from './dissolve.js';
 import { beatAt, rotAt, scrollAt, tileRot, visNow } from '../core/transport.js';
 import { composeRot, drawShape, setComposeRot } from './ops.js';
 import { buildShape, capsAlong, centerPath, geoChain } from './shapes.js';
@@ -125,11 +125,29 @@ function drawCopies(c, s, from, to, S = SPR) {
 }
 // Still: drawn once into a cached layer. Moving tools (Loop, Ripple) and live materials (Glitch) are drawn every frame.
 // v68: with Dissolve on, every mark is drawn each frame too (as drifting pieces of its own picture)
-const disOf = s => dissolving() && TOOL[s.tool].kind === 'static' && !MATS[s.color].live && !MATS[s.color].under;
+const disOf = s => dissolving() && TOOL[s.tool].kind === 'static' && !MATS[s.color].under && !MATS[s.color].dye;
 const isStill = s => TOOL[s.tool].kind === 'static' && !MATS[s.color].live && !disOf(s);
 // The stroke's whole picture for Dissolve, uprights (Space: star spikes) included, on a spare canvas of its own
 const DSP = { c: document.createElement('canvas'), owner: null }; DSP.x = DSP.c.getContext('2d');
+// v70: a live (Glitch) mark as it looks this frame, drawn once without copies into the spare canvas, with room round
+// it for what reaches past the line (solids, trails)
+let LNOW = null;
+function liveSprite(s, k) {
+  const pad = 0.05 + 2 * LINE * (s.size || 1), b0 = s._bb, b = [b0[0] - pad, b0[1] - pad, b0[2] + pad, b0[3] + pad];
+  const w = Math.ceil((b[2] - b[0]) * k) + 2, h = Math.ceil((b[3] - b[1]) * k) + 2;
+  if (w * h > 6e6 || w > 4096 || h > 4096 || !LNOW) return null;
+  const x = DSP.x;
+  if (DSP.c.width < w) DSP.c.width = w; if (DSP.c.height < h) DSP.c.height = h;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, DSP.c.width, DSP.c.height);
+  x.setTransform(k, 0, 0, k, 1 - b[0] * k, 1 - b[1] * k);
+  setSolo(true);
+  try { drawLive(x, s, LNOW.S, LNOW.B, LNOW.now, NOPULSE); } finally { setSolo(false); }
+  x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+  DSP.owner = null;
+  return { c: DSP.c, w, h, bb: b };
+}
 function disSprite(s, k) {
+  if (MATS[s.color].live) return liveSprite(s, k);
   const was = DSP.owner, sp = renderSprite(DSP, s, k);
   if (sp && (sp.owner !== was || !sp.ups) && s._shape.up && s._shape.up.length) { const saved = composeRot; setComposeRot(0); drawUpright(DSP.x, s._shape.up); setComposeRot(saved); }
   if (sp) sp.ups = true;
@@ -530,8 +548,8 @@ export function frame(now) {
     }
     frameNorm(fctx, fb);
     if (MATS[it.s.color].dye) { drawDye(fctx, it.s, S); continue; }
-    if (disOf(it.s)) { drawDissolve(fctx, it.s, S, disSprite, fs()); continue; }
-    if (TOOL[it.s.tool].kind === 'static') continue;   // (Dissolve was just switched off: the still layers are on their way)
+    if (disOf(it.s)) { const lv = MATS[it.s.color].live; LNOW = { S, B, now }; if (drawDissolve(fctx, it.s, S, disSprite, fs(), lv ? DIS_HOLD : 0) !== false) continue; frameNorm(fctx, fb); }
+    if (TOOL[it.s.tool].kind === 'static' && !MATS[it.s.color].live) continue;   // (Dissolve was just switched off: the still layers are on their way)
     if (MATS[it.s.color].live) { pulses = pulses || pulseFrame(S); drawLive(fctx, it.s, still ? 0 : S, still ? 0 : B, still ? 0 : now, pulses); continue; }
     const path = drawAnim(fctx, it.s, S, B);
     if (!path) continue;

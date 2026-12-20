@@ -14,6 +14,21 @@ let sounding = [];
 // change into or out of a borrowed chord: the old scale's notes must not hang over the new one)
 let CUT = null;
 export const setCut = at => { CUT = at; };
+// v69, v70 (Dissolve, MAP.dz): how a note read from a dissolving mark leaves, by how much of the mark is left (lv). Set by
+// the scheduler round one note; every instrument's output goes to its bus through dzTo: a low-pass that has closed
+// that far (1), a high-pass that has risen that far (2), or the dry sound turned down with sends to the reverb and
+// the echo turned up (4)
+let DZ = null;
+export const setDz = d => { DZ = d; };
+function dzTo(src, dest) {
+  const d = DZ;
+  if (!d) { src.connect(dest); return; }
+  const u = d.lv;
+  if (d.k === 1) src.connect(filt('lowpass', 160 * Math.pow(110, u), 0.7)).connect(dest);
+  else if (d.k === 2) src.connect(filt('highpass', 20 * Math.pow(450, 1 - u), 0.7)).connect(dest);
+  else if (d.k === 4) { src.connect(gain(u * u)).connect(dest); src.connect(gain(0.55 * (1 - u))).connect(N.revSend); src.connect(gain(0.4 * (1 - u))).connect(N.dly); }
+  else src.connect(dest);
+}
 const hold = (g, end, key) => { const now = actx.currentTime; if (sounding.length > 40) sounding = sounding.filter(x => x.end > now); sounding.push({ g, end, key });
   if (CUT != null && CUT < end) { const c = Math.max(CUT - 0.02, now); g.setValueAtTime(1, c); g.setTargetAtTime(0, c, 0.008); } };
 // A change of map is a note-off for everything: each note fades over about a third of a second from where it is
@@ -64,27 +79,18 @@ export function strokeWave(s) {
   s._wave = actx.createPeriodicWave(re, im);
   return s._wave;
 }
-export function voice(type, f, t, vel, dur, pan, bright, s, cutAt, dz) {
+export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
   const now = actx.currentTime;
   t = Math.max(now, t - thinLate(type));   // v60: a voice through the spectral thinning starts early by the thinning's lateness
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 48) return;
   const out = gain(1), pn = panner(pan || 0);
-  // v69 (dz): the note of a dissolving mark, by how much of the mark is left (lv): through a low-pass that has closed that
-  // far, a high-pass that has risen that far, or with its dry sound turned down and sends to the reverb and the echo up
-  let tail = out;
-  if (dz) {
-    const u = dz.lv;
-    if (dz.k === 1) tail = out.connect(filt('lowpass', 160 * Math.pow(110, u), 0.7));
-    else if (dz.k === 2) tail = out.connect(filt('highpass', 20 * Math.pow(450, 1 - u), 0.7));
-    else if (dz.k === 4) { tail = out.connect(gain(u * u)); out.connect(gain(0.55 * (1 - u))).connect(N.revSend); out.connect(gain(0.4 * (1 - u))).connect(N.dly); }
-  }
   // v52, MAP.vmix: one map's own mix for one voice: level, a low-pass that follows the note (cut x its pitch), a send
   // to the map's delay, and a tape wobble (wob) on that voice alone
   const X = !world().legacy && MAP.vmix ? MAP.vmix[type] : null;
-  if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); tail.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
-  else tail.connect(pn);
-  pn.connect(thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
+  if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
+  else out.connect(pn);
+  dzTo(pn, thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
   if (cutAt != null) { out.gain.setValueAtTime(1, Math.max(t, cutAt)); out.gain.setTargetAtTime(0, Math.max(t, cutAt), 0.06); }   // v63 (MAP.strict): let go as the next chord arrives
   if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
   const src = [];
@@ -224,7 +230,7 @@ export function drumHit(piece, t, v, open, tw) {
   voiceEnds = voiceEnds.filter(e => e > now);
   if (voiceEnds.length > 56) return;
   const D = (!world().legacy && SND && SND.dr) || MAP.dr, kit = MAP.kit, DM = world().legacy ? null : MAP.dmix, out = gain((D.micro && !world().legacy ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy)) * (DM && DM.lvl ? DM.lvl[piece] : 1));   // (the trims were measured for the kit a micro map had before)
-  if (DM && DM.lp && DM.lp[piece]) out.connect(filt('lowpass', DM.lp[piece], 0.6)).connect(N.fam.drums.inp); else out.connect(N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
+  if (DM && DM.lp && DM.lp[piece]) dzTo(out.connect(filt('lowpass', DM.lp[piece], 0.6)), N.fam.drums.inp); else dzTo(out, N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
   const src = [];
   let end = t + 0.3;
   const tone = (f0, f1, sw, dec, amp, type, dest) => {
@@ -350,7 +356,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
   t = Math.max(now, t - thinLate('bass'));
   lowEnds = lowEnds.filter(e => e > now);
   if (lowEnds.length > 14) return;
-  const src = [], out = gain(B.lvl || 1); out.connect(N.bassIn);
+  const src = [], out = gain(B.lvl || 1); dzTo(out, N.bassIn);
   let end;
   if (B.kind === 'sub') {
     while (hz < 36) hz *= 2; while (hz2 && hz2 < 36) hz2 *= 2;
@@ -426,7 +432,7 @@ export function seqVoice(Q, hz, t, vel, dur, pan) {
   while (hz > (Q.type === 'fm' ? 2600 : 1400)) hz /= 2;
   // v50: a square measured 4.5 dB over a saw at the same peak (maps 271, 378), more with a sharp filter
   const src = [], out = gain(Q.lvl || 1), pn = panner(pan), g = gain(0), peak = vel * (Q.type === 'fm' ? 0.25 : Q.type === 'square' ? 0.085 / (1 + 0.04 * Math.max(0, Q.res - 4)) : 0.15)   /* v48: the bell-like FM kind 3 dB down (map 349) */   /* v46: the saw and square leads were too loud (map 012) */, dec = Q.dec, end = t + dur + dec * 4 + 0.05;
-  out.connect(pn).connect(thinIn('seq') || N.linesBus);
+  dzTo(out.connect(pn), thinIn('seq') || N.linesBus);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.002); g.gain.setTargetAtTime(0, t + 0.002 + dur * 0.5, dec / 2);
   g.connect(out);
   if (Q.type === 'fm') {
@@ -456,7 +462,7 @@ export function swellVoice(W, hzs, t, dur, w, beatSec) {
   swellBus();
   const end = t + dur, curve = peak => { const c = new Float32Array(48); for (let i = 0; i < 48; i++) c[i] = peak * Math.pow(i / 47, W.curve); return c; };
   const rise = (prm, peak, rest = 0) => { try { prm.cancelScheduledValues(t); prm.setValueCurveAtTime(curve(peak), t, dur); prm.setValueAtTime(peak, end); prm.linearRampToValueAtTime(rest, end + 0.025); } catch (e) {} };
-  const src = [], out = gain(0); out.connect(N.swIn);
+  const src = [], out = gain(0); dzTo(out, N.swIn);
   if (W.kind === 'rev' || W.kind === 'dly') {
     if (W.kind === 'dly') N.swDly.delayTime.setTargetAtTime(clamp(W.dt * beatSec, 0.05, 1.9), now, 0.01);
     rise(W.kind === 'rev' ? N.swRevOut.gain : N.swDlyOut.gain, w * W.lvl * (W.kind === 'rev' ? 7.5 : 2.3) * (1 + 1.5 * W.ott))   /* v44: v43's throws added under 1 dB and could not be heard; now about 5 dB over the dry sound at their peak */;

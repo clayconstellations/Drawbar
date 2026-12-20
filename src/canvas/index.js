@@ -42,7 +42,11 @@ export function patternAmount() {
 }
 // Run fn once per copy, with the context transformed into that copy's space (s: the stroke, for tile culling)
 // from, to: only draw copies number from..to-1 (to spread one stroke's copies over several frames). Returns how many copies there are.
+// v70: one plain copy, in the drawing's own space (a live Glitch mark drawn into a picture of its own for Dissolve)
+let solo = false;
+export const setSolo = v => { solo = v; };
 export function forCopies(c, fn, s, from = 0, to = Infinity) {
+  if (solo) { fn(); return 1; }
   const m = score.mode;
   let i = 0;
   const g = () => { if (i >= from && i < to) fn(); i++; };

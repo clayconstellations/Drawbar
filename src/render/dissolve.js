@@ -10,7 +10,10 @@ import { step } from './dye.js';
 export const DIS_LIFE = 60;   // seconds from the moment a mark starts to dissolve until nothing is left
 const CRISP = 3, DT = 0.25, MAXP = 44;
 // Dissolve is a pattern choice of its own: only on the plain canvas, and not in styles whose marks already move
-export const canDissolve = w => !w.legacy && !w.render.dye && w.id !== 'glitch';
+export const canDissolve = w => !w.legacy && !w.render.dye;
+// v70 (Glitch): a mark that moves keeps moving for the first 30% of its life (while its notes are at full level), then
+// is caught as a still picture and breaks apart like any other
+export const DIS_HOLD = DIS_LIFE * 0.3;
 const sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const ageOf = (s, S) => { if (s.rel == null) s.rel = S; return Math.max(0, S - s.rel); };
 export function disLevel(s, S) { const x = clamp((ageOf(s, S) / DIS_LIFE - 0.3) / 0.7, 0, 1); return 1 - x * x * (3 - 2 * x); }
@@ -34,8 +37,8 @@ function mask(T) {
 }
 const probe = document.createElement('canvas'), px = probe.getContext('2d', { willReadFrequently: true });
 // Cut the stroke's picture (sp: canvas, w, h; drawn at k pixels per unit, its corner at the stroke's box less a pixel) into pieces
-function build(s, sp, k) {
-  const b = s._bb, w = sp.w, h = sp.h, seed = s.seed == null ? s.id : s.seed;
+function build(s, sp, k, L) {
+  const b = sp.bb || s._bb, w = sp.w, h = sp.h, seed = s.seed == null ? s.id : s.seed;
   let c = clamp(Math.round(Math.sqrt(w * h / 30)), 10, 110), cells = [];
   for (let pass = 0; pass < 4; pass++) {
     // which cells hold any paint: the picture scaled down to one pixel per cell
@@ -64,17 +67,20 @@ function build(s, sp, k) {
     ax.restore();
     const u = hashFrac(seed, n, 0x71), x = b[0] + (cx - 1) / k, y = b[1] + (cy - 1) / k;
     pieces.push({ i: n, x, y, px: x, py: y, k: 0, tx, ty, wisp: u > 0.62, sg: u > 0.62 ? 0.004 + 0.004 * hashFrac(seed, n, 0x72) : 0.0012 + 0.0016 * hashFrac(seed, n, 0x72),
-      life: DIS_LIFE * (0.5 + 0.5 * hashFrac(seed, n, 0x73)), lag: 1.5 * hashFrac(seed, n, 0x74) });
+      life: L * (0.5 + 0.5 * hashFrac(seed, n, 0x73)), lag: 1.5 * hashFrac(seed, n, 0x74) });
   });
   // the whole picture, kept only while the mark is still crisp
   const whole = document.createElement('canvas'); whole.width = w; whole.height = h; whole.getContext('2d').drawImage(sp.c, 0, 0, w, h, 0, 0, w, h);
-  return { k, w, h, atlas, whole, T, hs: c / k, pieces, seed, turb: 1, ph: [0, 1, 2, 3].map(n => 6.283 * hashFrac(seed, n, 0x63)) };
+  return { k, w, h, bb: b, atlas, whole, T, hs: c / k, pieces, seed, turb: 1, ph: [0, 1, 2, 3].map(n => 6.283 * hashFrac(seed, n, 0x63)) };
 }
 const keyOf = (s, k) => k.toFixed(3) + ':' + s.pts.length + ':' + (s.tint || '') + s.color;
 // X is in the drawing's own space. spriteOf(s, k) gives the stroke's picture at k pixels per unit (or null if it is too big).
-export function drawDissolve(X, s, S, spriteOf, fsNow) {
-  if (!s._bb || !s._shape) return;
-  const A = ageOf(s, S), m = X.getTransform(), k = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) * fsNow, crisp = 1 - sm(A / CRISP), b = s._bb;
+// hold: seconds the mark is left as it is before it starts to go (then false is returned and the caller draws it)
+export function drawDissolve(X, s, S, spriteOf, fsNow, hold = 0) {
+  if (!s._bb) return;
+  const A = ageOf(s, S) - hold;
+  if (A < 0) return false;
+  const m = X.getTransform(), k = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) * fsNow, crisp = 1 - sm(A / CRISP);
   const key = keyOf(s, k);
   let D = s._dis;
   if (!D || D.key !== key) {
@@ -82,10 +88,10 @@ export function drawDissolve(X, s, S, spriteOf, fsNow) {
     const sp = spriteOf(s, k);
     if (!sp) return;
     dropDissolve(s);
-    D = s._dis = build(s, sp, k); D.key = key;
+    D = s._dis = build(s, sp, k, DIS_LIFE - hold); D.key = key;
     if (crisp <= 0.004) { D.whole.width = D.whole.height = 0; D.whole = null; }
   } else if (D.whole && crisp <= 0.004) { D.whole.width = D.whole.height = 0; D.whole = null; }
-  const list = [];
+  const list = [], b = D.bb;
   let x0 = b[0], y0 = b[1], x1 = b[2], y1 = b[3];
   if (A > 0.05) for (const p of D.pieces) {
     const a = A - p.lag;

@@ -50,6 +50,7 @@ The page was hosted as a claude.ai artifact, which provides `window.claude.use('
 - UI copy: short, plain words, sentence case.
 - After visual changes: screenshot-check at tablet landscape (1180×820), tablet portrait (820×1180) and phone (390×844). There must be no page scroll and nothing overlapping the drawing.
 - Performance matters: the owner notices lag. See "Performance" below.
+- **"Use the second vibe chain" on a map** (owner, v70) means: split that map's voices between the two chains (`MAP.vibe.targets`, `MAP.vibe2.targets`) and make the two chains' effects differ substantially (not the same phaser at another amount). Add stages to chain 2 in graph.js if a map needs ones it lacks (it has a phaser and octave copies only).
 
 ## Code map (`src/`)
 
@@ -196,8 +197,14 @@ A tab you are not looking at costs nothing: leaving a tab drops its cached layer
 | (cut in v38) Geometric | 8 flat colours | 5 stamps (circle, square, triangle, hexagon, star) | free (turning), kaleido up to 55, all tiles | one flat fill per shape per copy, unlit: the lightest style |
 | Glitch | brushes: Solids, Nodes, Code, Scope, Scan, Points, Terrain; effect brushes Sort, Mosh, Blocks (square swatches) × 9 colours | Brush, Loop, Trace, Ripple | free (turning since v57), tiles up to 3, up to 2 turns; Effect per stroke: Smear / Jitter | every stroke is redrawn every frame (thin lines, small image copies), so copies are kept few |
 | Space | 1 nebula (any colour), 2 star fields | Brush | free (turning), kaleido up to 8, tiles up to 4 with up to 4 turns | additive sprite stamps, unlit; twinkle is a small per-frame overlay |
-| (every style but Glitch, v68) Dissolve | the style's own brushes | Brush | plain canvas only | every stroke redrawn every frame as up to 44 image copies |
+| (every style, v68; Glitch v70) Dissolve | the style's own brushes | Brush | plain canvas only | every stroke redrawn every frame as up to 44 image copies |
 | (cut in v69) Water (v65) | Dye × any colour | Brush | free (turning), tiles up to 3 with 1–2 turns | every stroke is redrawn every frame as up to 220 soft image copies per copy, and dissolves in about a minute; no kaleidoscope |
+
+**v70 changes (not seen or heard by anyone yet; next free generator salt is still `0x5e60`):**
+- **Fixed: Glitch Brush marks were not drawn in v68 and v69** (a line added to `frame()` in v68 skipped every still-tool stroke, live Glitch ones included; Loop, Trace and Ripple were unaffected). The smoke test only looks for errors, so it passed.
+- **Dissolve in Glitch** (`canDissolve` now excludes only legacy and Water; `DIS_HOLD`, `liveSprite` in compose.js, `setSolo` in canvas/index.js): a Brush mark keeps moving for the first 30% of its life (18 s, the stretch where its notes are at full level), then is caught as it looks that frame (drawn once, without copies, into the spare canvas with room round it for solids and trails) and breaks apart like any other mark over the remaining 42 s. So it stops moving the moment it starts to go. Loop, Trace and Ripple marks do not dissolve (their sound is their motion); effect brushes (Sort, Mosh, Blocks) stay too and show nothing once what they covered is gone. Headless: four marks, 61 frames a second. A change of zoom or picture quality while a mark is going catches it afresh (it may jump once).
+- **Every dissolve kind acts on every part** (`setDz` / `dzTo` in instruments.js, set in `play()`, cleared in `playEvent`): the low-pass, the high-pass and the dry-leaves sends now sit on the output of `voice` (lines and chords), `bassVoice`, `seqVoice`, `drumHit` and `swellVoice`, for any note read from a dissolving mark. v69 gave them to line notes only because only `voice()` had a place to put a per-note filter; nothing else stood in the way. Checked on five maps: every event of every part (lines, drums, bass, busy synth, chords, swells) carries a stroke, so all of them are reached.
+- **Owner's rule for "use the second vibe chain on a map"**: split the map's voices between the two chains and make their effects differ substantially (see Owner's working preferences).
 
 **v69 changes (not seen or heard by anyone yet; next free generator salt is `0x5e60`):**
 - **Water is no longer offered** (`cut: true` in worlds/water.js, like Garden: its tab shows only while an old Water clip is open; its code stays). Dissolve in every style replaces it.

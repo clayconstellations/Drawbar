@@ -45,7 +45,7 @@ export function dyeStep() {
   const dis = dissolving();
   if ((!world().render.dye && !dis) || !score.strokes.length) return;
   // v68: with Dissolve on, any still mark leaves the same way
-  const S = sessionNow(), gone = s => MATS[s.color].dye ? dyeGone(s, S) : dis && TOOL[s.tool].kind === 'static' && !MATS[s.color].live && disGone(s, S);
+  const S = sessionNow(), gone = s => MATS[s.color].dye ? dyeGone(s, S) : dis && TOOL[s.tool].kind === 'static' && !MATS[s.color].under && disGone(s, S);
   const left = score.strokes.filter(s => !gone(s));
   if (left.length === score.strokes.length) return;
   for (const s of score.strokes) if (!left.includes(s)) { dropDissolve(s); if (!MATS[s.color].dye) lost.list.push(s); }

@@ -8,7 +8,7 @@ import { dissolving, live, prefs, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
 import { ARR, LANES, THIN_MV, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
-import { bassVoice, drumHit, seqVoice, setCut, swellVoice, voice } from './instruments.js';
+import { bassVoice, drumHit, seqVoice, setCut, setDz, swellVoice, voice } from './instruments.js';
 import { MAP, SND } from './maps.js';
 import { N } from './nodes.js';
 import { LOW, activeDeg, chordAt, lineNote, scaleMidi, setStrict, useBeat } from './pitch.js';
@@ -113,7 +113,7 @@ export function playEvent(lane, ev, S) {
   const bt = beatAt(S), nb = lane.role === 'swell' ? null : scaleTurn(bt);
   useBeat(bt + 0.02); setStrict(!!MAP.strict && lane.role !== 'bass' && lane.role !== 'chord' && lane.role !== 'swell');
   if (nb != null) setCut(S + pausedTotal - audioOffset + (nb - bt) * 60 / score.tempo);
-  try { play(lane, ev, S); } finally { useBeat(null); setStrict(false); setCut(null); }
+  try { play(lane, ev, S); } finally { useBeat(null); setStrict(false); setCut(null); setDz(null); }
 }
 // v64: as a borrowed chord arrives or leaves, the wet returns (reverb, echoes, granular, shimmer, smear, copies) dip to
 // nothing and come back over about a beat and a half, so the old scale's tails do not ring over the new one
@@ -141,14 +141,15 @@ function play(lane, ev, S) {
   notePulse(S, ev.w, lane.role === 'drums', ev.s && ev.s.id);   // for visuals that react to the music
   // v65 (Water): a note is as loud as what is left of the dye it is read from
   // v68: the same for any still mark while Dissolve is on
-  if (ev.s && ev.s.pts && MATS[ev.s.color] && !MATS[ev.s.color].dye && !MATS[ev.s.color].live && dissolving() && TOOL[ev.s.tool].kind === 'static') {
+  if (ev.s && ev.s.pts && MATS[ev.s.color] && !MATS[ev.s.color].dye && !MATS[ev.s.color].under && dissolving() && TOOL[ev.s.tool].kind === 'static') {
     // v69 (MAP.dz): what the mark's going does to its notes: 0 they fade; 1 a low-pass closes on them; 2 a high-pass
     // rises through them; 3 more and more of them drop out (seeded per note); 4 the dry sound leaves, reverb and echo stay.
-    // 1, 2 and 4 act on line notes (each has a filter or sends of its own); a mark's drum, bass and chord notes fade.
+    // v70: every kind acts on every part read from the mark (lines, chords, bass, busy synth, drums, swells): setDz
+    // tells the instruments, which each put the filter or the sends on their own output (cleared in playEvent).
     const lv = disLevel(ev.s, S); if (lv < 0.03) return;
-    const k = MAP.dz || 0, line = lane.role !== 'drums' && lane.role !== 'swell' && lane.role !== 'chord' && lane.role !== 'bass' && lane.role !== 'seq';
+    const k = MAP.dz || 0;
     if (k === 3) { if (lv < 1 && hashFrac(ev.s.id, Math.round(beatAt(S) * 16), 0x5e5f) > lv) return; }
-    else if (k && line) ev = { ...ev, w: ev.w * Math.min(1, lv / 0.15), dz: lv < 1 ? { k, lv } : null };
+    else if (k) { ev = { ...ev, w: ev.w * Math.min(1, lv / 0.15) }; if (lv < 1) setDz({ k, lv }); }
     else ev = { ...ev, w: ev.w * lv };
   }
   if (ev.s && ev.s.pts && MATS[ev.s.color] && MATS[ev.s.color].dye) { const lv = dyeLevel(ev.s, S); if (lv < 0.03) return; ev = { ...ev, w: ev.w * lv }; }
@@ -230,7 +231,7 @@ function play(lane, ev, S) {
   // v63 (MAP.strict): a note that is not in the next chord is let go as that chord arrives (long bell and glass notes rang on over it)
   let cut = null;
   if (MAP.strict && !world().legacy) { const ch = chordAt(bt + 0.02); if (ch) { const span = 4 * ARR.prog.bars, nb = (Math.floor(bt / span + 1e-6) + 1) * span, nx = chordAt(nb + 0.02); if (nx && !nx.pcs.has(mod(Math.round(midi), 12))) cut = t + (nb - bt) * 60 / score.tempo; } }
-  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s, cut, ev.dz);
+  voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s, cut);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
 // what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.
