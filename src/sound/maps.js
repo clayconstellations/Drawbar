@@ -437,6 +437,18 @@ function gen(n) {
   if (n === 931) dl(1, 1.41, 1.41, 1.41);   // its kit, all but the kick, another 3 dB up
   // 725: the soft-attack bell (its FM voice) goes through more of the vibe chain (phaser, a lossy stage) and is stuttered
   if (n === 725) out.vibe = { ...out.vibe, targets: ['fm'], phaser: Math.max(out.vibe.phaser, 0.6), lossy: 0.4, glitch: { p: 0.24, slice: 0.25, len: 1 } };
+  // ----- v68. One-map changes asked for by the owner.
+  // 759: a clap over the snare, always on beats 2 and 4 (bb); hats take one of fifteen rhythms per section, their length jumping hit by hit
+  if (n === 759) { out.bb = true; out.dr = { ...out.dr, snare: { ...out.dr.snare, big: true, tone: 0.6, snap: 0.7 } }; out.hx = { vary: true, more: true, dcMod: true }; }
+  // 949: drums 3 dB up, snare three semitones higher. 933, 931: drums 3 dB up.
+  if (n === 949) { dl(1.41, 1.41, 1.41, 1.41); out.dr = { ...out.dr, snare: { ...out.dr.snare, semi: 3 } }; }
+  if (n === 933 || n === 931) dl(1.41, 1.41, 1.41, 1.41);
+  // 587: a brighter kit (drum bus and snare opened up), everything but the kick 3.5 dB up
+  if (n === 587) { out.dr = { ...out.dr, busLP: 9500, snare: { ...out.dr.snare, lp: 5200, snap: 0.5 } }; dl(1, 1.5, 1.5, 1.5); }
+  // 236: a snappier snare (short, bright, a hard front), snare and hats 2.5 dB up
+  if (n === 236) { out.dr = { ...out.dr, snare: { ...out.dr.snare, nDec: 0.11, toneDec: 0.07, nFreq: 2700, snap: 1 } }; dl(1, 1.33, 1.33, 1); }
+  // 237: its snare roll comes every fourth time round (was every time), and at least three kicks a bar
+  if (n === 237) { out.dx = { ...out.dx, rollEvery: 4 }; out.kickK = 3; }
   // 615: less reverb (the drawing's amount at 0.5, a smaller room on the drums) and a kick whose pitch falls less far and faster
   if (n === 615) { out.revAmt = 0.5; out.dfx = { ...out.dfx, room: 0.08 }; out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 2.2, sweep: 0.05 } }; }
   // ...and the kicks like it (starting 3.7 times over their note or more, taking 0.095 s or more to fall: 108 maps): each by an amount of its own

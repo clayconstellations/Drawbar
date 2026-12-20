@@ -184,7 +184,10 @@ export function arrange() {
   // v57: zoomed out, the drawing leaves part of the canvas empty: activity falls with it (zoom to the power 1.5, so
   // at half size about a third as much). Not in the legacy worlds.
   const zf = world().legacy || zoom >= 1 ? 1 : Math.max(0.1, Math.pow(zoom, 1.5)), hand = !world().legacy && !clocked;
-  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, len) * zf, swing: clocked ? MAP.swing * th(g[4]) : 0, ...(world().legacy ? {} : { lite: clamp((busy(n, len) * zf - 0.08) / 0.4, 0, 1), ...(MAP.dslow ? { dlite: clamp((busy(n, len) * zf - 0.08) / 0.85, 0, 1) } : {}) }) };
+  // v68: a pattern that holds still keeps its notes and drops the motion-shaped parts: the kit, the bass and the busy
+  // synth thin as for a small drawing (lite at 0.4), no ratchets, rolls or preset rhythms, and line notes ring longer (P.still)
+  const still = !world().legacy && ((score.mode === 'kaleido' && score.krot === false) || (score.mode === 'tiles' && !score.trot && score.tslide === false)), sf = still ? 0.4 : 1;
+  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, len) * zf, swing: clocked ? MAP.swing * th(g[4]) : 0, ...(world().legacy ? {} : { lite: sf * clamp((busy(n, len) * zf - 0.08) / 0.4, 0, 1), ...(still ? { still: true } : {}), ...(MAP.dslow ? { dlite: sf * clamp((busy(n, len) * zf - 0.08) / 0.85, 0, 1) } : {}) }) };
   // v57: where the drums feed the delay, the drawing sets how much (one aspect of the canvas and a direction, per map)
   if (!world().legacy && MAP.dfx && MAP.dfx.delay) { const h = hash32(MAP.n, 0x5e4d), x = clamp(f[[2, 1, 0, 8, 7][h % 5]], 0, 1); P.ddly = 0.3 + 1.4 * ((h >>> 8) & 1 ? x : 1 - x); }
   const amt = {};
@@ -433,6 +436,7 @@ export function buildDrums(list, P0, solo) {
     pcs[2].k += 1 + Math.round(pa * 3); pcs[2].rot = mod(pcs[2].rot + zz, 16);
     pcs[3].rot = mod(pcs[3].rot + 2 * zz + (mir ? 8 : 0), 16); if (mir) pcs[3].k++; if (turn) pcs[3].k++;
     cvn = (Math.abs(zz) >> 1) + Math.round(pa * 3) + (mir ? 1 : 0) + (turn ? 2 : 0);
+    if (LT >= 0.5 || MAP.bb) pcs[1].k = Math.max(pcs[1].k, 1);   // v68: once the canvas is half busy there is always a snare (it used to need a stroke in its own band: map 932)
     (solo ? [5, 4, 12, 6] : [4, 3, 8, 4]).forEach((c, i) => pcs[i].k = Math.min(pcs[i].k, Math.max(1, Math.round(c * (0.35 + 0.65 * LT)))));
     const budget = Math.max((solo ? 8 : 6) * (0.4 + 0.6 * LT), (solo ? 18 : 12) * P.dens), floor = [1, Math.min(pcs[1].k, 1), Math.min(pcs[2].k, LT < 0.5 ? 1 : 3), 0];
     let tot = pcs.reduce((a, p) => a + p.k, 0);
@@ -474,24 +478,25 @@ export function buildDrums(list, P0, solo) {
   const PR = salt => legacy ? null : [1, 1, 0.72 + 0.28 * hashFrac(tsig, salt, 3), 0.6 + 0.4 * hashFrac(tsig, salt, 4), 0.65 + 0.35 * hashFrac(tsig, salt, 5)];
   // v56 (map 429, hx.ratSec): stretches without ratchets: off for half of every 16 or 32 bars, the drawing picks which half
   const ratOut = HX && HX.ratSec ? (() => { const m = hashFrac(tsig, 0x95) < 0.5 ? 8 : 16, a = Math.floor(hashFrac(tsig, 0x96) * 2) * (m / 2); return [m, a, a + m / 2]; })() : null;
+  const BB = !legacy && !hand && MAP.bb;   // v68 (759): the snare is always on beats 2 and 4
   const KSX = !legacy;   // v64: in every map (v63: 828 only)
   const pattern = (pcs, salt) => {
     const ev = [], mainS = [], tw = TW(salt), pr = PR(salt), kst = new Map();
-    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.six ? 0.45 + 0.55 * hashFrac(tsig, salt, 0x97) : 1, dcPer = [6, 10, 12, 20, 28][Math.floor(hashFrac(tsig, salt, 0x93) * 5)], dcPh = hashFrac(tsig, salt, 0x94);
+    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.dcMod ? 0.3 + 0.7 * hashFrac(tsig, salt, 0x97) : 0;   // v68: how far each hat's length may jump (sample and hold: a new value on every hit, rolled in the scheduler), set by the drawing per section
     for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
       const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
       if (!k) return;
-      const fixed = X.kick316 && i < 2 ? (i ? X.snare316 : X.kick316) : null, brk = BR && i < 2 ? (i ? BR.s : BR.k) : null;
+      const fixed = BB && i === 1 ? [4, 12] : X.kick316 && i < 2 ? (i ? X.snare316 : X.kick316) : null, brk = BR && i < 2 && !(BB && i === 1) ? (i ? BR.s : BR.k) : null;
       for (let st = 0; st < 16; st++) if (brk ? brk.includes(bar * 16 + st) : fixed ? fixed.includes(st) : i === 2 && hatR ? hatR(st, p.rot, tsig + salt) : euclid(k, 16, st, p.rot)) {
         let ph = (bar * 16 + st) / 32;
         if (P.swing && st % 2) ph += P.swing * 0.5 / 32;
         const busy = i === 2 && X.hatK, w = p.v * (TRE && i === 2 ? ((st + TRE) % 3 === 0 ? 1.05 : 0.66) : st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(DN, st, 67) : 1);
-        const twi = tw && i === 2 && HX && HX.dcMod ? { tn: tw[2].tn, dc: tw[2].dc * (1.15 + dcDep * 0.8 * Math.sin(TAU * ((bar * 16 + st) / dcPer + dcPh))) } : tw && tw[i];
+        const twi = tw && tw[i], dcr = i === 2 && dcDep ? { dcr: dcDep } : {};
         if (KSX && i === 0) kst.set(ev.length, bar * 16 + st);
-        ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && !(HX && HX.dcMod) && hashFrac(DN, bar, st) < MAP.dr.hat.openProb, ...(tw ? { tw: twi, pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}) });
+        ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && !(HX && HX.dcMod) && hashFrac(DN, bar, st) < MAP.dr.hat.openProb, ...(tw ? { tw: twi, pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}), ...dcr });
         if (i === 1) mainS.push(bar * 16 + st);
         // Ratchet: now and then a hat is followed at once by one or two quieter ones inside the same sixteenth
-        if (busy && X.ratchet && hashFrac(DN, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false, tw: tw && tw[2], ...(ratOut ? { out: [ratOut] } : {}) });
+        if (busy && X.ratchet && hashFrac(DN, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false, tw: tw && tw[2], ...dcr, ...(ratOut ? { out: [ratOut] } : {}) });
       }
     });
     // v41, snare syncopation (MAP.snare): quiet ghost notes around the main snares
@@ -505,9 +510,18 @@ export function buildDrums(list, P0, solo) {
       const kickAt = new Set(kst.values());
       for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st) && !(KSX && kickAt.has(st))) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(DN, st, 77)), s: list[0], open: false, tw: tw && tw[1], pr: pr ? pr[4] : undefined });
     }
+    // v68: no four on the floor. A bar with a kick on every beat and nothing else becomes one of four syncopated bars
+    // (the drawing picks); a busier bar loses its kick on beat 2 or 4.
+    if (!legacy) for (let bar = 0; bar < 2; bar++) {
+      const ks = [...kst].filter(([, st]) => st >> 4 === bar);
+      if (![0, 4, 8, 12].every(b => ks.some(([, st]) => st % 16 === b))) continue;
+      const put = (j, st) => { kst.set(j, bar * 16 + st); ev[j].ph = (bar * 16 + st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32; };
+      if (ks.length === 4) { const to = [[0, 3, 6, 11], [0, 3, 8, 10], [0, 6, 10, 13], [0, 5, 8, 14]][Math.floor(hashFrac(tsig, salt, bar, 0x98) * 4)]; ks.sort((p, q) => p[1] - q[1]).forEach(([j], q) => put(j, to[q])); }
+      else { const b = hashFrac(tsig, salt, bar, 0x98) < 0.5 ? 4 : 12, j = ks.find(([, st]) => st % 16 === b)[0]; ev[j].drop = true; kst.delete(j); }
+    }
     // v63 (map 828, MAP.ksx): kick and snare never land on the same sixteenth: the kick gives way to a main snare (a ghost snare gives way to the kick, above)
-    if (KSX && kst.size) return ev.filter((e, j) => !(kst.has(j) && mainS.includes(kst.get(j))));
-    return ev;
+    if (KSX && kst.size) return ev.filter((e, j) => !e.drop && !(kst.has(j) && mainS.includes(kst.get(j))));
+    return ev.filter(e => !e.drop);
   };
   if (legacy) {
     const ev = pattern(pcs, 0);

@@ -19,7 +19,7 @@ let nextId = 1;
 export const takeId = () => nextId++;
 export const seeId = id => { nextId = Math.max(nextId, id + 1); };
 export const undoStack = [], redoStack = [];
-export const SET_KEYS = ['map', 'key', 'scale', 'tempo', 'mode', 'copies', 'spiral', 'tiles', 'turns', 'mirror', 'fscale', 'frot', 'krot', 'trot', 'tslide', 'fmirror', 'timing', 'inst', 'world', 'pixel', 'fx', 'lrate', 'mods'];
+export const SET_KEYS = ['map', 'key', 'scale', 'tempo', 'mode', 'copies', 'spiral', 'tiles', 'turns', 'mirror', 'fscale', 'frot', 'krot', 'trot', 'tslide', 'dissolve', 'fmirror', 'timing', 'inst', 'world', 'pixel', 'fx', 'lrate', 'mods'];
 export const snap = () => ({
   set: Object.fromEntries(SET_KEYS.map(k => [k, k === 'mods' ? JSON.parse(JSON.stringify(score.mods || {})) : gv(k)])),
   strokes: score.strokes.map(s => ({ id: s.id, tool: s.tool, color: s.color, size: s.size, fx: s.fx, tint: s.tint, head: s.head, pt: s.pt, seed: s.seed, L0: s.L0, pts: s.pts.map(p => p.slice()), start: s.start, startBeat: s.startBeat })),
@@ -37,4 +37,5 @@ export const rateSpeed = () => 1;
 
 // v64: is the picture turning? Each pattern keeps its own answer (the kaleidoscope turns unless told not to).
 export const ROTK = { free: 'frot', kaleido: 'krot', tiles: 'trot' };
+export const dissolving = () => !!score.dissolve && score.mode === 'free';   // v68
 export const rotOn = () => score.mode === 'kaleido' ? score.krot !== false : !!score[ROTK[score.mode]];

@@ -101,7 +101,7 @@ function finishLine(e, lost) {
   if (Math.hypot(p.x - last[0], p.y - last[1]) > 0.002) cur.pts.push([p.x, p.y, t, pressureOf(e)]);
   const pts = cur.pts.length > 2 && smoothAmt() > 0 ? smoothStroke(cur.pts, cur.size, smoothAmt()) : cur.pts;
   const S = sessionNow();
-  const s = { id: cur.sid, tool: TOOL[cur.tool].as || cur.tool, head: cur.tool === 'trace' || undefined, pt: cur.pt, color: cur.color, size: cur.size, fx: MATS[cur.color].live ? score.fx : undefined, tint: cur.tint, rel: MATS[cur.color].dye ? S : undefined, pts, start: S, startBeat: Math.round(beatAt(S) * 4) / 4 };
+  const s = { id: cur.sid, tool: TOOL[cur.tool].as || cur.tool, head: cur.tool === 'trace' || undefined, pt: cur.pt, color: cur.color, size: cur.size, fx: MATS[cur.color].live ? score.fx : undefined, tint: cur.tint, rel: MATS[cur.color].dye || score.dissolve ? S : undefined, pts, start: S, startBeat: Math.round(beatAt(S) * 4) / 4 };
   cur = null; setLiveStroke(null);
   if (!world().legacy) snapStroke(s);
   prepare(s);

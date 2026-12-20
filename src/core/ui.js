@@ -8,7 +8,8 @@ import { OPTS, optKind, optsFor } from './brushopts.js';
 import { isVisual, layout } from './layout.js';
 import { anim, randomize, rebuild, restore, setMap, setTempo } from './settings.js';
 import { drawSizeBar } from './sizebar.js';
-import { ROTK, checkpoint, prefs, redoStack, rotOn, savePrefs, score, snap, ui, undoStack } from './state.js';
+import { canDissolve, dropDissolve } from '../render/dissolve.js';
+import { ROTK, checkpoint, dissolving, prefs, redoStack, rotOn, savePrefs, score, snap, ui, undoStack } from './state.js';
 import { TOOL, TOOLS } from './tools.js';
 import { MAP, applyKeyScale } from '../sound/maps.js';
 import { audioReady, paused, playing, setPaused, setWantPlay, startAudio, wantPlay } from './transport.js';
@@ -86,6 +87,12 @@ export function syncSound() {
   if (!on && midi.on && wasOn) midiPanic();   // stopping: silence anything held over MIDI
   wasOn = on;
 }
+const motionNow = () => score.mode === 'tiles' ? (score.trot ? 'turn' : score.tslide !== false ? 'slide' : 'still') : rotOn() ? 'turn' : 'still';
+const MOVE_ICON = {
+  still: '<circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4"/>',
+  turn: '<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M17.5 3.5v4h-4"/>',
+  slide: '<path d="M12 20V5"/><path d="M6.5 10.5L12 5l5.500 5.500"/>',
+};
 export function syncUI() {
   const m = score.mode, free = m === 'free', w = world(), L = w.limits;
   // Only what this world offers is shown
@@ -111,7 +118,8 @@ export function syncUI() {
   $('keySel').value = score.key; $('scaleSel').value = score.scale; syncPicks();
   for (const b of $('fxSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === score.fx));
   $('styleName').textContent = w.name; $('styleName').dataset.long = [...TABS, w].map(x => x.name).reduce((a, b) => b.length > a.length ? b : a, '');   // v62: the key is as wide as the longest style name
-  for (const md of MODES) $('mode-' + md.id).hidden = md.id === 'free' || !w.modes.includes(md.id);
+  for (const md of MODES) $('mode-' + md.id).hidden = !w.modes.includes(md.id);
+  $('disBtn').classList.toggle('gone', !canDissolve(w));
   for (const t of TOOLS) $('tool-' + t.id).hidden = !w.tools.includes(t.id);
   $('tools').classList.toggle('many', w.tools.filter(x => x !== 'erase').length > 4);
   $('matGroup').classList.toggle('off', w.matIdx.length < 2 && !MATS[w.matIdx[0]].tube);   // (Tube: the one swatch shows what the knobs give)
@@ -124,16 +132,18 @@ export function syncUI() {
   { const first = w.matIdx.find(i => MATS[i].under); MATS.forEach((M, i) => { const b = $('sw-' + i); b.hidden = !w.matIdx.includes(i); b.style.order = w.matIdx.indexOf(i); b.classList.toggle('fxfirst', i === first); }); }
   $('pixBtn').hidden = !(w.options && w.options.pixel); $('pixBtn').setAttribute('aria-pressed', String(!!score.pixel));
   $('pk2w').hidden = free;
-  for (const md of MODES) $('mode-' + md.id).setAttribute('aria-pressed', String(m === md.id));
+  for (const md of MODES) $('mode-' + md.id).setAttribute('aria-pressed', String(m === md.id && !(m === 'free' && score.dissolve)));
+  $('disBtn').setAttribute('aria-pressed', String(dissolving()));
   for (const v of ['tones', 'both', 'drums']) $('inst-' + v).setAttribute('aria-pressed', String(score.inst === v));
   $('timeC').setAttribute('aria-pressed', String(score.timing === 'clocked'));
   $('timeH').setAttribute('aria-pressed', String(score.timing === 'hand'));
   $('pk2').hidden = free;
-  $('rotBtn').classList.toggle('gone', free && !L.rotate); $('slideBtn').classList.toggle('gone', m !== 'tiles'); $('slideBtn').setAttribute('aria-pressed', String(score.tslide !== false));
+  // v68: one Motion key: it shows what the pattern is doing (still, turning, sliding) and a tap moves on to the next
+  { const mv = motionNow(), b = $('moveBtn'); b.classList.toggle('gone', free && !L.rotate); b.setAttribute('aria-pressed', String(mv !== 'still'));
+    if (b.dataset.v !== mv) { b.dataset.v = mv; b.firstElementChild.innerHTML = MOVE_ICON[mv]; const nm = { still: 'Still', turn: 'Turning', slide: 'Sliding' }[mv]; b.title = nm; b.setAttribute('aria-label', 'Motion: ' + nm.toLowerCase()); } }
   $('pk1l').textContent = P1[pm()][3]; $('pk1').setAttribute('aria-label', P1[pm()][3]);
   $('pk2l').textContent = P2[pm()][3]; $('pk2').setAttribute('aria-label', P2[pm()][3]);
   $('mirrorBtn').setAttribute('aria-pressed', String(mirrored()));
-  $('rotBtn').setAttribute('aria-pressed', String(rotOn()));
   for (const t of TOOLS) $('tool-' + t.id).setAttribute('aria-pressed', String(ui.tool === t.id));
   $('toolLbl').textContent = ui.tool === 'erase' ? 'Eraser' : TOOL[ui.tool].name;   // v49: the tool in hand, named under the row
   // Colour picker (tabs with a palette): rebuilt when the tab changes; brush swatches are shown in the colour picked
@@ -210,13 +220,16 @@ export function initControls() {
   pix.addEventListener('click', () => { change(() => score.pixel = !score.pixel); layout(); });
   $('swatches').appendChild(pix);
   // v64: Tile first (every style has it), then Kaleido; both are pictures, each on or off; both off is the plain canvas
-  [...MODES].sort((a, b) => (b.id === 'tiles') - (a.id === 'tiles') || (b.id === 'kaleido') - (a.id === 'kaleido')).forEach(md => {
+  [...MODES].sort((a, b) => (b.id === 'free') - (a.id === 'free') || (b.id === 'tiles') - (a.id === 'tiles')).forEach(md => {
     const b = document.createElement('button');
-    b.id = 'mode-' + md.id; b.dataset.v = md.id; b.title = md.name; b.setAttribute('aria-label', md.name);
+    b.id = 'mode-' + md.id; b.dataset.v = md.id; b.title = md.id === 'free' ? 'Plain' : md.name; b.setAttribute('aria-label', b.title);
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + md.icon + '</svg>';
     $('modeSeg').appendChild(b);
   });
-  $('modeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) change(() => score.mode = v === score.mode ? 'free' : v); });
+  // v68: Plain, Tile, Kaleido and Dissolve are one family: exactly one is lit; a tap on the lit one goes back to Plain
+  const setDis = on => { score.dissolve = on; for (const s of score.strokes) { delete s.rel; dropDissolve(s); } };
+  $('modeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (!v || (v === 'free' && score.mode === 'free' && !score.dissolve)) return; change(() => { score.mode = v === score.mode ? 'free' : v; setDis(false); }); });
+  $('disBtn').addEventListener('click', () => change(() => { const on = !dissolving(); score.mode = 'free'; setDis(on); }));
   $('fxSeg').addEventListener('click', e => { let v = e.target.closest('button')?.dataset.v; if (!v) return; if (v === score.fx) v = v === 'smear' ? 'jitter' : 'smear'; score.fx = v; syncUI(); });   // tapping the one in hand switches (on a phone only that one shows)   // applies to the strokes drawn next
   $('timeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.timing) change(() => score.timing = v); });
   // v59: mute and solo per track (for the moment only: not saved)
@@ -224,8 +237,12 @@ export function initControls() {
   $('instSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.inst) change(() => score.inst = v); });
   $('mirrorBtn').addEventListener('click', () => change(() => { if (score.mode === 'free') score.fmirror = !score.fmirror; else score.mirror = !score.mirror; }));
   // v64: Rotate is in the pattern row and works in every pattern (each remembers its own); Slide is the tiles' travel
-  $('rotBtn').addEventListener('click', () => change(() => { const k = ROTK[score.mode]; score[k] = !rotOn(); if (k === 'trot' && score.trot) score.tslide = false; }));   // v67: tiles slide or turn, never both
-  $('slideBtn').addEventListener('click', () => change(() => { score.tslide = score.tslide === false; if (score.tslide) score.trot = false; }));
+  // Motion: still, turning, and for tiles sliding (tiles slide or turn, never both)
+  $('moveBtn').addEventListener('click', () => change(() => {
+    const m = score.mode, mv = motionNow();
+    if (m === 'tiles') { const nx = mv === 'slide' ? 'turn' : mv === 'turn' ? 'still' : 'slide'; score.trot = nx === 'turn'; score.tslide = nx === 'slide'; }
+    else score[ROTK[m]] = mv === 'still';
+  }));
   $('undoBtn').addEventListener('click', () => { if (undoStack.length && !anim) { if (preview) endPreview(); redoStack.push(snap()); restore(undoStack.pop()); } });
   $('redoBtn').addEventListener('click', () => { if (redoStack.length && !anim) { if (preview) endPreview(); undoStack.push(snap()); restore(redoStack.pop()); } });
   $('clearBtn').addEventListener('click', () => { if (score.strokes.length) change(() => score.strokes = []); });

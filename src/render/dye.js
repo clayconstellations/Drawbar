@@ -64,7 +64,7 @@ function ageOf(s, S) { if (s.rel == null) s.rel = S; return Math.max(0, S - s.re
 export function dyeLevel(s, S) { const x = clamp((ageOf(s, S) / dyeOf(s).life - 0.3) / 0.7, 0, 1); return 1 - x * x * (3 - 2 * x); }
 export const dyeGone = (s, S) => ageOf(s, S) - dyeOf(s).lag > dyeOf(s).life;
 // One step of a blob's walk: a random step, plus the push of a slow swirl in the water at that place and time
-function step(D, b) {
+export function step(D, b) {
   const tt = b.k * DT, P = D.ph, A = (b.wisp ? 0.0032 : 0.0014) * D.turb, sg = b.sg * D.turb;
   b.px = b.x; b.py = b.y;
   b.x += sg * gauss(D.seed, b.i, b.k, 1) + DT * A * (Math.sin(3.1 * b.y + 0.21 * tt + P[0]) + 0.6 * Math.sin(6.3 * b.y - 0.13 * tt + P[1]));

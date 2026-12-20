@@ -8,11 +8,12 @@ import { SQ3, TAU, clamp, mod } from '../core/math.js';
 import { anim, hiddenChanged, rebuild, stepRandomize } from '../core/settings.js';
 import { modTick } from '../core/mod.js';
 import { applySpace, applyTone } from '../sound/graph.js';
-import { loopSlow, score } from '../core/state.js';
+import { dissolving, loopSlow, score } from '../core/state.js';
 import { BEAD_R, NEON_W, prepare, smoothStroke } from '../core/stroke.js';
 import { drawUpright } from './space.js';
 import { TOOL } from '../core/tools.js';
 import { drawDye } from './dye.js';
+import { drawDissolve, dropDissolve } from './dissolve.js';
 import { beatAt, rotAt, scrollAt, tileRot, visNow } from '../core/transport.js';
 import { composeRot, drawShape, setComposeRot } from './ops.js';
 import { buildShape, capsAlong, centerPath, geoChain } from './shapes.js';
@@ -67,6 +68,8 @@ export function ensureCanvases() {
   fb.width = fw; fb.height = fh;
   glowC.width = glowS.width = glowT.width = Math.max(8, Math.round(fw / 6)); glowC.height = glowS.height = glowT.height = Math.max(8, Math.round(fh / 6));
   trimPool(pool, 0); trimPool(poolB, 0);
+  for (const s of score.strokes) dropDissolve(s);
+  DSP.c.width = DSP.c.height = 0; DSP.owner = null;
   ITEMS = []; relight = null; fade = null; groupsDirty = true; pending.length = 0;
 }
 export function frameNorm(c, can) {
@@ -121,7 +124,17 @@ function drawCopies(c, s, from, to, S = SPR) {
   return forCopies(c, () => { drawShape(c, s._shape, opsOf(s)); if (s._shape.up) drawUpright(c, s._shape.up); }, s, from, to);
 }
 // Still: drawn once into a cached layer. Moving tools (Loop, Ripple) and live materials (Glitch) are drawn every frame.
-const isStill = s => TOOL[s.tool].kind === 'static' && !MATS[s.color].live;
+// v68: with Dissolve on, every mark is drawn each frame too (as drifting pieces of its own picture)
+const disOf = s => dissolving() && TOOL[s.tool].kind === 'static' && !MATS[s.color].live && !MATS[s.color].under;
+const isStill = s => TOOL[s.tool].kind === 'static' && !MATS[s.color].live && !disOf(s);
+// The stroke's whole picture for Dissolve, uprights (Space: star spikes) included, on a spare canvas of its own
+const DSP = { c: document.createElement('canvas'), owner: null }; DSP.x = DSP.c.getContext('2d');
+function disSprite(s, k) {
+  const was = DSP.owner, sp = renderSprite(DSP, s, k);
+  if (sp && (sp.owner !== was || !sp.ups) && s._shape.up && s._shape.up.length) { const saved = composeRot; setComposeRot(0); drawUpright(DSP.x, s._shape.up); setComposeRot(saved); }
+  if (sp) sp.ups = true;
+  return sp;
+}
 export const bbHit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 // Find still strokes that newer still strokes cover completely (checked on a small mask of the drawing, copies included).
 // They are skipped when drawing; undo or erasing the stroke on top brings them straight back.
@@ -517,6 +530,8 @@ export function frame(now) {
     }
     frameNorm(fctx, fb);
     if (MATS[it.s.color].dye) { drawDye(fctx, it.s, S); continue; }
+    if (disOf(it.s)) { drawDissolve(fctx, it.s, S, disSprite, fs()); continue; }
+    if (TOOL[it.s.tool].kind === 'static') continue;   // (Dissolve was just switched off: the still layers are on their way)
     if (MATS[it.s.color].live) { pulses = pulses || pulseFrame(S); drawLive(fctx, it.s, still ? 0 : S, still ? 0 : B, still ? 0 : now, pulses); continue; }
     const path = drawAnim(fctx, it.s, S, B);
     if (!path) continue;

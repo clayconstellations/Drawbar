@@ -13,14 +13,13 @@ The app was called Visual Score until v18; it is now **Drawbar**. This folder co
 | `reference/ensemble-engine-v3.html` | An older, shelved sound engine (bass / chords / lead / harmony roles with a chord progression). Kept for ideas when building genre engines. Not used by the app. |
 | `tests/smoke.mjs` | Headless Playwright smoke test: in every style tab, draws in every mode with every tool (stamps too); checks for page errors, page scroll and overlap at three screen sizes. |
 | `tests/perf.mjs` | Frame time, redraw time and re-lighting for every style tab at its heaviest allowed settings, plus the pairings the tabs avoid. `node tests/perf.mjs <url> <filter>` runs only matching cases. |
-| `tests/equiv.mjs` | Equivalence check for refactors: same seeded strokes into two builds, compares `arrange()` output and canvas pixels (3 maps x 6 pattern settings). `--skip=14,5,6,7,8,9,13` leaves out materials whose look changed on purpose (14 = Flower vine since v20; 5–9 = the comic materials, whose halftone and hatch tiles are sharper since v25; 13 = Slime, soft highlight since v37); the test turns on `setSyncDraw(true)` (compose.js) so the new build draws everything at once and holds its quality still; `--tools=glow,beads,ripple` leaves Loop out (loops are independent since v24, so they no longer match v18). |
 
 ## Running it
 
 - Serve the folder: `npx serve .` (or `python3 -m http.server`) and open the page. **Opening `index.html` straight from disk no longer works**: browsers refuse to load ES modules from `file://`.
 - Sound starts on the first touch or click anywhere (browser autoplay rules).
 - Tests need Playwright (`npm i -D playwright` once, or link an existing install into `node_modules`). With the page served on port 3000: `node tests/smoke.mjs`.
-- To prove a refactor changes nothing, serve the previous build on another port and run `node tests/equiv.mjs <oldUrl> <newUrl>`. The last single-file version (v18) is commit `73ca3f1` (`git show 73ca3f1:index.html`).
+- The v18 equivalence test (`tests/equiv.mjs`) was removed in v68 at the owner's request; older notes below still mention it. The last single-file version (v18) is commit `73ca3f1` (`git show 73ca3f1:index.html`).
 
 ### Publishing to claude.ai
 
@@ -85,6 +84,7 @@ State that more than one module changes lives with one owner and is changed thro
 | `render/space.js` | Space: sprites, stamp lists per stroke, twinkle overlay, backdrop |
 | `render/glyphs.js` | Glitch code: grid cells along a mark (`glyphCells`), glyph sheets per colour, `drawGlyphs` |
 | `render/plants.js` | Garden: plant generators along a line or at bead points (`growPlant`) |
+| `render/dissolve.js` | Dissolve (v68): a stroke's picture cut into drifting pieces (`drawDissolve`, `disLevel`, `disGone`, `canDissolve`) |
 | `render/dye.js` | Water: a stroke's blobs, their seeded random walk, `drawDye`, `dyeLevel` (what the music hears), `dyeGone` |
 | `render/micro.js` | Micro: organism generators along a line (`growMicro`), the bright-field backdrop (`drawMicroBg`) |
 | `render/compose.js` | Canvases, compose canvas `fb`, cached static groups (`pool`), hidden-stroke test, glow, re-lighting with cross-fade, auto quality, `frame()` |
@@ -196,7 +196,21 @@ A tab you are not looking at costs nothing: leaving a tab drops its cached layer
 | (cut in v38) Geometric | 8 flat colours | 5 stamps (circle, square, triangle, hexagon, star) | free (turning), kaleido up to 55, all tiles | one flat fill per shape per copy, unlit: the lightest style |
 | Glitch | brushes: Solids, Nodes, Code, Scope, Scan, Points, Terrain; effect brushes Sort, Mosh, Blocks (square swatches) × 9 colours | Brush, Loop, Trace, Ripple | free (turning since v57), tiles up to 3, up to 2 turns; Effect per stroke: Smear / Jitter | every stroke is redrawn every frame (thin lines, small image copies), so copies are kept few |
 | Space | 1 nebula (any colour), 2 star fields | Brush | free (turning), kaleido up to 8, tiles up to 4 with up to 4 turns | additive sprite stamps, unlit; twinkle is a small per-frame overlay |
+| (every style but Glitch and Water, v68) Dissolve | the style's own brushes | Brush | plain canvas only | every stroke redrawn every frame as up to 44 image copies |
 | Water (v65) | Dye × any colour | Brush | free (turning), tiles up to 3 with 1–2 turns | every stroke is redrawn every frame as up to 220 soft image copies per copy, and dissolves in about a minute; no kaleidoscope |
+
+**v68 changes (not seen or heard by anyone yet; next free generator salt is `0x5e5d`):**
+- **The v18 equivalence test is gone** (`tests/equiv.mjs` removed at the owner's request; nothing holds the legacy worlds' sound or pixels still any more. `setSyncDraw` and `forceStage` remain, unused by any test).
+- **Pattern row: one family, one Motion key.** Plain, Tile, Kaleido and Dissolve are one choice (exactly one lit; a tap on the lit one goes back to Plain): `#modeSeg` holds Plain (the free button, now shown), Tile, Kaleido; `#disBtn` sits with the Motion key in `#moveSeg` (right of the style picker on phone and portrait: four keys did not fit on the left at 390 px; one row on wide screens). **Motion** (`#moveBtn`, replaces `#rotBtn` and `#slideBtn`; `motionNow`, `MOVE_ICON` in ui.js) shows what the pattern is doing and a tap moves on: still / turning, and for tiles sliding / turning / still. Lit when not still. Stage sizes unchanged (358 / 788 / 640).
+- **Dissolve in every style but Glitch and Water** (`score.dissolve`, in `SET_KEYS`; `dissolving()` in state.js; `canDissolve(world)`; `render/dissolve.js`). Only on the plain canvas: picking Tile or Kaleido turns it off (`applySettings` also drops it).
+  - A mark is drawn once into a picture of its own (`disSprite` in compose.js: `renderSprite` into a spare canvas, uprights included), cut into up to 44 soft overlapping pieces (one atlas canvas per stroke, capped at about 2.5 MB: big marks are kept at lower resolution), and each piece wanders on Water's seeded walk (`step` from dye.js), grows and fades. The whole picture shows for the first 3 seconds and gives way to the pieces. Gone in 60 seconds (`DIS_LIFE`; no knobs outside Water).
+  - Every still stroke is drawn each frame while it is on (`disOf` makes `isStill` false), so nothing is cached, hidden-stroke testing finds nothing, and soft materials keep the light they had when cut (no re-lighting). Headless: three strokes ran at 45 to 61 frames a second in Paint, Comic, Paste, Materials and Space. **Not checked on a phone.**
+  - **Music:** as in Water: notes fade with the mark (`disLevel`, full for the first 30% of its life) and a mark that is gone leaves the drawing and the arrangement (`dyeStep` in settings.js). Marks start when the hand lifts (`s.rel`). Switching Dissolve on starts every mark on the canvas from crisp; switching it off puts what is left back whole; marks already gone stay gone (undo brings them back). Eraser pieces are cut afresh, so their pieces jump.
+- **Still patterns are heard differently** (owner's choice: "still keeps the notes, drops the motion-shaped parts"; `still` in `arrange()`, `P.still`): with the kaleidoscope not turning, or tiles neither sliding nor turning, `lite` and `dlite` are 0.4 times (drums, bass, busy synth thin out as for a small drawing) and line notes are held 1.8 times as long. The notes themselves are the same.
+- **Hat decay is sample and hold** (`ev.dcr`, read in `play()`: a new length on every hit, `hashFrac(MAP.n, sixteenth, 0x5e5c)`, up to 2.6 octaves of length at full depth; the depth `dcDep` is the drawing's). Replaces v67's wave in every `dcMod` map.
+- **No four on the floor** (`buildDrums`, per bar): four kicks on the beats move to one of four syncopated bars; more than four lose the kick on beat 2 or 4. **A snare from a half-busy canvas up** (`pcs[1].k` at least 1 when `LT >= 0.5`): before, a snare needed a stroke in the snare's height band (932 had none).
+- **One-map changes:** 759: clap (`snare.big`) on beats 2 and 4 always (`MAP.bb`), hats from the varied rhythm lists with the decay hold. 949: drums 3 dB up, snare three semitones up (`snare.semi`). 933, 931: kit 3 dB up. 587: drum bus open to 9.5 kHz, snare low-pass 5.2 kHz, snare, hats and percussion 3.5 dB up. 236: snappy snare (short, bright), snare and hats 2.5 dB up. 237: a roll every fourth round (`rollEvery`), at least three kicks a bar (`kickK`; it had one).
+- **Answers given to the owner:** 725's octave copies are taken from the end of the vibe chain, which since v67 only the bell passes; bringing them back for the other voices needs a second feed into the pitch shifters from the voices that skip the chain (small; offered, not built). On a map change notes fade with a 0.5 s time constant; nothing fades the whole mix; effect tails ring on and the delay time glides.
 
 **v67 changes (sound not heard by anyone yet; next free generator salt is `0x5e5c`):**
 - **Tiles slide or turn, never both** (ui.js: turning Rotate on turns Slide off and the other way round; `applySettings` drops `trot` from a saved piece that had both).

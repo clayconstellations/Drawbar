@@ -1,9 +1,10 @@
 // Scheduling: schedule() every 25 ms with 120 ms lookahead. Density = Euclidean thinning, Probability = seeded hash.
 import { MATS, toneIdx } from '../styles/index.js';
 import { dyeLevel } from '../render/dye.js';
+import { disLevel } from '../render/dissolve.js';
 import { fs, rawH } from '../canvas/index.js';
 import { clamp, fold, hash32, hashFrac, lerp, mod, mtof, mulberry32 } from '../core/math.js';
-import { live, prefs, score } from '../core/state.js';
+import { dissolving, live, prefs, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
 import { ARR, LANES, THIN_MV, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
@@ -139,11 +140,15 @@ function play(lane, ev, S) {
   const t = Math.max(at, actx.currentTime);
   notePulse(S, ev.w, lane.role === 'drums', ev.s && ev.s.id);   // for visuals that react to the music
   // v65 (Water): a note is as loud as what is left of the dye it is read from
+  // v68: the same for any still mark while Dissolve is on
+  if (ev.s && ev.s.pts && MATS[ev.s.color] && !MATS[ev.s.color].dye && !MATS[ev.s.color].live && dissolving() && TOOL[ev.s.tool].kind === 'static') { const lv = disLevel(ev.s, S); if (lv < 0.03) return; ev = { ...ev, w: ev.w * lv }; }
   if (ev.s && ev.s.pts && MATS[ev.s.color] && MATS[ev.s.color].dye) { const lv = dyeLevel(ev.s, S); if (lv < 0.03) return; ev = { ...ev, w: ev.w * lv }; }
   if (lane.role === 'drums') {
     let tw = ev.tw;
     // v56 (map 429, MAP.hx.tmod): the hats' tone drifts: pitch on a 13-bar wave, how metallic on a 19-bar one
     if (ev.piece === 2 && !world().legacy && MAP.hx && MAP.hx.tmod) { const b = beatAt(S), o = tw || { tn: 1, dc: 1 }; tw = { ...o, tn: o.tn * Math.pow(2, 0.45 * Math.sin(Math.PI * 2 * b / 52)), mt: 0.35 * Math.sin(Math.PI * 2 * b / 76) }; }
+    // v68 (hx.dcMod): sample and hold on the hats' length: a new value on every hit (seeded by where the hit falls), as deep as the drawing set
+    if (ev.dcr && !world().legacy) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, dc: o.dc * Math.pow(2, 2.6 * ev.dcr * (hashFrac(MAP.n, Math.round(beatAt(S) * 16), 0x5e5c) - 0.5)) }; }
     // v64 (MAP.mov.dm): moving strokes bend the drums: snare and hat tuning, and how long every piece rings
     if (!world().legacy && MAP.mov && MAP.mov.dm && ARR.movers) { const v = movAt('dm', S), D = MAP.mov.dm; if (v) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, tn: o.tn * Math.pow(2, D.tn * v), dc: o.dc * Math.pow(2, D.dc * v) }; } }
     midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, tw); return;
@@ -199,7 +204,7 @@ function play(lane, ev, S) {
   // Tubes: the brush's knobs, as this map reads them (v46)
   const tf = tubeFeed(ev.s);
   if (tf) ev = { ...ev, shift: (ev.shift || 0) + Math.round(2.4 * (tf.deg || 0)), pan: clamp((ev.pan || 0) + 0.5 * (tf.pan || 0), -1, 1), w: ev.w * Math.pow(2, 0.6 * (tf.vel || 0)) };
-  const tdur = tf && tf.len ? clamp(dur * Math.pow(2, tf.len), 0.06, 4) : dur;
+  const tdur = (tf && tf.len ? clamp(dur * Math.pow(2, tf.len), 0.06, 4) : dur) * (ARR.P.still ? 1.8 : 1);   // v68: in a still pattern notes ring longer
   // v64 (MAP.mov.sm): moving strokes bend the synths: brighter and darker, and across the stereo field
   const mv = !world().legacy && MAP.mov && MAP.mov.sm && ARR.movers ? movAt('sm', S) : 0;
   if (mv && MAP.mov.sm.pan) ev = { ...ev, pan: clamp((ev.pan || 0) + MAP.mov.sm.pan * mv, -1, 1) };

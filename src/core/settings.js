@@ -4,7 +4,7 @@ import { COPIES, TURNS } from '../canvas/index.js';
 import { endPreview, preview } from './clips.js';
 import { $ } from './dom.js';
 import { clamp, ease } from './math.js';
-import { SET_KEYS, checkpoint, mix, modBase, prefs, redoStack, savePrefs, score, seeId, snap, ui, undoStack } from './state.js';
+import { SET_KEYS, checkpoint, dissolving, mix, modBase, prefs, redoStack, savePrefs, score, seeId, snap, ui, undoStack } from './state.js';
 import { prepare } from './stroke.js';
 import { sessionNow, setBpm } from './transport.js';
 import { mapInput, syncChip, syncUI } from './ui.js';
@@ -17,6 +17,8 @@ import { releaseNotes } from '../sound/instruments.js';
 import { midiRelease } from '../sound/midi.js';
 import { MATS, matIndex } from '../styles/index.js';
 import { dyeGone } from '../render/dye.js';
+import { canDissolve, disGone, dropDissolve } from '../render/dissolve.js';
+import { TOOL } from './tools.js';
 import { WORLD, world } from '../worlds/index.js';
 import { layout } from './layout.js';
 
@@ -40,9 +42,13 @@ export function liveSound(s) { setLiveStroke(s); rearrange(); applyAudio(0.08); 
 // v65 (Water): dye that has wholly dissolved leaves the drawing, and so the music. Called with the scheduler's tick,
 // so it also happens while the page is in the background.
 export function dyeStep() {
-  if (!world().render.dye || !score.strokes.length) return;
-  const S = sessionNow(), left = score.strokes.filter(s => !(MATS[s.color].dye && dyeGone(s, S)));
+  const dis = dissolving();
+  if ((!world().render.dye && !dis) || !score.strokes.length) return;
+  // v68: with Dissolve on, any still mark leaves the same way
+  const S = sessionNow(), gone = s => MATS[s.color].dye ? dyeGone(s, S) : dis && TOOL[s.tool].kind === 'static' && !MATS[s.color].live && disGone(s, S);
+  const left = score.strokes.filter(s => !gone(s));
   if (left.length === score.strokes.length) return;
+  for (const s of score.strokes) if (!left.includes(s)) dropDissolve(s);
   score.strokes = left; rearrange(); markGroupsDirty(); applyAudio(); syncUI();
 }
 export function hiddenChanged() { rearrange(); applyAudio(); }
@@ -53,7 +59,7 @@ export function applySettings(st, tc) {
   if (st.map !== score.map || MAP.n !== st.map) { score.map = st.map; useMap(st.map); letGo(); }
   for (const k of SET_KEYS) if (k !== 'map' && k !== 'tempo' && k !== 'mods' && st[k] !== undefined) score[k] = st[k];
   // Modulators come as a copy (undo and clips must not share them); the settings above are the knobs' own values
-  if (st.lrate === undefined) score.lrate = 100; if (st.krot === undefined) score.krot = true; if (st.trot === undefined) score.trot = false; if (st.tslide === undefined) score.tslide = true; if (score.trot && score.tslide !== false) score.trot = false;   // pieces from before the Rate knob run at full speed
+  if (st.lrate === undefined) score.lrate = 100; if (st.krot === undefined) score.krot = true; if (st.trot === undefined) score.trot = false; if (st.tslide === undefined) score.tslide = true; if (score.mode !== 'free' || !canDissolve(world())) score.dissolve = false; else score.dissolve = !!score.dissolve; if (score.trot && score.tslide !== false) score.trot = false;   // pieces from before the Rate knob run at full speed
   if (st.mods !== undefined) score.mods = JSON.parse(JSON.stringify(st.mods || {}));
   for (const k in modBase) delete modBase[k];
   // Clips from before Lattice and Tessellation became Tiles

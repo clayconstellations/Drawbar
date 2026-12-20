@@ -278,7 +278,7 @@ export function drumHit(piece, t, v, open, tw) {
       const lp = filt('lowpass', Sn.lp, 0.8); lp.connect(out); dest = lp;
       if (Sn.dust > 0.2) { const ws = actx.createWaveShaper(); ws.curve = driveCurve(Sn.dust); ws.connect(lp); dest = ws; }
     }
-    const body = pcHz(rt + sc[Math.min(4, L - 1)], 150) * (1 - 0.22 * Sn.beef) * tn;
+    const body = pcHz(rt + sc[Math.min(4, L - 1)], 150) * (1 - 0.22 * Sn.beef) * tn * (Sn.semi && !world().legacy ? Math.pow(2, Sn.semi / 12) : 1);
     // v44: the clap snares (three or four bursts) were harsh: their top is rolled off and they are a little quieter
     const big = Sn.big && !world().legacy, clap = big || (kit !== 'acoustic' && Sn.claps >= 3);   // v62 (map 922, snare.big): a big clap in any kit: four bursts, a low thump under them, brighter and louder than the other claps
     const hardRim = clap && Sn.rim > 0.6;   // v50 (maps 695, 649): a clap with a strong rim tone was harsh: darker top, the rim tone softer and wider
