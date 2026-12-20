@@ -149,7 +149,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   }).catch(() => { /* no worklets here: the test maps play without the effect */ });
   // v58: the drum stutter (MAP.dstut): a short delay line that always holds the last moment of the drums
   N.drumDry = gain(1); N.drumTrim.connect(N.drumDry).connect(N.drumVol);
-  N.dsIn = gain(1); N.dsD = delay(0.25, 1); N.dsFb = gain(0); N.dsWet = gain(0);
+  N.dsIn = gain(1); N.dsD = delay(0.25, 1.5); N.dsFb = gain(0); N.dsWet = gain(0);
   N.drumTrim.connect(N.dsIn).connect(N.dsD); N.dsD.connect(N.dsFb).connect(N.dsD); N.dsD.connect(N.dsWet).connect(N.drumVol);
   N.drumRev = gain(0.14); N.drumVol.connect(N.drumRev).connect(N.revSend);
   N.toneVol = gain(1); N.toneVol.connect(N.melIn);
@@ -218,10 +218,20 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   }
 }
 
+// v67: the delay line's length glides to a new one at a steady rate, so what is inside it bends by about two and a
+// half semitones on the way, like tape changing speed (it used to rush there: the echoes jumped in pitch, even backwards)
+function glideDelay(goal, t, tc) {
+  const p = N.dly.delayTime;
+  if (world().legacy) { p.setTargetAtTime(goal, t, tc); return; }
+  const last = N.dly._goal ?? -1;
+  if (Math.abs(goal - last) < 1e-4) return;
+  const from = last < 0 ? goal : p.value; N.dly._goal = goal;
+  p.cancelScheduledValues(t); p.setValueAtTime(from, t); p.linearRampToValueAtTime(goal, t + clamp(Math.abs(goal - from) / 0.15, 0.3, 5));
+}
 export function applyTempoParams(tc = 0.25) {
   if (!audioReady) return;
   const t = actx.currentTime, beat = 60 / score.tempo, barSec = 4 * beat;
-  N.dly.delayTime.setTargetAtTime(MAP.delayBeats * beat, t, tc);
+  glideDelay(MAP.delayBeats * beat, t, tc);
   N.tremOsc.frequency.setTargetAtTime(1 / (MAP.tremBeats * beat), t, tc);
   if (N.glD && MAP.vibe.glitch && !(MAP.vibe.glitch.always && !world().legacy)) N.glD.delayTime.setTargetAtTime((world().legacy ? MAP.vibe.glitch.slice : Math.max(MAP.vibe.glitch.slice, 0.125)) * beat, t, 0.02);
   for (const m of ARR.mods) N.mods[m.target].o.frequency.setTargetAtTime(1 / (m.rateBars * barSec), t, tc);

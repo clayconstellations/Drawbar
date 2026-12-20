@@ -224,8 +224,8 @@ export function initControls() {
   $('instSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.inst) change(() => score.inst = v); });
   $('mirrorBtn').addEventListener('click', () => change(() => { if (score.mode === 'free') score.fmirror = !score.fmirror; else score.mirror = !score.mirror; }));
   // v64: Rotate is in the pattern row and works in every pattern (each remembers its own); Slide is the tiles' travel
-  $('rotBtn').addEventListener('click', () => change(() => { const k = ROTK[score.mode]; score[k] = !rotOn(); }));
-  $('slideBtn').addEventListener('click', () => change(() => score.tslide = score.tslide === false));
+  $('rotBtn').addEventListener('click', () => change(() => { const k = ROTK[score.mode]; score[k] = !rotOn(); if (k === 'trot' && score.trot) score.tslide = false; }));   // v67: tiles slide or turn, never both
+  $('slideBtn').addEventListener('click', () => change(() => { score.tslide = score.tslide === false; if (score.tslide) score.trot = false; }));
   $('undoBtn').addEventListener('click', () => { if (undoStack.length && !anim) { if (preview) endPreview(); redoStack.push(snap()); restore(undoStack.pop()); } });
   $('redoBtn').addEventListener('click', () => { if (redoStack.length && !anim) { if (preview) endPreview(); undoStack.push(snap()); restore(redoStack.pop()); } });
   $('clearBtn').addEventListener('click', () => { if (score.strokes.length) change(() => score.strokes = []); });
@@ -265,7 +265,10 @@ export function initControls() {
   // v58: the app's own number pad (inputmode="none" keeps the phone's keyboard away), and one map down or up.
   // v59: the pad no longer leans on the box keeping the focus or on click events (a phone gave it neither, so its
   // keys did nothing): it acts on the press itself and stays open until OK, three digits, or a touch elsewhere.
-  let fresh = false, padOpen = false;
+  // v67: OK closes the pad when the finger lifts, and the click that follows is swallowed: the pad closed on the
+  // press, the rows under it moved up, and the click opened whatever now lay under the finger (the Scale list)
+  let fresh = false, padOpen = false, eat = 0;
+  document.addEventListener('click', e => { if (performance.now() < eat) { e.stopPropagation(); e.preventDefault(); } }, true);
   const pad = $('mapPad');
   const closePad = apply => {
     if (!padOpen) return;
@@ -279,7 +282,7 @@ export function initControls() {
   pad.addEventListener('pointerdown', e => {
     e.preventDefault();
     const k = e.target.closest('button')?.dataset.k; if (!k) return;
-    if (k === 'ok') { closePad(true); return; }
+    if (k === 'ok') { const up = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); eat = performance.now() + 450; closePad(true); }; addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); return; }
     let v = fresh ? '' : mapInput.value.replace(/\D/g, ''); fresh = false;
     v = k === 'del' ? v.slice(0, -1) : v.length >= 3 ? k : v + k;   // v64: nothing changes until OK; a fourth digit starts the number again
     mapInput.value = v;

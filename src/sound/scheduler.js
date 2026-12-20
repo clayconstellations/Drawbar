@@ -220,6 +220,28 @@ function play(lane, ev, S) {
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
 // what is inside it bends in pitch: the swooping echoes heard when a setting change moved the delay. Seeded per beat.
+// v67: every change of scale (into or out of a borrowed chord: where the wet returns dip) is led into by a short swell:
+// three notes of the chord that is coming, rising for a beat and shut on the change
+let csDone = -1, csLast = 0;
+const CS_W = { kind: 'synth', wave: 'sawtooth', det: 10, bend: 0, curve: 2.4, ott: 0, lvl: 0.75, oct: 0 };
+export function scheduleChordSwell(B0, B1) {
+  if (B0 < csLast) csDone = -1;
+  csLast = B0;
+  const G = ARR && ARR.prog;
+  if (world().legacy || !G || !G.list.some(c => c.alt)) return;
+  const span = 4 * G.bars, bs = 60 / score.tempo;
+  for (let k = Math.ceil((B0 + 1) / span - 1e-6); k * span - 1 < B1; k++) {
+    if (k <= csDone) continue;
+    csDone = k;
+    const a = chordAt(k * span - 0.5), b = chordAt(k * span + 0.02);
+    if (!a || !b || (a.sc || null) === (b.sc || null)) continue;
+    const t = secAt(k * span - 1) + pausedTotal - audioOffset;
+    if (t < actx.currentTime + 0.01) continue;
+    useBeat(k * span + 0.02);
+    try { const sm = []; for (const d of [0, 2, 4]) { const m = scaleMidi(activeDeg(d, k * span + 0.02), MAP.low + 12); if (!sm.includes(m) && !sm.some(o => mod(m - o, 12) === 6)) sm.push(m); }
+      swellVoice(CS_W, sm.map(mtof), t, bs, 0.78 * trk('swell'), bs); } finally { useBeat(null); }
+  }
+}
 export function scheduleWarp(B0, B1) {
   const W = world().legacy ? null : MAP.warp;
   if (!W || !N.dly) return;
@@ -301,7 +323,7 @@ export function scheduleGlitch(B0, B1) {
     const bs = 60 / score.tempo, at = b => secAt(b) + pausedTotal - audioOffset;
     for (let k = Math.ceil(B0 * 2); k < B1 * 2; k++) {
       if (k <= glDone) continue;
-      const L = [0.5, 1, 1, 2][Math.floor(hashFrac(MAP.n, k, 0x71) * 4)], opts = [1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2].filter(x => x <= L / 2 + 1e-9), slB = opts[Math.floor(hashFrac(MAP.n, k, 0x72) * opts.length)], sl = slB * bs;
+      const L = [0.5, 1, 1, 2][Math.floor(hashFrac(MAP.n, k, 0x71) * 4)], opts = [1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1].filter(x => x <= L / 2 + 1e-9), slB = opts[Math.floor(hashFrac(MAP.n, k, 0x72) * opts.length)], sl = slB * bs;
       glDone = k + Math.round(L * 2) - 1;
       const t0 = at(k / 2), tl = at(k / 2 + slB), t1 = at(k / 2 + L), dip = Math.min(0.005, sl / 4);
       if (t0 < actx.currentTime + 0.02) continue;
@@ -324,9 +346,10 @@ export function scheduleGlitch(B0, B1) {
     const t0 = secAt(k) + pausedTotal - audioOffset, t1 = secAt(k + G.len) + pausedTotal - audioOffset;
     if (t0 < actx.currentTime) continue;
     N.glIn.gain.setValueAtTime(0, t0); N.glFb.gain.setValueAtTime(0.97, t0);
+    if (!world().legacy) N.glD.delayTime.setValueAtTime(Math.min(glSlice(G) * (hashFrac(MAP.n, k, 0x5e5a) < 0.5 && glSlice(G) * 2 <= G.len / 2 + 1e-9 ? 2 : 1) * 60 / score.tempo, 1.4), t0);   // v67: half the instances loop a slice twice as long
     N.glWet.gain.setValueAtTime(0, t0); N.glWet.gain.linearRampToValueAtTime(0.7, t0 + 0.007);   // v64: every fade and dip here is a little longer (clicks)
     // v60: as on the drums, the loop jumps where the slice's end meets its start, so the repeats dip to nothing for a few milliseconds across every join
-    { const sl = glSlice(G) * 60 / score.tempo, dip = Math.min(0.005, sl / 4); for (let tb = t0 + sl; tb < t1 - 0.009 - 2 * dip; tb += sl) { N.glWet.gain.setValueAtTime(0.7, tb - dip); N.glWet.gain.linearRampToValueAtTime(0, tb); N.glWet.gain.linearRampToValueAtTime(0.7, tb + dip); } }
+    { const dbl = !world().legacy && hashFrac(MAP.n, k, 0x5e5a) < 0.5 && glSlice(G) * 2 <= G.len / 2 + 1e-9, sl = Math.min(glSlice(G) * (dbl ? 2 : 1) * 60 / score.tempo, 1.4), dip = Math.min(0.005, sl / 4); for (let tb = t0 + sl; tb < t1 - 0.009 - 2 * dip; tb += sl) { N.glWet.gain.setValueAtTime(0.7, tb - dip); N.glWet.gain.linearRampToValueAtTime(0, tb); N.glWet.gain.linearRampToValueAtTime(0.7, tb + dip); } }
     N.vibeDry.gain.setValueAtTime(0.7, t0); N.vibeDry.gain.linearRampToValueAtTime(0.12, t0 + 0.007);
     N.glIn.gain.setValueAtTime(1, t1); N.glFb.gain.setValueAtTime(0, t1);
     N.glWet.gain.setValueAtTime(0.7, t1 - 0.009); N.glWet.gain.linearRampToValueAtTime(0, t1);
@@ -362,7 +385,7 @@ export function scheduleThin(B0, B1) {
 // sixty-fourth note to half the instance. Clicks: the loop jumps where the slice's end meets its start, so the
 // repeats dip to nothing for a few milliseconds across every join, and the drums fade out and in over 6 ms.
 let dsDone = -1, dsLast = 0;
-const DS_LEN = [0.25, 0.5, 0.75, 1], DS_SL = [1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2];   // v60: the sixty-fourth note slice is gone (the fastest is a sixteenth-note triplet's half)
+const DS_LEN = [0.25, 0.5, 0.75, 1], DS_SL = [1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1];   // v67: slices up to twice as long (a slice may now be the whole instance: one plain repeat)   // v60: the sixty-fourth note slice is gone (the fastest is a sixteenth-note triplet's half)
 export function scheduleDrumStutter(B0, B1) {
   const G = MAP.dstut;
   if (B0 < dsLast) dsDone = -1;
@@ -371,8 +394,8 @@ export function scheduleDrumStutter(B0, B1) {
   for (let k = Math.ceil(B0 * 4); k < B1 * 4; k++) {
     if (k <= dsDone) continue;
     if (hashFrac(MAP.n, k, 0x5e50) >= G.p) continue;
-    const len = DS_LEN[Math.floor(hashFrac(MAP.n, k, 0x5e51) * 4)], opts = DS_SL.filter(x => x <= len / 2 + 1e-9), bs = 60 / score.tempo;
-    const sl = clamp(opts[Math.floor(hashFrac(MAP.n, k, 0x5e52) * opts.length)] * bs, 0.012, 0.9);
+    const len = DS_LEN[Math.floor(hashFrac(MAP.n, k, 0x5e51) * 4)], opts = DS_SL.filter(x => x <= len + 1e-9), bs = 60 / score.tempo;
+    const sl = clamp(opts[Math.floor(hashFrac(MAP.n, k, 0x5e52) * opts.length)] * bs, 0.012, 1.4);
     dsDone = k + Math.round(len * 4);   // and a sixteenth's rest before the next
     const t0 = secAt(k / 4) + pausedTotal - audioOffset, t1 = secAt(k / 4 + len) + pausedTotal - audioOffset, dip = Math.min(0.005, sl / 4);   // v64: longer dips and cross-fades (clicks)
     if (t0 < actx.currentTime + 0.02) continue;
@@ -405,7 +428,7 @@ export function schedule() {
   if (S1 <= S0) return;
   const B0 = beatAt(S0), B1 = beatAt(S1);
   scheduleGrains(S0, S1); scheduleTexture(S0, S1); scheduleGlitch(B0, B1);
-  scheduleWarp(B0, B1); scheduleFxMod(B0, B1); scheduleDrumStutter(B0, B1); scheduleThin(B0, B1); scheduleChordDuck(B0, B1);
+  scheduleWarp(B0, B1); scheduleFxMod(B0, B1); scheduleDrumStutter(B0, B1); scheduleThin(B0, B1); scheduleChordDuck(B0, B1); scheduleChordSwell(B0, B1);
   midiClock(B0, B1, b => secAt(b) + pausedTotal - audioOffset); midiKnobs();
   const VY = world().legacy ? null : MAP.vary, ER = world().legacy ? null : MAP.erratic;
   LANES.forEach((lane, li) => {

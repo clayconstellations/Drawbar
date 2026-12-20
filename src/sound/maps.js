@@ -427,6 +427,16 @@ function gen(n) {
   if (n === 931 || n === 725) dl(1, 1.4, 1.4, 1.4);   // everything in the kit but the kick 3 dB up
   if (n === 303) out.chords = { ...out.chords, lvl: out.chords.lvl * 0.63 };   // its arpeggio 4 dB down
   if (n === 922) { dl(0.8, 0.8, 0.8, 0.8); tn(0.8); }   // the whole map 2 dB down
+  // ----- v67. One-map changes asked for by the owner.
+  // 443, 828, 587, 236, 237: hats in patterns that are mostly sixteenths (hx.six), their length rising and falling on a wave (dcMod); which
+  // pattern, the wave's length, where it starts and how deep it goes are the drawing's. In the first three the hats are 3 dB up.
+  if ([443, 828, 587, 236, 237].includes(n)) out.hx = { ...out.hx, six: true, dcMod: true };
+  if ([443, 828, 587].includes(n)) dl(1, 1, 1.41, 1);
+  // Micro kits (931, 725, 483): hats always have some chance of ratchets (a hit split into two or three)
+  if (out.dr.micro) out.dx = { ...out.dx, hatK: out.dx.hatK || 8, ratchet: out.dx.ratchet || 2 + hash32(n, 0x5e5b) % 2, ratchetP: Math.max(out.dx.ratchetP, 0.16) };
+  if (n === 931) dl(1, 1.41, 1.41, 1.41);   // its kit, all but the kick, another 3 dB up
+  // 725: the soft-attack bell (its FM voice) goes through more of the vibe chain (phaser, a lossy stage) and is stuttered
+  if (n === 725) out.vibe = { ...out.vibe, targets: ['fm'], phaser: Math.max(out.vibe.phaser, 0.6), lossy: 0.4, glitch: { p: 0.24, slice: 0.25, len: 1 } };
   // 615: less reverb (the drawing's amount at 0.5, a smaller room on the drums) and a kick whose pitch falls less far and faster
   if (n === 615) { out.revAmt = 0.5; out.dfx = { ...out.dfx, room: 0.08 }; out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 2.2, sweep: 0.05 } }; }
   // ...and the kicks like it (starting 3.7 times over their note or more, taking 0.095 s or more to fall: 108 maps): each by an amount of its own

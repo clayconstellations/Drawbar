@@ -444,7 +444,7 @@ export function buildDrums(list, P0, solo) {
   //   kicks and snares on a 3/16 pulse (fixed step patterns instead of the even spread)
   //   a snare roll into the turn of the pattern, each hit louder than the last
   const X = legacy || hand ? {} : { ...(MAP.dx || {}) };
-  if (LT < 1) { if (X.hatK) X.hatK = Math.round(2 + (X.hatK - 2) * LT); if (LT < 0.6) X.ratchet = 0; if (LT < 0.5) X.roll = 0; if (LT < 0.4) X.kick316 = X.snare316 = null; }
+  if (LT < 1) { if (X.hatK) X.hatK = Math.round(2 + (X.hatK - 2) * LT); if (LT < 0.6 && !MAP.dr.micro) X.ratchet = 0; if (LT < 0.5) X.roll = 0; if (LT < 0.4) X.kick316 = X.snare316 = null; }
   if (X.kick316) { X.kick316 = K316[(K316.indexOf(MAP.dx.kick316) + cnt[0] + cvn) % K316.length]; X.snare316 = S316[(S316.indexOf(MAP.dx.snare316) + cnt[1] + cvn) % S316.length]; }
   if (X.hatK) pcs[2].k = Math.max(pcs[2].k, solo ? X.hatK : Math.min(X.hatK, 12));
   if (X.kick316) { pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
@@ -454,10 +454,13 @@ export function buildDrums(list, P0, solo) {
   // once the music is that dense, and then at least kMin hats a bar)
   const HX = legacy || hand ? null : MAP.hx, hxOn = HX && (!HX.dense || P0.dens >= HX.dense);
   if (HX && HX.k16 && (list.length >= 4 || patternAmount() > 0.35)) pcs[2].k = 16;
+  if (HX && HX.six) pcs[2].k = Math.max(pcs[2].k, Math.round(4 + 12 * LT));   // v67: mostly sixteenths, thinning only for a small drawing
   if (hxOn && HX.kMin) pcs[2].k = Math.max(pcs[2].k, HX.kMin);
   const HAT_R = [null, st => st % 2 === 0 || st === 15, st => st % 4 >= 2, (st, rot) => mod(st - rot, 3) === 0, st => st % 4 !== 1, (st, rot, sg) => hashFrac(sg, st, 0x92) < 0.8, st => [0, 2, 3, 6, 8, 10, 11, 14].includes(st)];
   // v59 (maps 560, 496: hx.more): more hat rhythms to pick from
   const HAT_R2 = [...HAT_R, st => st % 2 === 1, st => st % 4 === 2, st => st % 4 === 0 || st % 4 === 3, st => st % 8 < 3 || st % 8 === 5, st => [0, 3, 6, 8, 11, 14].includes(st), st => st % 6 < 4, st => ![3, 5, 9, 11, 15].includes(st), (st, rot) => mod(st - rot, 5) === 0 || st % 4 === 2];
+  // v67 (hx.six: 443, 828, 587, 236, 237): hat rhythms that are mostly sixteenths; the drawing picks one per section
+  const HAT_S = [() => true, st => st % 4 !== 1, st => st % 4 !== 3, (st, rot, sg) => hashFrac(sg, st, 0x92) < 0.82, st => ![3, 5, 9, 11, 15].includes(st), st => st % 8 !== 6, (st, rot) => mod(st - rot, 5) !== 0, st => st % 8 !== 1 && st !== 14];
   // v53, tre maps: kick and snare always on a 3/16 pattern (in place of a breakbeat or the even spread), hats accented on the pulse
   const TRE = legacy || hand || LT < 0.4 ? 0 : MAP.tre;
   if (TRE && !X.kick316) { const h = hash32(DN, 0x5e49, 7); X.kick316 = K316[(h + cnt[0] + cvn) % K316.length]; X.snare316 = S316[((h >>> 8) + cnt[1] + cvn) % S316.length]; pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
@@ -474,7 +477,7 @@ export function buildDrums(list, P0, solo) {
   const KSX = !legacy;   // v64: in every map (v63: 828 only)
   const pattern = (pcs, salt) => {
     const ev = [], mainS = [], tw = TW(salt), pr = PR(salt), kst = new Map();
-    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcPer = [6, 10, 12, 20, 28][Math.floor(hashFrac(tsig, salt, 0x93) * 5)], dcPh = hashFrac(tsig, salt, 0x94);
+    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.six ? 0.45 + 0.55 * hashFrac(tsig, salt, 0x97) : 1, dcPer = [6, 10, 12, 20, 28][Math.floor(hashFrac(tsig, salt, 0x93) * 5)], dcPh = hashFrac(tsig, salt, 0x94);
     for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
       const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
       if (!k) return;
@@ -483,7 +486,7 @@ export function buildDrums(list, P0, solo) {
         let ph = (bar * 16 + st) / 32;
         if (P.swing && st % 2) ph += P.swing * 0.5 / 32;
         const busy = i === 2 && X.hatK, w = p.v * (TRE && i === 2 ? ((st + TRE) % 3 === 0 ? 1.05 : 0.66) : st % 4 === 0 ? 1 : 0.78) * (busy && st % 2 ? 0.55 + 0.4 * hashFrac(DN, st, 67) : 1);
-        const twi = tw && i === 2 && HX && HX.dcMod ? { tn: tw[2].tn, dc: tw[2].dc * (0.35 + 1.6 * (0.5 + 0.5 * Math.sin(TAU * ((bar * 16 + st) / dcPer + dcPh)))) } : tw && tw[i];
+        const twi = tw && i === 2 && HX && HX.dcMod ? { tn: tw[2].tn, dc: tw[2].dc * (1.15 + dcDep * 0.8 * Math.sin(TAU * ((bar * 16 + st) / dcPer + dcPh))) } : tw && tw[i];
         if (KSX && i === 0) kst.set(ev.length, bar * 16 + st);
         ev.push({ ph, piece: i, w, s: list[0], open: i === 2 && !(HX && HX.dcMod) && hashFrac(DN, bar, st) < MAP.dr.hat.openProb, ...(tw ? { tw: twi, pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}) });
         if (i === 1) mainS.push(bar * 16 + st);

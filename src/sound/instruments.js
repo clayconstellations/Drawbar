@@ -18,7 +18,7 @@ const hold = (g, end) => { const now = actx.currentTime; if (sounding.length > 4
   if (CUT != null && CUT < end) { const c = Math.max(CUT - 0.02, now); g.setValueAtTime(1, c); g.setTargetAtTime(0, c, 0.008); } };
 // A change of map is a note-off for everything: each note fades over about a third of a second from where it is
 // (reverb and echo tails ring on as they do), so nothing is held into the next map
-export function releaseNotes(tc = 0.3) {   // v64: about a second to nothing (v63: a third of a second; before that, notes rang out in full)
+export function releaseNotes(tc = 0.5) {   /* v67: 0.5 (0.3 in v64) */   // v64: about a second to nothing (v63: a third of a second; before that, notes rang out in full)
   if (!actx) return;
   const now = actx.currentTime;
   for (const x of sounding) if (x.end > now) try { x.g.cancelScheduledValues(now); x.g.setTargetAtTime(0, now, tc); } catch (e) {}
