@@ -43,8 +43,9 @@ let nrS = { n: -1 };
 function noRep(key, m, f, idx) {
   if (nrS.n !== MAP.n) nrS = { n: MAP.n };
   const h = nrS[key] || (nrS[key] = []);
-  if (h.includes(m)) { const d = hashFrac(MAP.n, idx, m, 0xa9) < 0.5 ? 1 : -1; m = [d, -d, 2 * d, -2 * d].map(f).find(x => x != null && !h.includes(x)) ?? null; }
-  if (m != null) { h.push(m); if (h.length > 2) h.shift(); }
+  const deep = typeof MAP.norep === 'number' ? MAP.norep : 2;   // v72 (map 015): how many notes back (4 there)
+  if (h.includes(m)) { const d = hashFrac(MAP.n, idx, m, 0xa9) < 0.5 ? 1 : -1; m = (deep > 2 ? [d, -d, 2 * d, -2 * d, 3 * d, -3 * d, 4 * d, -4 * d] : [d, -d, 2 * d, -2 * d]).map(f).find(x => x != null && !h.includes(x)) ?? null; }
+  if (m != null) { h.push(m); if (h.length > deep) h.shift(); }
   return m;
 }
 // v62 (MAP.hocket: maps 501, 924, an experiment): the synths take turns, one note each, and never sound together. The

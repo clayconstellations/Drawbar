@@ -11,7 +11,7 @@ import { mapInput, syncChip, syncUI } from './ui.js';
 import { appendStroke, trimLater, checkHiddenSoon, ensureCanvases, fb, markGroupsDirty, refreshHidden, releaseCanvases, syncDraw } from '../render/compose.js';
 import { ARR, rearrange, setLiveStroke } from '../sound/arranger.js';
 import { applyAudio, applyTempoParams } from '../sound/graph.js';
-import { MAP, applyKeyScale, scalePool, useMap } from '../sound/maps.js';
+import { MAP, applyKeyScale, scalePool, tempoPool, useMap } from '../sound/maps.js';
 import { SCALE_DEFS } from '../sound/vocab.js';
 import { releaseNotes } from '../sound/instruments.js';
 import { midiRelease } from '../sound/midi.js';
@@ -87,7 +87,7 @@ export function randomize() {
   if (prefs.rMap === false) map = score.map;
   const target = {
     map, timing: score.timing, inst: score.inst,
-    tempo: prefs.rTempo ? (() => { const ok = []; for (let b = 62; b <= 149; b++) if (Math.abs(b - score.tempo) > 10) ok.push(b); return ok[Math.floor(r() * ok.length)]; })() : score.tempo,   // 62 to 149, always more than 10 away from the tempo now
+    tempo: prefs.rTempo ? (a => a[Math.floor(r() * a.length)])(tempoPool(map, score.tempo)) : score.tempo,   /* v72: acid maps lean fast (tempoPool in maps.js) */   // 62 to 149, always more than 10 away from the tempo now
     key: prefs.rKey !== false ? Math.floor(r() * 12) : score.key, scale: prefs.rScale !== false ? (a => a[Math.floor(r() * a.length)])(scalePool(map))   /* v58: the map has a say (scalePool in maps.js) */ : score.scale,
     mode: prefs.rMode ? w.modes[Math.floor(r() * w.modes.length)] : score.mode,
     copies: prefs.rFolds ? Math.floor(Math.pow(r(), 1.6) * (L.copies + 1)) : score.copies,

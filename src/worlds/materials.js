@@ -6,6 +6,7 @@
 // Later genres: classical (romantic, impressionist), jazz, soundscape.
 export default {
   id: 'materials', name: 'Paste',
+  cut: true,   // v72: no longer offered (three of its looks are brushes in Materials); its tab shows only while an old Paste clip is open
   mats: ['Tube'],   // v42: one brush with four look knobs (Shade, Gloss, Color, Sheen: see tubeOps in styles/realistic.js) in place of the six brushes Metal, Cream, Clay, Wax, Rubber, Pearl, which stay in MATS for older drawings
   colors: ['#aab1ba', '#e2b24a', '#f39bbd', '#f08a5c', '#79c832', '#94ddc6', '#98bff0', '#b79cf0', '#eef1f6'],
   tools: ['glow', 'erase'],

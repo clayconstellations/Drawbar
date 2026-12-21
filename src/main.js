@@ -12,6 +12,7 @@ import { initMod } from './core/modui.js';
 import { playing, lastEnd, setLastEnd, sessionNow } from './core/transport.js';
 import { rearrange } from './sound/arranger.js';
 import { applySettings, dyeStep, switchWorld } from './core/settings.js';
+import { tempoPool } from './sound/maps.js';
 import { prefs, savePrefs, snap, ui } from './core/state.js';
 import { TABS, world } from './worlds/index.js';
 import { MATS } from './styles/index.js';
@@ -43,7 +44,7 @@ switchWorld(TABS[Math.floor(Math.random() * TABS.length)].id);
   if (ok.length) ui.color = ok[Math.floor(Math.random() * ok.length)];
   if (w.colors) ui.tint = pickAt(Math.random(), 0.3 + 0.3 * Math.random()); }
 // A different map every visit (the dice's kind of randomness: it only picks which map)
-applySettings({ ...snap().set, map: Math.floor(Math.random() * 1000), tempo: 62 + Math.floor(Math.random() * 88) });   // v52: and a tempo, 62 to 149 as the dice give
+{ const map = Math.floor(Math.random() * 1000), tp = tempoPool(map); applySettings({ ...snap().set, map, tempo: tp[Math.floor(Math.random() * tp.length)] }); }   // v52: and a tempo, 62 to 149 as the dice give
 applyView();
 layout();
 syncUI();

@@ -304,6 +304,12 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
     tone(f1 * K.mul, f1, K.sweep, kd, v * 0.78 * kUp * clamp(Math.sqrt(0.3 / kd), 0.6, 1.1), K.tri ? 'triangle' : 'sine', dest);
     if (K.click > 0.03) nz(0.006 + 0.01 * K.click, v * 0.4 * K.click, 'highpass', 2200, 0.7, 0.0005, t, out);
     if (K.air && !world().legacy) nz(0.05 + 0.09 * K.air, v * 0.2 * K.air, 'bandpass', 4200, 0.45, 0.002, t, out);   // v62 (map 922): a breath of noise over the kick
+  } else if (piece === 1 && D.snare.rimSn && !world().legacy) {
+    // v72 (maps 348, 236, snare.rimSn): a rim click in place of the snare (a square pip through a narrow band, a tick on
+    // its front), and on about a third of hits a very light clap over it (three faint bursts)
+    const f = pcHz(rt + 7, 700), bp = filt('bandpass', 1750 * tn, 5); bp.connect(out);
+    tone(f, f, 0.001, 0.035, v * 0.75, 'square', bp); nz(0.003, v * 0.3, 'highpass', 3200, 0.7, 0.0003); tone(f * 0.5, f * 0.5, 0.001, 0.02, v * 0.12, 'triangle');
+    if (hashFrac(MAP.n, ix, 0x5e62) < 0.34) { const lp = filt('lowpass', 4200, 0.6); lp.connect(out); for (let i = 0; i < 3; i++) nz(i < 2 ? 0.009 : 0.07, v * 0.09, 'bandpass', 1500, 1.1, 0.001, t + i * 0.011, lp); }
   } else if (piece === 1) {
     // Snare world: tonal or noisy, snappy or beefy, rim-like or clap-like, clean or dusty
     let dest = out;
@@ -333,6 +339,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
     if (H.metal < 0.8) nz(dec, v * (open ? 0.24 : 0.32) * (kit === 'hand' && !world().legacy ? 0.75 : 1) * (1 - H.metal * 0.6), 'bandpass', H.freq, H.q, 0.001, t, dest);
   } else {
     if (kit === 'acoustic') tone(fifth * 1.35, fifth, 0.1, 0.35, v * 0.6);
+    else if (D.perc === 'tom6' && !world().legacy) tone(fifth * 1.7, fifth * 1.05, 0.05, 0.16, v * 0.5);   // v72 (map 206): a short 606-like tom
     else if (kit === 'electro') { const cb = pcHz(rt + 7, 500), bp = filt('bandpass', cb * 1.25, 1.5); bp.connect(env(t, 0.001, v * 0.15, 0.14)).connect(out); /* v42: the cowbell was 0.3, too loud (map 971) */ for (const fr of [cb, cb * 1.5]) { const o = osc('square', fr); o.connect(bp); src.push(o); } end = t + 0.25; }
     else if (D.perc === 'shaker') nz(0.07, v * 0.13, 'bandpass', 6500, 1.6, 0.015);   // v51: the shaker was 0.2 (map 378)
     else if (D.perc === 'rim') { const bp = filt('bandpass', 1800, 5); bp.connect(out); tone(pcHz(rt + 7, 700), pcHz(rt + 7, 700), 0.001, 0.035, v * 0.45, 'square', bp); }

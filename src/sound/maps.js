@@ -491,6 +491,32 @@ function gen(n) {
   if (n === 99) { out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * 0.63 }; out.hocket = true; out.mono = true; out.phr = null; out.solo = null;
     const V = out.vibe; out.vibe = { ...V, targets: ['add', 'piano'], phaser: 0, harm: null, texture: 0.5, glitch: { p: 0.3, slice: 0.125, len: 1 } };
     out.vibe2 = { targets: ['pluck', 'wave'], phaser: 0.8, phRate: V.phRate, phBase: V.phBase, harm: { up: 0.4, down: 0 } }; }
+  // ----- v72. One-map changes asked for by the owner.
+  // clean, as v57's list: no saturation, lossy stage, drum drive, snare dust, acid distortion or folding
+  const mkClean = () => { out.clean = true; out.vibe = { ...out.vibe, sat: 0, lossy: 0 }; if (out.lush) out.lush = { ...out.lush, lossy: 0 };
+    out.dr = { ...out.dr, drive: 0, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } };
+    if (out.bass) out.bass = { ...out.bass, drive: Math.min(out.bass.drive ?? 0, 0.05), ...(out.bass.pal ? { pal: { ...out.bass.pal, dist: 0, src: out.bass.pal.src === 'fold' ? 'triangle' : out.bass.pal.src } } : {}) }; };
+  const hk = () => { out.hocket = true; out.mono = true; out.phr = null; out.solo = null; };
+  // 348, 236: the snare is a rim click, with a very light clap over it on some hits (snare.rimSn, drumHit)
+  if (n === 348 || n === 236) out.dr = { ...out.dr, snare: { ...out.dr.snare, rimSn: true } };
+  // 236: hocket, swells (one every four bars, three kinds in turn), nothing crushed or distorted
+  if (n === 236) { hk(); mkClean(); out.swell = SW('rev', { every: 2, count: 1 }); out.swells = three(); }
+  // 206: clean, hocket, its swell 4.5 dB down, and a kit after the 606: a short round kick, a bright tight snare, thin metal hats, toms
+  if (n === 206) { hk(); out.kit = 'electro'; if (out.swell) out.swell = { ...out.swell, lvl: out.swell.lvl * 0.6 }; if (out.swells) out.swells = out.swells.map(w => ({ ...w, lvl: w.lvl * 0.6 }));
+    out.dr = { ...out.dr, perc: 'tom6', busLP: 12000,
+      kick: { ...out.dr.kick, mul: 2.6, sweep: 0.03, dec: 0.22, click: 0.3, tri: false },
+      snare: { ...out.dr.snare, tone: 0.4, toneDec: 0.06, nDec: 0.1, nFreq: 5200, nQ: 0.9, snap: 0.8, claps: 1, rim: 0, beef: 0.15, lp: 9000 },
+      hat: { ...out.dr.hat, metal: 0.9, freq: 9000, q: 1.2, dec: 0.03, open: 0.22, openProb: 0.15 } };
+    out.dfx = { ...out.dfx, room: 0 }; mkClean(); }
+  // 038, 966: swells. 908, 966: a chord progression with borrowed chords.
+  if (n === 38 || n === 966) { out.swell = SW('rev', { every: 2, count: 1 }); out.swells = three(); }
+  if (n === 908 || n === 966) out.chords = { ...chords, borrow: [0.25, 0.5] };
+  // 966: synths 3 dB down, no pad (as a voice or as the chord part)
+  if (n === 966) { tn(0.71); out.mute = [...new Set([...out.mute, 'pad'])]; if (out.chords.inst === 'pad' || out.chords.style === 'pad') out.chords = { ...out.chords, inst: 'pluck', style: 'stab', k: 2 }; }
+  // 015: on each instrument (not the bass) a note may come back only after four other notes; octaves count as different notes
+  if (n === 15) out.norep = 4;
+  // 757: a less resonant acid (was 9.6)
+  if (n === 757) out.bass = { ...out.bass, res: 4.2 };
   // Dissolve (v69): what a dissolving mark does to its notes, one of five per map: fade, low-pass away, high-pass away,
   // notes dropping out, the dry sound leaving while reverb and echo stay
   out.dz = hash32(n, 0x5e5d) % 5;
@@ -527,6 +553,13 @@ function balance(out, n) {
 // its filter rests shut gets loud when it opens). Where the filter moves to is not levelled. 179: 2.5 dB more, by ear.
 // dB down per map (negative: up):
 const ACID_T = {5: -3, 7: 2.5, 8: 1.5, 13: 3, 14: -3, 23: 4, 28: 2, 31: -1, 36: -2.5, 44: 5, 47: -1.5, 57: 3, 64: -0.5, 69: 1.5, 77: -1, 99: -1.5, 111: 4, 115: -2, 116: 3.5, 154: -2, 166: 1.5, 170: 1, 173: -1, 179: 2.5, 182: -2.5, 198: 1.5, 200: -2.5, 203: -2.5, 205: 4.5, 206: -1, 208: -1, 213: -0.5, 215: 1.5, 237: 3, 246: -3, 250: -2, 254: 1, 259: 2, 277: -1, 278: -2, 279: 4.5, 289: -3, 295: -2.5, 296: 4, 302: -1, 306: 3, 316: 2, 320: 3.5, 323: 3, 333: 4, 335: -2, 342: 2, 357: -1, 361: 6, 369: 2.5, 370: 2.5, 374: -3, 384: -2.5, 385: 3, 387: 6, 392: -1, 394: -1, 395: -2.5, 396: -3, 406: -0.5, 407: -1, 410: 2, 429: -0.5, 434: 3, 436: 4, 447: 1.5, 451: 3, 460: -1, 462: 5.5, 463: 2.5, 466: 3.5, 489: -2.5, 490: 4, 498: -1.5, 499: 1, 502: -1.5, 505: 1.5, 516: 4.5, 517: 4.5, 530: 4.5, 531: 2, 540: 1.5, 541: -2.5, 549: -1, 580: 6, 621: 6, 628: -3, 640: -1.5, 641: 2.5, 645: 2.5, 657: 3.5, 679: -1.5, 683: -2, 696: 1.5, 701: 4, 702: 3, 703: 5.5, 709: 2, 721: -3, 723: 4, 727: 3, 737: 3, 741: 1.5, 742: -2.5, 745: 1.5, 749: 4.5, 751: -1, 752: 3, 757: -2.5, 761: -2, 767: -1.5, 768: -3, 773: -0.5, 778: 2.5, 779: -1.5, 781: -3, 797: 1.5, 803: -3, 811: 3.5, 818: -3, 822: -2, 831: 3, 834: -2.5, 841: 5, 868: 3.5, 872: 3.5, 877: -2, 878: -3, 893: -0.5, 904: 3, 905: 4.5, 906: -3, 918: 5, 920: -1.5, 921: -1.5, 922: -1, 924: -2, 926: -3, 927: -0.5, 929: -2.5, 931: -0.5, 939: 5.5, 940: 3.5, 951: -1.5, 954: -3, 962: 4.5, 970: 4.5, 974: 4, 976: -3, 984: 3, 989: 5, 991: 4, 995: -1, 997: 3, 998: 2};
+// v72: the tempos the dice may give a map. Acid maps: never under 85, mostly over 105, most of all over 120
+// (per tempo: 85 to 104 one part, 105 to 120 four parts, 121 to 149 six parts). Other maps: 62 to 149, all alike.
+export function tempoPool(n, from) {
+  const acid = (() => { const b = makeMap(n).bass; return !!b && b.kind === 'acid'; })(), ok = [];
+  for (let b = acid ? 85 : 62; b <= 149; b++) if (from == null || Math.abs(b - from) > 10) for (let k = acid ? (b > 120 ? 6 : b >= 105 ? 4 : 1) : 1; k > 0; k--) ok.push(b);
+  return ok;
+}
 export function makeMap(n) {
   const out = gen(n), o = DRUM_SWAP[n];
   if (o != null) { const m = gen(o); for (const k of DRUM_KEYS) out[k] = m[k]; out.dn = o; out.dDens = m.density / out.density; }

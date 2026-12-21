@@ -105,6 +105,14 @@ export const tube = { name: 'Tube', label: 'Tube', accent: '#f39bbd', glow: '#f3
   make: () => tubeOps('#f39bbd', { shade: 35, gloss: 100, depth: 100, sheen: 100 }),   // every layer, so every width is built
   tintOps: c => tubeOps(c, TUBE_DEF), paramOps: tubeOps, swatch: tubeSwatch('#f39bbd'), swatchFor: tubeSwatch, barFor: tubeBar };
 
+// ----- v72: three fixed places among the Paste knobs, as brushes of their own in Materials (the Paste style is no longer
+// offered): as far apart as the knobs go. Chrome: dark, a tight bright highlight over a dark reflection. Matte: pale and
+// flat, no highlight at all. Pearl: light, softly glossy, with the pink and blue sheens.
+const preset = (name, label, c0, o) => ({ name, label, accent: c0, glow: c0, glowA: 0, make: () => tubeOps(c0, o), tintOps: c => tubeOps(c, o), swatch: tubeSwatch(c0, o), swatchFor: c => tubeSwatch(c, o) });
+export const pasteChrome = preset('Paste chrome', 'Chrome', '#aab1ba', { shade: 85, gloss: 100, depth: 100, sheen: 0 });
+export const pasteMatte = preset('Paste matte', 'Matte', '#f08a5c', { shade: 12, gloss: 0, depth: 100, sheen: 0 });
+export const pastePearl = preset('Paste pearl', 'Pearl', '#eef1f6', { shade: 0, gloss: 45, depth: 100, sheen: 100 });
+
 // ----- v48: six more for the Materials style (with Cloud and Slime), none dearer than Slime (5 blurred layers)
 // Foam: small bubbles, pale, each with a faint rim and a glint. 2 blurred layers.
 const foamT = c => [SOFTDROP(0.25), F(1, tint(c, 0.45)), CLIP, S(1, shade(c, 0.12), -0.3, 0.5, 0.5), S(1, tint(c, 0.86), 0.36, 0.6, 0.9), STROKE('bubR', 0.07, rgba(shade(c, 0.4), 0.3)), F('bubHi', '#ffffff', 0, 0.9), END];
