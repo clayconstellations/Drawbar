@@ -4,7 +4,7 @@ import { COPIES, cycleBars, cycleBeats, fs, kCopies, mirrored, patternAmount, ra
 import { TAU, clamp, hash32, hashFrac, mod, th } from '../core/math.js';
 import { loopSlow, score } from '../core/state.js';
 import { animEventIdx, sampleArc } from '../core/stroke.js';
-import { TOOL } from '../core/tools.js';
+import { LINE, TOOL } from '../core/tools.js';
 import { HIDDEN } from '../render/compose.js';
 import { BREAKS, K316, MAP, S316, bb, meter, setSnd } from './maps.js';
 import { BUDGET, FX } from './vocab.js';
@@ -178,6 +178,7 @@ export function arrange() {
     s._f = [s._hm, s._len / maxLen, Math.min(s._avgSp / 3, 1), Math.min(s._curv / 25, 1), Math.cos(hue), Math.sin(hue), Math.min(s._sz / 12, 1), s.tool === 'glow' ? 1 : 0, s.tool === 'beads' ? 1 : 0];
   }
   let len = 0, hsum = 0, h2 = 0, anim = 0, cc = 0, cs = 0, spd = 0;
+  const ink = inkOf(S);
   for (const s of S) { len += s._len; hsum += s._hm; h2 += s._hm * s._hm; spd += s._f[2]; if (TOOL[s.tool].kind !== 'static') anim++; cc += s._f[4]; cs += s._f[5]; }
   const m = n ? hsum / n : 0.5, sd = n ? Math.sqrt(Math.max(h2 / n - m * m, 0)) : 0;
   const f = [Math.min(n / 14, 1), Math.min(len / 18, 1), m, Math.min(sd * 3, 1), patternAmount(), mirrored() ? 1 : 0, n ? anim / n : 0, n ? Math.hypot(cc, cs) / n : 0, n ? spd / n : 0];
@@ -188,7 +189,7 @@ export function arrange() {
   // v68: a pattern that holds still keeps its notes and drops the motion-shaped parts: the kit, the bass and the busy
   // synth thin as for a small drawing (lite at 0.4), no ratchets, rolls or preset rhythms, and line notes ring longer (P.still)
   const still = !world().legacy && ((score.mode === 'kaleido' && score.krot === false) || (score.mode === 'tiles' && !score.trot && score.tslide === false)), sf = still ? 0.4 : 1;
-  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, len) * zf, swing: clocked ? MAP.swing * th(g[4]) : 0, ...(world().legacy ? {} : { lite: sf * clamp((busy(n, len) * zf - 0.08) / 0.4, 0, 1), ...(still ? { still: true } : {}), ...(MAP.dslow ? { dlite: sf * clamp((busy(n, len) * zf - 0.08) / 0.85, 0, 1) } : {}) }) };
+  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, ink) * zf, swing: clocked ? MAP.swing * th(g[4]) : 0, ...(world().legacy ? {} : { lite: sf * clamp((busy(n, ink) * zf - 0.08) / 0.4, 0, 1), ...(still ? { still: true } : {}), ...(MAP.dslow ? { dlite: sf * clamp((busy(n, ink) * zf - 0.08) / 0.85, 0, 1) } : {}) }) };
   // v57: where the drums feed the delay, the drawing sets how much (one aspect of the canvas and a direction, per map)
   if (!world().legacy && MAP.dfx && MAP.dfx.delay) { const h = hash32(MAP.n, 0x5e4d), x = clamp(f[[2, 1, 0, 8, 7][h % 5]], 0, 1); P.ddly = 0.3 + 1.4 * ((h >>> 8) & 1 ? x : 1 - x); }
   const amt = {};
@@ -405,8 +406,13 @@ export function arrange() {
 // v56: the low end goes lower (0.4, was 0.55), and P.lite (0 for a dot or two, 1 once the canvas is about half
 // busy) holds back everything that used to play in full whatever was drawn: the drums' floor of hits, busy hi-hats,
 // ratchets, rolls, ghost notes, preset kick and snare patterns, and the note counts of the acid line and busy synth.
-const busy = (n, len) => clamp(0.45 * Math.min(n / 10, 1) + 0.4 * Math.min(len / 12, 1) + 0.15 * patternAmount(), 0, 1);
-const busyDens = (n, len) => world().legacy ? 1 : 0.4 + 0.9 * busy(n, len);
+// v76: how much ink is in view, not how many strokes. The count was nearly half of this, and erasing raises the count
+// (every piece the eraser leaves is a stroke), so a canvas erased down to scraps stayed "full". Now: each stroke's
+// length plus its width, weighted a little by brush size (inkOf), full at about nine default-brush radii of line; the
+// count only tells one or two marks from a few. A legacy world never reads this.
+const busy = (n, ink) => clamp(0.1 * Math.min(n / 3, 1) + 0.75 * Math.min(ink / 9, 1) + 0.15 * patternAmount(), 0, 1);
+const inkOf = S => S.reduce((a, s) => a + (s._len + 2 * LINE * s._sz) * Math.sqrt(clamp(s._sz / 7, 0.25, 3)), 0);
+const busyDens = (n, ink) => world().legacy ? 1 : 0.4 + 0.9 * busy(n, ink);
 // v74, time signatures. Rhythms are written as two bars of sixteen steps; a map in another time signature keeps them and
 // loses the end of each bar (7/8: the last two steps; 3/4: the last four). lens: the events carry a length as a share
 // of the pattern (bass, busy synth).
@@ -511,7 +517,7 @@ export function buildDrums(list, P0, solo) {
   const KSX = !legacy;   // v64: in every map (v63: 828 only)
   const pattern = (pcs, salt) => {
     const ev = [], mainS = [], tw = TW(salt), pr = PR(salt), kst = new Map();
-    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.dcMod ? 0.3 + 0.7 * hashFrac(tsig, salt, 0x97) : 0;   // v68: how far each hat's length may jump (sample and hold: a new value on every hit, rolled in the scheduler), set by the drawing per section
+    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.dcMod ? (HX.deep ? 1 : 0.3 + 0.7 * hashFrac(tsig, salt, 0x97)) : 0;   // v68: how far each hat's length may jump (sample and hold: a new value on every hit, rolled in the scheduler), set by the drawing per section
     for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
       const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
       if (!k) return;
@@ -584,7 +590,17 @@ export function buildDrums(list, P0, solo) {
     const evB = pattern(B, 1); for (const e of evB) e.sec = [N, turns, N];
     ev = ev.concat(evB);
   }
-  if (X.roll) {
+  const SYNC = [[7, 4, 1], [6, 3, 1], [7, 5, 2], [6, 4, 3, 1]];
+  if (X.sync && !legacy) {
+    // v76 (416, dx.sync): no roll. Its fills (below) are a few snare hits off the beat, growing louder, one of four
+    // figures picked by the drawing. Where the drawing gives no fills (the pattern never changes), the figure comes
+    // where the roll did; other snares in that half bar rest on those turns, as for a roll.
+    if (X.roll && kind === 'same' && !(MAP.form && MAP.form.fill)) {
+      const fig = SYNC[Math.floor(H(91) * 4) % 4], r0 = (T - 8) / T - 1e-6, rE = X.rollEvery > 1 ? X.rollEvery : 1;
+      for (const e of ev) if (e.piece === 1 && e.ph >= r0) e.not2 = [rE, rE - 1];
+      fig.forEach((k, q) => ev.push({ ph: (T - k) / T, piece: 1, w: pcs[1].v * (0.6 + 0.4 * (q + 1) / fig.length), s: list[0], open: false, cyc: rE > 1 ? [rE, rE - 1] : undefined }));
+    }
+  } else if (X.roll) {
     // The roll: thirty-second notes up to the end of the second bar, from quiet to full. In some maps only every other time round.
     // v44: on the turns when the roll sounds, any other snare inside it rests (swung ghosts made the roll limp), and
     // (v45) Density and Probability may drop single roll notes again: nothing else sounds inside the roll now
@@ -610,6 +626,12 @@ export function buildDrums(list, P0, solo) {
         return;
       }
       if (!fills) return;
+      if (X.sync && !legacy) {   // v76 (416): the fill is a syncopated snare figure; snares of the pattern in that half bar rest for it
+        const fig = SYNC[Math.floor(H(20 + j) * 4) % 4];
+        for (const e of base) if (e.piece === 1 && e.ph >= (T - 8) / T - 1e-6) (e.out = e.out || []).push([2 * N, turn, turn + 1]);
+        fig.forEach((k, q) => { if (!(KSX && base.some(e => e.piece === 0 && Math.round(e.ph * T) === T - k))) ev.push({ ph: (T - k) / T, piece: 1, w: Math.max(pcs[1].v, 0.35) * (0.6 + 0.4 * (q + 1) / fig.length), s: list[0], open: false, cyc: [2 * N, turn] }); });
+        return;
+      }
       const len = 3 + Math.floor(H(20 + j) * (LT < 0.5 ? 2 : 6));   // 3 to 8 sixteenths (short while little is drawn)
       for (let q = 0; q < len; q++) {
         if (q < len - 2 && hashFrac(sig, j, q, 0x52) > 0.68) continue;

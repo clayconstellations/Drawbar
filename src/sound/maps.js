@@ -328,7 +328,11 @@ function gen(n) {
   // ----- v59
   // Levels by ear: the owner found the synths too loud and the drums too quiet in these (no measure I have picks them
   // out: per-note levels and note load are both ordinary there). Drums 2.5 dB up, everything tonal 3 dB down.
-  const tn = t => { for (const v of out.voices) vm(v, { lvl: (((out.vmix || {})[v] || {}).lvl || 1) * t }); if (out.seq) out.seq = { ...out.seq, lvl: (out.seq.lvl || 1) * t }; if (out.bass) out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * t }; if (out.bass2) out.bass2 = { ...out.bass2, lvl: (out.bass2.lvl || 1) * t }; if (out.chords) out.chords = { ...out.chords, lvl: out.chords.lvl * t }; };
+  // v76: the chord part is not scaled here. A chord on one of the map's own voices is already scaled by that voice's
+  // level (voice() reads vmix), so scaling chords.lvl too turned it down or up twice. tnAcc is applied to chords.lvl at
+  // the end of gen, only where the chord's instrument is not one of the map's voices.
+  let tnAcc = 1;
+  const tn = t => { tnAcc *= t; for (const v of out.voices) vm(v, { lvl: (((out.vmix || {})[v] || {}).lvl || 1) * t }); if (out.seq) out.seq = { ...out.seq, lvl: (out.seq.lvl || 1) * t }; if (out.bass) out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * t }; if (out.bass2) out.bass2 = { ...out.bass2, lvl: (out.bass2.lvl || 1) * t }; };
   if ([789, 745, 725, 605, 670, 571, 325, 726, 6, 253, 738, 473, 214, 597, 895].includes(n)) { dl(1.33, 1.33, 1.33, 1.33); tn(0.71); }
   if (n === 305) out.dmix = { ...out.dmix, lvl: [1.41, 1.41, 1.41, 1.41] };   // drums back to v57's level
   if (n === 517) out.solo = { slots: [4, 8] };   // the acid and the other synths take turns
@@ -617,6 +621,23 @@ function gen(n) {
   if (n === 265) out.dr = { ...out.dr, snare: { ...out.dr.snare, fl: { ...out.dr.snare.fl, under: { ...out.dr.snare.fl.under, lvl: out.dr.snare.fl.under.lvl * 1.41 } } } };
   if (n === 407) out.dr = { ...out.dr, busLP: 14000, snare: { ...out.dr.snare, lp: 11000, nFreq: 7000, snap: 1 } };
   if (n === 984) out.bass = { ...out.bass, lvl: out.bass.lvl * 0.63 };   // acid 4 dB down (v73 had turned it up 3)
+  // ----- v76 (the owner names maps by the number shown; n here is the number a map is made from)
+  if (n === 416) out.dx = { ...out.dx, sync: true };   // its fill: syncopated snare hits in place of the roll
+  // 041: less granular and delay (the tones' and the drums'), borrowed chords, a deep analog bass on the chords' roots
+  if (n === 41) { out.granAmt = 0.45; out.dlyAmt = 0.5; out.dfx = { ...out.dfx, delay: out.dfx.delay * 0.4 }; out.chords = { ...chords, borrow: [0.25, 0.5] }; out.bass = subB({ follow: true, analog: true, hold: 12, dec: 0.5, lvl: 1.1 }); out.kickFifth = false; }
+  if (n === 818) dl(1, 1.26, 1, 1);   // clap another 2 dB up
+  if (n === 188) dl(0.79, 1, 1, 1);   // kick another 2 dB down
+  if (n === 243) out.dfx = { ...out.dfx, noSn: true };   // no echo on the clap: every other drum still feeds the delay
+  // 841: a funky bass plays the acid's lines, an octave lower
+  if (n === 841) out.bass = { ...out.bass, funk: true, oct: 0, lvl: 1.7 };   // level: 1.5 dB under the acid's by measurement (its notes are shorter)
+  if (n === 510 || n === 747 || n === 742) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }   // shown 540, 747, 742: everything 3 dB up
+  if (n === 707) dl(0.84, 0.71, 1, 1);   // kick 1.5 dB down, snare 3 dB more down
+  if (n === 708 || n === 333) out.hx = { ...out.hx, deep: true };   // hat length: the sample-and-hold at full depth whatever is drawn
+  // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
+  // measured distance from the middle of 60 maps (-29.6 dB for one standard pattern). Only kits the owner has not
+  // levelled by hand since: 483 and 886 (micro), 512 (shown 505: the 505 kit), 206 (the 606-like kit).
+  { const KT = { 483: 0, 886: 0.9, 512: 0.3, 206: 0.3 }; if (KT[n] != null) out.ktrim = KT[n]; }
+  if (tnAcc !== 1 && out.chords && !out.voices.includes(out.chords.inst)) out.chords = { ...out.chords, lvl: out.chords.lvl * tnAcc };
   // Dissolve (v69): what a dissolving mark does to its notes, one of five per map: fade, low-pass away, high-pass away,
   // notes dropping out, the dry sound leaving while reverb and echo stay
   out.dz = hash32(n, 0x5e5d) % 5;

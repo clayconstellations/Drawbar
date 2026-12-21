@@ -17,6 +17,8 @@ export let actx = null, noiseBuf = null;
 // Measured in v42 (same pattern, 40 maps): hand kits sat 3.7 dB under the middle, lofi kits 2.5 dB over. Each kit is
 // moved half of the way to the middle, so kits keep their character without the big jumps between maps.
 const KIT_TRIM = { hand: 1.9, acoustic: 0.2, electro: -0.2, lofi: -1.25 };
+// v76, MAP.ktrim (dB): a map whose kit was replaced by another sound takes a trim of its own, not the one of the kit it is named after
+const kitTrim = () => Math.pow(10, (!world().legacy && MAP.ktrim != null ? MAP.ktrim : KIT_TRIM[MAP.kit] || 0) / 20);
 export const gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
 export const osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; return o; };
 export const filt = (type, f, q) => { const b = actx.createBiquadFilter(); b.type = type; b.frequency.value = Math.min(f, 18000); b.Q.value = q ?? 0.7; return b; };
@@ -195,7 +197,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.glIn = gain(1); N.glD = delay(0.15, 1.5); N.glFb = gain(0); N.glWet = gain(0);
   N.vibeTap.connect(N.glIn).connect(N.glD); N.glD.connect(N.glFb).connect(N.glD); N.glD.connect(N.glWet).connect(N.dryTone);
   // Drum effects (v38, MAP.dfx): echoes into the delay line, and a copy into the vibe chain
-  N.drumDly = gain(0); N.drumDlyHP = filt('highpass', 20, 0.6); N.drumVol.connect(N.drumDly).connect(N.drumDlyHP).connect(N.dly);   // v56, MAP.dfx.hp: less low end in the drums' echoes
+  N.drumDly = gain(0); N.drumDlyHP = filt('highpass', 20, 0.6); N.drumVol.connect(N.drumDly).connect(N.drumDlyHP).connect(N.dly); N.drumDlyHit = gain(1); N.drumDlyHit.connect(N.drumDlyHP);   // v76, MAP.dfx.noSn (243): hits send themselves to the echo, so the snare can stay out   // v56, MAP.dfx.hp: less low end in the drums' echoes
   // v50: taken before the drums' 15 ms delay. The copy goes on through the tone bus, which has the same delay of its own;
   // taken after, it landed 15 ms behind the drums (map 245: a flam). Its gain carries the kit trim and the drums' level.
   N.drumVibe = gain(0); N.drumFilt.connect(N.drumVibe).connect(N.vibeIn);
@@ -254,7 +256,7 @@ export const volGain = v => Math.pow(v / 80, 2);
 // v59: the Play pane's mixer: a level, a mute and a solo per track (drums, lead, bass, seq, chord, swell). Mute and
 // solo are for the moment (ui), levels are kept (prefs). Not in the legacy worlds.
 export const trkGain = k => { if (world().legacy) return k === 'drums' ? volGain(prefs.volDrums) : 1; const anyS = Object.values(ui.solo).some(Boolean); return ui.mute[k] || (anyS && !ui.solo[k]) ? 0 : volGain(k === 'drums' ? prefs.volDrums : (prefs.trk || {})[k] ?? 80); };
-const drumVibeGain = () => ((MAP.dfx || {}).vibe || 0) * Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20) * trkGain('drums');
+const drumVibeGain = () => ((MAP.dfx || {}).vibe || 0) * kitTrim() * trkGain('drums');
 export function applyVolumes() { if (!audioReady) return; const t = actx.currentTime; N.toneVol.gain.setTargetAtTime(world().legacy ? volGain(prefs.volTones) : 1, t, 0.03); N.drumVol.gain.setTargetAtTime(trkGain('drums'), t, 0.03); N.drumVibe.gain.setTargetAtTime(drumVibeGain(), t, 0.03); if (N.bassVol) N.bassVol.gain.setTargetAtTime(world().legacy ? volGain(prefs.volTones) : trkGain('bass'), t, 0.03); }
 export function applySpace() {
   if (!audioReady) return;
@@ -296,7 +298,8 @@ export function swellBus() {
   }
   N.swSend = gain(0); N.linesBus.connect(N.swSend);
   N.vibeSw = gain(0); N.vibeDry.connect(N.vibeSw).connect(N.swSend);   // v56: the throws hear the voices that go through the vibe chain too (map 930: three of its four voices do, so its throws had almost nothing to work on)
-  N.ghostSend = gain(0); N.vibeDry.connect(N.ghostSend).connect(N.swSend); N.bassIn.connect(N.ghostSend);   // ghost maps: the throws also hear the vibe-chain voices and the bass N.drumVol.connect(gain(0.25)).connect(N.swSend);
+  N.ghostSend = gain(0); N.vibeDry.connect(N.ghostSend).connect(N.swSend); N.bassIn.connect(N.ghostSend);   // ghost maps: the throws also hear the vibe-chain voices and the bass
+  N.drumVol.connect(gain(0.25)).connect(N.swSend);   // v76: the drums feed the throws again (this line sat inside the comment above from v55 to v75)
   N.swRevIn = gain(0); N.swRevOut = gain(0); N.swSend.connect(N.swRevIn).connect(convolver(makeIR(2.8, false, 6161))).connect(N.swRevOut).connect(N.swIn);
   N.swDlyIn = gain(0); N.swDlyOut = gain(0); N.swDly = delay(0.3, 2); const fb = N.swDlyFb = gain(0.7), hp = filt('highpass', 350, 0.7);
   N.swSend.connect(N.swDlyIn).connect(N.swDly).connect(hp).connect(fb).connect(N.swDly); hp.connect(N.swDlyOut).connect(N.swIn);
@@ -353,7 +356,7 @@ export function applyVibe(tc = 0.25) {
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }
   set(N.texSend.gain, V.texture);
-  { const D = MAP.dfx || {}; set(N.drumDly.gain, Math.min((D.delay || 0) * (!world().legacy && ARR && ARR.P.ddly != null ? ARR.P.ddly : 1), 0.6)); set(N.drumDlyHP.frequency, (!world().legacy && D.hp) || 20); set(N.revLP.frequency, (!world().legacy && MAP.revLp) || 18000);
+  { const D = MAP.dfx || {}; const dd = Math.min((D.delay || 0) * (!world().legacy && ARR && ARR.P.ddly != null ? ARR.P.ddly : 1), 0.6), hit = !world().legacy && D.noSn; N.drumDlyAmt = hit ? dd : 0; set(N.drumDly.gain, hit ? 0 : dd); set(N.drumDlyHP.frequency, (!world().legacy && D.hp) || 20); set(N.revLP.frequency, (!world().legacy && MAP.revLp) || 18000);
     { const sh = !world().legacy && !!MAP.revShort;   // v60 (map 364): a 1.2 s room in place of the 3.2 s one, built the first time it is wanted
       if (sh && !N.revSh) { N.revSh = gain(0); N.revSend.connect(N.revSh).connect(convolver(makeIR(1.2, false, 4343))).connect(N.revLP); }
       set(N.revLong.gain, sh ? 0 : 1); if (N.revSh) set(N.revSh.gain, sh ? 1 : 0); } set(N.drumRev.gain, 0.14 + (D.room || 0)); set(N.drumVibe.gain, drumVibeGain()); }
@@ -368,15 +371,15 @@ export function applyAudio(tc = 0.25) {
   if (!audioReady || !ARR) return;
   const t = actx.currentTime, A = ARR.amt, P = ARR.P, set = (prm, v) => prm.setTargetAtTime(v, t, tc);
   const warp = !!MAP.warp, LU = world().legacy ? null : MAP.lush, dFb = Math.max(0.2 + A.delay * 0.35, warp ? 0.45 : 0, LU && LU.delay ? LU.fb : 0);   // warp maps: the delay must be there to be bent
-  N._base = { delay: 0.1 + A.delay * 0.45, reverb: P.wet * ((!world().legacy && MAP.revAmt) || 1), gran: A.granular * 0.6, shim: A.shimmer * 0.45 };
+  N._base = { delay: (0.1 + A.delay * 0.45) * ((!world().legacy && MAP.dlyAmt) || 1), reverb: P.wet * ((!world().legacy && MAP.revAmt) || 1), gran: A.granular * 0.6 * ((!world().legacy && MAP.granAmt) || 1), shim: A.shimmer * 0.45 };
   set(N.melRev.gain, P.wet);
-  set(N.dlySend.gain, Math.max(0.1 + A.delay * 0.45, warp ? 0.32 : 0, LU ? LU.delay : 0)); N.dFbBase = dFb;
+  set(N.dlySend.gain, Math.max(0.1 + A.delay * 0.45, warp ? 0.32 : 0, LU ? LU.delay : 0) * ((!world().legacy && MAP.dlyAmt) || 1)); N.dFbBase = dFb;
   set(N.tremDepth.gain, A.tremolo * 0.6); set(N.trem.gain, 1 - A.tremolo * 0.3);
   const V = MAP.vibe;   // tape (vibe): wow and flutter even where the map's own effects have none
   set(N.vibDepth.gain, A.vibrato * 0.00016); { const tp = Math.max(V.tape, LU ? LU.tape : 0); set(N.wowDepth.gain, Math.max(A.wow * 0.0011, tp * 0.0008)); set(N.flutDepth.gain, Math.max(A.wow * 0.00004, tp * 0.00007)); }
-  set(N.granSend.gain, Math.max(A.granular * 0.6, V.grainfb ? 0.3 : 0, LU ? LU.gran * 0.6 : 0)); set(N.shimSend.gain, A.shimmer * 0.45); set(N.smearSend.gain, A.smear * 0.55 * ((!world().legacy && MAP.smearAmt) || 1));
+  set(N.granSend.gain, Math.max(A.granular * 0.6, V.grainfb ? 0.3 : 0, LU ? LU.gran * 0.6 : 0) * ((!world().legacy && MAP.granAmt) || 1)); set(N.shimSend.gain, A.shimmer * 0.45); set(N.smearSend.gain, A.smear * 0.55 * ((!world().legacy && MAP.smearAmt) || 1));
   set(N.thinWet.gain, A.thin * 2.2); set(N.thinDry.gain, 1 - A.thin * 0.65);
-  set(N.drumFilt.frequency, MAP.dr.busLP); set(N.drumTrim.gain, Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20));
+  set(N.drumFilt.frequency, MAP.dr.busLP); set(N.drumTrim.gain, kitTrim());
   N.drumShape.curve = driveCurve(MAP.dr.drive);
   for (const key in N.mods) {
     const m = ARR.mods.find(x => x.target === key);

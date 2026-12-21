@@ -237,13 +237,14 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
 // glass: up to 48) the count ran out and hits were dropped without a sound.
 let drumEnds = [];
 export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
-  const tn = tw ? (piece === 1 && MAP.snFix && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, dc = tw ? tw.dc : 1;   // v43: tuning and length for this section, set by the drawing
+  const tn = tw ? (piece === 1 && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, dc = tw ? tw.dc : 1;   // v43: tuning and length for this section, set by the drawing
   const now = actx.currentTime;
   drumEnds = drumEnds.filter(e => e > now);
   if (drumEnds.length > 40) return;
   const LEG = world().legacy, K2 = k2 != null && !LEG ? MAP.kit2 : null;   // v74: a hit of the map's second kit (k2: which of its lines)
   const D = K2 && K2.kind === 'micro' ? { ...MAP.dr, micro: K2.micro } : (!LEG && SND && SND.dr) || MAP.dr, kit = MAP.kit, DM = LEG ? null : MAP.dmix, out = gain(K2 ? K2.lvl || 1 : (((D.micro || D.r505) && !LEG) ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, LEG)) * (DM && DM.lvl ? DM.lvl[piece] : 1));   // (the trims were measured for the kit a micro map had before)
   if (DM && DM.lp && DM.lp[piece]) dzTo(out.connect(filt('lowpass', DM.lp[piece], 0.6)), N.fam.drums.inp); else dzTo(out, N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
+  if (N.drumDlyAmt && piece !== 1) out.connect(gain(N.drumDlyAmt * 0.9)).connect(N.drumDlyHit);   // v76 (243): every drum but the snare feeds the echo
   const src = [];
   let end = t + 0.3;
   const tone = (f0, f1, sw, dec, amp, type, dest) => {
@@ -472,6 +473,16 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
     lp.frequency.setValueAtTime(Math.min(hz * 10, 1500), t); lp.frequency.setTargetAtTime(hz * 1.5, t + 0.004, 0.065);
     for (const [ty, amp, dest] of [['sawtooth', 0.5, lp], ['square', 0.22, lp], ['sine', 0.9, g]]) { const o = osc(ty, hz); o.connect(gain(amp)).connect(dest); src.push(o); }
     lp.connect(g).connect(out);
+  } else if (B.kind === 'sub' && B.analog && !world().legacy) {
+    // v76 (map 041, bass.analog): a deep analog bass: two saws a little apart and a square an octave down through a
+    // four-pole low-pass that opens on the note and settles low, over a sine; held for the note, a short release
+    while (hz < 32) hz *= 2;
+    const g = gain(0), l1 = filt('lowpass', 200, 2), l2 = filt('lowpass', 200, 0.7), peak = vel * 0.17, rel = 0.1 + 0.25 * B.dec, top = Math.min(hz * 7, 900) * (0.75 + 0.5 * live.tone);
+    end = t + dur + rel * 4 + 0.05;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.012); g.gain.setTargetAtTime(peak * 0.72, t + 0.012, 0.3); g.gain.setTargetAtTime(0, t + dur, rel);
+    for (const l of [l1, l2]) { l.frequency.setValueAtTime(top, t); l.frequency.setTargetAtTime(hz * 2.4, t + 0.01, 0.2); }
+    for (const [ty, mul, cents, amp, dest] of [['sawtooth', 1, -7, 0.42, l1], ['sawtooth', 1, 7, 0.42, l1], ['square', 0.5, 0, 0.2, l1], ['sine', 1, 0, 0.8, g]]) { const o = osc(ty, hz * mul); o.detune.value = cents; o.connect(gain(amp)).connect(dest); src.push(o); }
+    l1.connect(l2).connect(g).connect(out);
   } else if (B.kind === 'sub') {
     while (hz < 36) hz *= 2; while (hz2 && hz2 < 36) hz2 *= 2;
     const rel = B.dec, g = gain(0), ws = softClip(B.drive), peak = vel * 0.13;   // set by measurement: a held sub at about the level of the kick's hits
@@ -506,6 +517,16 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
     m.connect(mg).connect(c.frequency); c.connect(g); o2.connect(gain(0.16)).connect(g); src.push(c, m, o2);
     if (hz2) for (const [o, mul] of [[c, 1], [m, 3.5], [o2, 2]]) o.frequency.setTargetAtTime(hz2 * mul, t + dur * 0.45, 0.02);
     g.connect(filt('lowpass', 2400, 0.5)).connect(out);
+  } else if (B.funk && !world().legacy) {
+    // v76 (map 841, bass.funk): a funky bass on the acid's line: a pulse and a saw over a sine, through a low-pass that
+    // snaps open and shut on every note (further on an accent: the quack); short notes, slides kept
+    const g = gain(0), peak = vel * 0.15 * (acc ? 1.25 : 1), lp = filt('lowpass', 300, acc ? 5.5 : 3.5), o1 = actx.createOscillator(), o2 = osc('sawtooth', hz), o3 = osc('sine', hz), on = Math.min(dur * 0.7, 0.22);
+    o1.setPeriodicWave(pulseWave(0.3)); o1.frequency.value = hz;
+    end = t + on + 0.25;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.003); g.gain.setTargetAtTime(peak * 0.6, t + 0.003, 0.07); g.gain.setTargetAtTime(0, t + on, 0.022);
+    lp.frequency.setValueAtTime(clamp(hz * (acc ? 18 : 11), 500, 4500) * (0.7 + 0.6 * live.tone), t); lp.frequency.setTargetAtTime(hz * 2.2, t + 0.003, acc ? 0.07 : 0.045);
+    if (hz2) for (const o of [o1, o2, o3]) o.frequency.setTargetAtTime(hz2, t + on * 0.5, 0.02);
+    o1.connect(gain(0.5)).connect(lp); o2.connect(gain(0.35)).connect(lp); o3.connect(gain(0.55)).connect(g); lp.connect(g).connect(out); src.push(o1, o2, o3);
   } else if (B.beep && !world().legacy) {
     // v74 (map 742, bass.beep): a soft beep on the acid's line: a gently folded triangle through a low-pass, a plain
     // envelope (no filter sweep, no resonance, no distortion); slides and accents as before
