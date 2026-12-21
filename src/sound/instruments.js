@@ -238,9 +238,12 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
     o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + sw);
     o.connect(env(t, 0.001, amp, dec)).connect(dest || out); src.push(o); end = Math.max(end, t + dec + 0.05);
   };
-  const nz = (dec, amp, type, freq, q, att, at, dest) => {
-    at = at ?? t; const b = noiseSrc();
-    b.connect(filt(type, freq, q ?? 0.8)).connect(env(at, att ?? 0.001, amp, dec)).connect(dest || out);
+  // shut: silent until its moment. Without it a burst that starts after t lets its noise through at full level until
+  // then, whatever the hit's loudness (env's gain is 1 before its first point). The older claps are left as they have
+  // always sounded (that leak is most of their sound, and their levels were set by ear with it); v73's sounds pass shut.
+  const nz = (dec, amp, type, freq, q, att, at, dest, shut) => {
+    at = at ?? t; const b = noiseSrc(), e = env(at, att ?? 0.001, amp, dec); if (shut && at > t) e.gain.setValueAtTime(0, t);
+    b.connect(filt(type, freq, q ?? 0.8)).connect(e).connect(dest || out);
     src.push(b); end = Math.max(end, at + (att ?? 0.001) + dec + 0.05);
   };
   const metal = (dec, amp, freq, dest) => {
@@ -307,9 +310,20 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
   } else if (piece === 1 && D.snare.rimSn && !world().legacy) {
     // v72 (maps 348, 236, snare.rimSn): a rim click in place of the snare (a square pip through a narrow band, a tick on
     // its front), and on about a third of hits a very light clap over it (three faint bursts)
-    const f = pcHz(rt + 7, 700), bp = filt('bandpass', 1750 * tn, 5); bp.connect(out);
-    tone(f, f, 0.001, 0.035, v * 0.75, 'square', bp); nz(0.003, v * 0.3, 'highpass', 3200, 0.7, 0.0003); tone(f * 0.5, f * 0.5, 0.001, 0.02, v * 0.12, 'triangle');
-    if (hashFrac(MAP.n, ix, 0x5e62) < 0.34) { const lp = filt('lowpass', 4200, 0.6); lp.connect(out); for (let i = 0; i < 3; i++) nz(i < 2 ? 0.009 : 0.07, v * 0.09, 'bandpass', 1500, 1.1, 0.001, t + i * 0.011, lp); }
+    // v73: the rim 2 dB down and darker (a lower band, a low-pass over rim and clap). The clap layer had been letting
+    // noise through at full level before its second and third bursts (see nz): that was the loud part. Now it is truly light.
+    const top = filt('lowpass', 2800, 0.6); top.connect(out);
+    const f = pcHz(rt + 7, 700), bp = filt('bandpass', 1350 * tn, 4); bp.connect(top);
+    tone(f, f, 0.001, 0.035, v * 0.6, 'square', bp); nz(0.003, v * 0.12, 'highpass', 2400, 0.7, 0.0003, t, top); tone(f * 0.5, f * 0.5, 0.001, 0.02, v * 0.1, 'triangle', top);
+    if (hashFrac(MAP.n, ix, 0x5e62) < 0.34) for (let i = 0; i < 3; i++) nz(i < 2 ? 0.009 : 0.07, v * 0.1, 'bandpass', 1150, 1.1, 0.001, t + i * 0.011, top, true);
+  } else if (piece === 1 && D.snare.flam && !world().legacy) {
+    // v73 (snare.flam): claps with a flam, after the Roland boxes. Bursts of band-passed noise, the last one the tail;
+    // the spacing breathes a little from hit to hit (seeded by where the hit falls)
+    const P = { 808: { f: 1100, q: 1.7, gaps: [0, 0.011, 0.022, 0.033], b: 0.009, tail: 0.17, lp: 5000, top: 0 }, 909: { f: 1750, q: 1.1, gaps: [0, 0.009, 0.018, 0.028], b: 0.007, tail: 0.1, lp: 8500, top: 0.35 },
+      wide: { f: 1300, q: 1.3, gaps: [0, 0.016, 0.035, 0.058], b: 0.012, tail: 0.2, lp: 6000, top: 0.1 }, double: { f: 1500, q: 1.2, gaps: [0, 0.008, 0.042, 0.05], b: 0.008, tail: 0.13, lp: 7000, top: 0.2 } }[D.snare.flam];
+    const j = 0.9 + 0.25 * hashFrac(MAP.n, ix, 0x5e63), lp = filt('lowpass', P.lp, 0.6), last = P.gaps.length - 1; lp.connect(out);   // (levels set by measurement, to sit where the older claps do)
+    P.gaps.forEach((gp, i) => nz(i === last ? P.tail * dc : P.b, v * (i === last ? 4.4 : 3.6), 'bandpass', P.f * tn, P.q, 0.001, t + gp * j, lp, true));
+    if (P.top) nz(P.tail * 0.5 * dc, v * 1.8 * P.top, 'highpass', 5000, 0.7, 0.001, t + P.gaps[last] * j, lp, true);
   } else if (piece === 1) {
     // Snare world: tonal or noisy, snappy or beefy, rim-like or clap-like, clean or dusty
     let dest = out;
@@ -401,6 +415,16 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
       o.connect(a).connect(thru ? g : lp); src.push(o);
     }
     lp.connect(g).connect(out);
+  } else if (B.bell && !world().legacy) {
+    // v73 (map 406, bass.bell): a mellow bell on the acid's line: a sine with a soft FM strike that dies at once, a quiet
+    // octave over it, a gentle low-pass; it rings on a little past the note
+    const d = 0.22 + 0.5 * B.dec, g = gain(0), peak = vel * 0.11 * (acc ? 1.2 : 1), c = osc('sine', hz), m = osc('sine', hz * 3.5), mg = gain(0), o2 = osc('sine', hz * 2);
+    end = t + Math.max(dur, 0.08) + d * 3.5;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.setTargetAtTime(0, t + 0.004, d);
+    mg.gain.setValueAtTime(hz * 0.8 * (acc ? 1.4 : 1), t); mg.gain.setTargetAtTime(hz * 0.04, t, 0.09);
+    m.connect(mg).connect(c.frequency); c.connect(g); o2.connect(gain(0.16)).connect(g); src.push(c, m, o2);
+    if (hz2) for (const [o, mul] of [[c, 1], [m, 3.5], [o2, 2]]) o.frequency.setTargetAtTime(hz2 * mul, t + dur * 0.45, 0.02);
+    g.connect(filt('lowpass', 2400, 0.5)).connect(out);
   } else {
     // v43: acid only in the lines it plays. The source is one of seven (saw, square, triangle, narrow pulse, folded
     // sine, FM, two saws apart), the filter one of four, and the envelope can open instead of close (MAP.bass.pal).
@@ -417,7 +441,7 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
     else if (kind === 'dual') { add(osc('sawtooth', hz), 1, 0.6); add(osc('sawtooth', hz), 1, 0.6).detune.value = P.spread; }
     else add(osc(kind, hz), 1, kind === 'triangle' ? 1.3 : 1);
     const band = P.filt === 'bandpass', hpf = P.filt === 'highpass';
-    const lp = filt(P.filt, 300, P.filt === 'notch' ? 2 : band ? Math.min(B.res, 4) : hpf ? Math.min(B.res, 7) : B.res), lp2 = P.poles > 1 ? filt(P.filt === 'notch' ? 'lowpass' : P.filt, 300, 0.7) : null, g = gain(0), ws = softClip(B.drive), post = gain(0.453 * (band ? 1.6 : hpf ? 0.8 : 1) * (kind === 'fold' ? 0.75 : kind === 'triangle' || kind === 'fm' ? 1.2 : 1) * (P.dist ? 0.8 * (1 - 0.5 * P.dist) : 1));   // far quieter than v42; evened out by measurement; v56: every acid line 2 dB up (0.36 before)
+    const lp = filt(P.filt, 300, P.filt === 'notch' ? 2 : band ? Math.min(B.res, P.bq || 4) : hpf ? Math.min(B.res, 7) : B.res), lp2 = P.poles > 1 ? filt(P.filt === 'notch' ? 'lowpass' : P.filt, 300, 0.7) : null, g = gain(0), ws = softClip(B.drive), post = gain(0.453 * (band ? 1.6 : hpf ? 0.8 : 1) * (kind === 'fold' ? 0.75 : kind === 'triangle' || kind === 'fm' ? 1.2 : 1) * (P.dist ? 0.8 * (1 - 0.5 * P.dist) : 1));   // far quieter than v42; evened out by measurement; v56: every acid line 2 dB up (0.36 before)
     const peak = vel * (kind === 'square' ? 0.15 : 0.18);
     // low-pass and notch rest where the Tone knob puts them; a band-pass or high-pass has to stay near the note or nothing gets through
     const rest = clamp((band ? hz * (1 + P.base * (0.5 + 1.5 * live.tone)) : hpf ? hz * 0.35 * P.base : 160 * Math.pow(18, live.tone * 0.9) * P.base) * Math.pow(2, (mv ? mv.c : 0) * (band || hpf ? 0.8 : 1.5)), 50, 9000);

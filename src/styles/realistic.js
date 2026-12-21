@@ -29,9 +29,11 @@ liquidMetal.swatchFor = c => `radial-gradient(circle at 36% 32%, ${tint(c, 0.9)}
 creams[0].label = 'Cream'; creams[0].tintOps = c => cream(c)(); creams[0].swatchFor = c => ball(c, tint(c, 0.4), shade(c, 0.3));
 softCloud.label = 'Cloud'; softCloud.tintOps = cloudT;
 softCloud.swatchFor = c => {
-  // v51: what it draws: a line of puffs, each lit from the upper left
-  const puff = (x, y, r) => `radial-gradient(circle at ${x - r * 0.3}% ${y - r * 0.35}%, ${tint(c, 0.6)} 0, ${tint(c, 0.25)} ${r * 0.45}%, transparent ${r * 0.8}%), radial-gradient(circle at ${x}% ${y}%, ${c} 0 ${r * 0.55}%, ${shade(c, 0.22)} ${r * 0.85}%, ${shade(c, 0.5)} ${r}%, transparent ${r + 1.5}%)`;
-  return [[80, 40, 15], [62, 54, 19], [42, 44, 21], [23, 58, 16]].map(p => puff(...p)).join(', ');
+  // v73: one round puff: a lit disc with small puffs all round its edge, the ones on the far side in shadow
+  const body = `radial-gradient(ellipse 24% 24% at 41% 39%, ${tint(c, 0.65)} 0, ${rgba(tint(c, 0.3), 0)} 100%), radial-gradient(ellipse 37% 37% at 50% 50%, ${tint(c, 0.12)} 0 55%, ${c} 96%, transparent 100%)`;
+  const edge = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * Math.PI * 2 + 0.3, x = 50 + 31 * Math.cos(a), y = 50 + 31 * Math.sin(a), far = (Math.cos(a) + Math.sin(a)) / 1.42 > 0.2, r = i % 2 ? 12 : 15;
+    return `radial-gradient(ellipse ${r}% ${r}% at ${x.toFixed(1)}% ${y.toFixed(1)}%, ${far ? shade(c, 0.2) : tint(c, 0.3)} 0 45%, ${far ? shade(c, 0.5) : shade(c, 0.1)} 94%, transparent 100%)`; });
+  return [body, ...edge].join(', ');
 };
 slimeMat.label = 'Slime'; slimeMat.tintOps = slimeT;
 slimeMat.swatchFor = c => `radial-gradient(circle at 62% 64%, ${tint(c, 0.5)} 0 10%, transparent 12%), radial-gradient(circle at 34% 30%, #fff 0 8%, transparent 10%), radial-gradient(circle at 50% 50%, ${tint(c, 0.3)} 0 30%, ${c} 50%, ${shade(c, 0.6)} 90%)`;

@@ -117,7 +117,7 @@ export function playEvent(lane, ev, S) {
   try { play(lane, ev, S); } finally { useBeat(null); setStrict(false); setCut(null); setDz(null); }
 }
 // v64: as a borrowed chord arrives or leaves, the wet returns (reverb, echoes, granular, shimmer, smear, copies) dip to
-// nothing and come back over about a beat and a half, so the old scale's tails do not ring over the new one
+// nothing and come back slowly (most of the way in three or four beats), so the old scale's tails do not ring over the new one
 let cdDone = -1, cdLast = 0;
 export function scheduleChordDuck(B0, B1) {
   if (B0 < cdLast) cdDone = -1;
@@ -132,7 +132,7 @@ export function scheduleChordDuck(B0, B1) {
     if (!a || !b || (a.sc || null) === (b.sc || null)) continue;
     const t = secAt(k * span) + pausedTotal - audioOffset, g = N.wetDuck.gain;
     if (t < actx.currentTime + 0.04) continue;
-    g.setValueAtTime(1, t - 0.035); g.linearRampToValueAtTime(0, t - 0.005); g.setValueAtTime(0, t + 0.25 * bs); g.setTargetAtTime(1, t + 0.25 * bs, 0.45 * bs);
+    g.setValueAtTime(1, t - 0.035); g.linearRampToValueAtTime(0, t - 0.005); g.setValueAtTime(0, t + 0.25 * bs); g.setTargetAtTime(1, t + 0.25 * bs, Math.min(1.5, 0.3 * span) * bs);   // v73: back over about three times as long (was 0.45 of a beat)
   }
 }
 function play(lane, ev, S) {

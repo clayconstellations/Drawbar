@@ -724,6 +724,7 @@ html.neu #swatches:not(.grid9) .sw[aria-pressed="true"], html.neu #fxSwatches .s
 html.neu #swatches:not(.grid9) .sw[aria-pressed="true"]::before, html.neu #fxSwatches .sw[aria-pressed="true"]::before{box-shadow:inset 2px 2px 4px var(--lo), inset -2px -2px 4px var(--hi)}
 html.neu #swatches:not(.grid9) .sw[aria-pressed="true"]::after, html.neu #fxSwatches .sw[aria-pressed="true"]::after{filter:drop-shadow(0 0 4px var(--ink))}
 html.neu #swatches:not(.grid9) .sw:not([aria-pressed="true"])::after, html.neu #fxSwatches .sw:not([aria-pressed="true"])::after{opacity:.5; filter:grayscale(.75)}
+html.neu #matGroup.plainkeys .sw:not([aria-pressed="true"])::after{opacity:1; filter:none}
 html.neu #matGroup.solo .sw::before{display:none} html.neu #matGroup.solo .sw::after{opacity:1 !important; filter:none !important}
 html.neu #matGroup.solo #swatches{box-shadow:none} html.neu #matGroup.solo .sw{box-shadow:none}
 html.neu .drawrow .sizedot, html.neu .drawrow .sizedot.dragging{background:var(--bg); border-radius:12px; box-shadow:var(--dn)}

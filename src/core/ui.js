@@ -123,6 +123,7 @@ export function syncUI() {
   for (const t of TOOLS) $('tool-' + t.id).hidden = !w.tools.includes(t.id);
   $('tools').classList.toggle('many', w.tools.filter(x => x !== 'erase').length > 4);
   $('matGroup').classList.toggle('off', w.matIdx.length < 2 && !MATS[w.matIdx[0]].tube);   // (Tube: the one swatch shows what the knobs give)
+  $('matGroup').classList.toggle('plainkeys', w.id === 'glitch');
   $('matGroup').classList.toggle('solo', !!MATS[w.matIdx[0]].tube);   // one brush: nothing to pick (the row keeps its place)
   // v63: outside Glitch the two brush rows have room to spare, so what is the style's own is larger there: the brushes
   // (one box over both rows), or Paste's three knobs under a thin tube. The rows keep their heights: nothing else moves.
@@ -160,7 +161,7 @@ export function syncUI() {
     field.set(ui.tint);
   }
   // Brushes show in the tab's own order (w.mats), whatever their place in MATS
-  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(ui.color === i)); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined) : M.swatch); if (M.barFor) b.style.setProperty('--bar', M.barFor(ui.tint, optsFor('tube'))); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
+  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(ui.color === i)); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(w.id === 'glitch' && ui.color !== i ? '#8c91a8' /* v73: a Glitch brush not in hand is a plain grey key, like a tool not in hand */ : M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined) : M.swatch); if (M.barFor) b.style.setProperty('--bar', M.barFor(ui.tint, optsFor('tube'))); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
   // The accent follows the colour in hand, unless that is too dark to see on the dark panel
   document.documentElement.style.setProperty('--ink', accent());
   if (!anim) mapInput.value = String(score.map).padStart(3, '0');

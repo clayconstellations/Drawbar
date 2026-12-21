@@ -413,7 +413,7 @@ function gen(n) {
   if (n === 828) { out.ksx = true; out.hx = busyHats; out.swell = { ...out.swell, every: 2, count: 2 }; out.swells = three(); }
   if (n === 78) out.chords = { ...chords, borrow: [0.25, 0.5] };   // a chord progression, with borrowed chords
   // micro: a micro kit (clicks, sine pips, slivers of noise: drumHit), clean and dry. 931 also loses its acid line.
-  if ([931, 725, 483].includes(n)) { out.dr = { ...out.dr, micro: { zap: 2400 + 350 * (hash32(n, 0x5e57) % 6) }, drive: 0, busLP: 15000, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } }; out.dfx = { ...out.dfx, room: 0 }; }
+  if ([931, 725, 483, /* v73 */ 886, 867].includes(n)) { out.dr = { ...out.dr, micro: { zap: 2400 + 350 * (hash32(n, 0x5e57) % 6) }, drive: 0, busLP: 15000, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } }; out.dfx = { ...out.dfx, room: 0 }; }
   if (n === 931) { out.bass = null; out.bass2 = null; out.lean = false; }
   if (n === 922) dl(0.75, 0.56, 1, 1);   // kick 2.5 dB and snare 5 dB down
   // ----- v64. One-map changes asked for by the owner.
@@ -517,6 +517,38 @@ function gen(n) {
   if (n === 15) out.norep = 4;
   // 757: a less resonant acid (was 9.6)
   if (n === 757) out.bass = { ...out.bass, res: 4.2 };
+  // ----- v73. One-map changes asked for by the owner.
+  // 449: drums 2.5 dB down (measured: its drums sit 2.7 dB over the middle of all maps, its synths 0.8 dB over)
+  if (n === 449) dl(0.75, 0.75, 0.75, 0.75);
+  // 526: a darker snare (one burst, lower band, little rim, a low-pass on it); two vibe chains that differ: bell and
+  // stroke wave are stuttered and scattered into grains (chain 1), the pluck goes through a deep phaser with an octave-down copy (chain 2)
+  if (n === 526) { out.dr = { ...out.dr, snare: { ...out.dr.snare, claps: 1, rim: 0.2, nFreq: 1700, tone: 0.45, snap: 0.2, nDec: 0.12 } }; out.dmix = { ...out.dmix, lp: [0, 2600, 0, 0] };
+    const V = out.vibe; out.vibe = { ...V, targets: ['bell', 'wave'], texture: 0.35, glitch: { p: 0.26, slice: 0.125, len: 1 } };
+    out.vibe2 = { targets: ['pluck'], phaser: 0.7, phRate: V.phRate, phBase: V.phBase || 700, harm: { up: 0, down: 0.3 } }; }
+  // 544: wow and flutter on each synth's own pitch (its tone bus already had the shared wow at 0.97, which is slight)
+  if (n === 544) for (const v of [...out.voices, 'pad']) vm(v, { wob: 0.85 });
+  // 450, 887, 705, 867: a chord progression with borrowed chords, and nothing in the upper octave (bell, glass, wood and the chord part an octave down)
+  if ([450, 887, 705, 867].includes(n)) { out.chords = { ...chords, oct: 0, borrow: [0.25, 0.5] }; out.instOct = { ...out.instOct, bell: 0, glass: 0, wood: 0 }; }
+  // 886, 867: the micro kit (set with the others above); their synths 3 dB down, as in the other micro maps
+  if (n === 886 || n === 867) tn(0.71);
+  // 757: a wider band-pass on its acid (Q 1.4, was 4)
+  if (n === 757) out.bass = { ...out.bass, pal: { ...out.bass.pal, bq: 1.4 } };
+  // 406: a mellow bell plays the acid's line (bass.bell, bassVoice): same notes, accents and slides; no filter, no distortion
+  if (n === 406) { out.bass = { ...out.bass, bell: true, lvl: 1 }; out.lean = false; }
+  // 407: the acid and the other synths take turns
+  if (n === 407) out.solo = { slots: [4, 8] };
+  // 984: acid 3 dB up
+  if (n === 984) out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * 1.41 };
+  // 290: a second vibe chain, slight: wood and stroke wave through a shallow slow phaser with a faint octave-up copy (the bell keeps chain 1)
+  if (n === 290) { const V = out.vibe; out.vibe2 = { targets: ['wood', 'wave'], phaser: 0.22, phRate: V.phRate * 0.6, phBase: 900, harm: { up: 0.1, down: 0 } }; }
+  // 908: its swell (a reverb throw, squeezed) 4.5 dB down and squeezed less: the squeeze brought busy moments up
+  if (n === 908) out.swell = { ...out.swell, lvl: out.swell.lvl * 0.6, ott: 0.25 };
+  // 717: synths 2 dB down (its swell is a reverb throw fed by them, so it follows)
+  if (n === 717) tn(0.794);
+  // Claps with a flam, after the Roland boxes (snare.flam, drumHit), two maps each: '808' (dark, three quick bursts
+  // and a long tail), '909' (bright and tight), 'wide' (four bursts spread over 60 ms), 'double' (two claps 40 ms apart)
+  { const FL = { 143: '808', 225: '808', 265: '909', 275: '909', 173: 'wide', 297: 'wide', 182: 'double', 53: 'double' };
+    if (FL[n]) out.dr = { ...out.dr, snare: { ...out.dr.snare, flam: FL[n] } }; }
   // Dissolve (v69): what a dissolving mark does to its notes, one of five per map: fade, low-pass away, high-pass away,
   // notes dropping out, the dry sound leaving while reverb and echo stay
   out.dz = hash32(n, 0x5e5d) % 5;
@@ -556,7 +588,7 @@ const ACID_T = {5: -3, 7: 2.5, 8: 1.5, 13: 3, 14: -3, 23: 4, 28: 2, 31: -1, 36: 
 // v72: the tempos the dice may give a map. Acid maps: never under 85, mostly over 105, most of all over 120
 // (per tempo: 85 to 104 one part, 105 to 120 four parts, 121 to 149 six parts). Other maps: 62 to 149, all alike.
 export function tempoPool(n, from) {
-  const acid = (() => { const b = makeMap(n).bass; return !!b && b.kind === 'acid'; })(), ok = [];
+  const acid = (() => { const b = makeMap(n).bass; return !!b && b.kind === 'acid' && !b.bell; })(), ok = [];
   for (let b = acid ? 85 : 62; b <= 149; b++) if (from == null || Math.abs(b - from) > 10) for (let k = acid ? (b > 120 ? 6 : b >= 105 ? 4 : 1) : 1; k > 0; k--) ok.push(b);
   return ok;
 }
@@ -578,7 +610,7 @@ export function useMap(n) { MAP = makeMap(n); }
 // are half as likely as the others (v57); a map with an acid line leans to Minor and Hirajoshi, then Phrygian,
 // Harmonic minor and Whole tone; 191, 924 and 280 never get Major, Lydian or Major pentatonic.
 export function scalePool(n) {
-  const m = makeMap(n), acid = m.bass && m.bass.kind === 'acid';
+  const m = makeMap(n), acid = m.bass && m.bass.kind === 'acid' && !m.bass.bell;
   const pool = acid ? [1, 1, 1, 1, 9, 9, 9, 9, 3, 3, 6, 6, 10, 10, 0, 4, 7, 8] : [0, 0, 1, 1, 3, 3, 4, 4, 6, 6, 7, 8, 9, 10];
   return [191, 924, 280].includes(n) ? pool.filter(x => x !== 0 && x !== 4 && x !== 7) : pool;
 }
