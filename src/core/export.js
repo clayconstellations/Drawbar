@@ -6,6 +6,7 @@ import { cv } from '../render/compose.js';
 import { LANES } from '../sound/arranger.js';
 import { actx } from '../sound/graph.js';
 import { N } from '../sound/nodes.js';
+import { bb } from '../sound/maps.js';
 
 export let downloadsCap, downloadsReady;
 export async function saveFile(name, blob) {
@@ -37,7 +38,7 @@ export function cycleInfo() {
       if (l > 4 * 256) return null;
     }
   }
-  const beats = l / 4, bars = Math.ceil(beats / 4), secs = bars * 240 / score.tempo;
+  const beats = l / 4, bars = Math.ceil(beats / bb() - 1e-6), secs = bars * bb() * 60 / score.tempo;
   return secs > 600 ? null : { bars, secs };
 }
 export const exState = { kind: 'video', len: '60' };
@@ -94,7 +95,7 @@ export async function startRecording(kind, len) {
     saveFile(fileBase() + (kind === 'audio' ? '-sound' : '') + '.' + ext, blob);
   };
   // A full cycle starts on the next bar line so the file loops cleanly
-  const startIn = ci ? Math.max(0.02, secAt(Math.ceil(beatAt(sessionNow()) / 4) * 4) - sessionNow()) : 0;
+  const startIn = ci ? Math.max(0.02, secAt(Math.ceil(beatAt(sessionNow()) / bb()) * bb()) - sessionNow()) : 0;
   setTimeout(() => {
     if (!rec) return;
     mr.start(500); rec.t0 = performance.now();

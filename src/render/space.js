@@ -3,7 +3,7 @@
 import { TAU, mulberry32, hash32 } from '../core/math.js';
 import { hexRgb } from '../core/color.js';
 import { forCopies, fs } from '../canvas/index.js';
-import { second } from '../styles/space.js';
+import { second, near as hueNear, pale } from '../styles/space.js';
 
 const SZ = 128, sprites = new Map();
 function make(key, paint) {
@@ -83,6 +83,18 @@ const planet = (color, kind = 0, v = 0) => make('planet' + color + kind + v, g =
   g.globalCompositeOperation = 'destination-over';
   rg(g, c, c, SZ * 0.5, [[0, rgba(color, 0.2)], [0.56, rgba(color, 0.14)], [0.72, rgba(color, 0.05)], [1, rgba(color, 0)]]);   // haze, behind the disc
 });
+// v74: a lump of rock: an uneven outline, lit from the upper left like the planets, with a pit or two. Four shapes.
+const rock = (color, v) => make('rock' + color + v, g => {
+  const c = SZ / 2, r = mulberry32(hash32(v, 313)), n = 9 + Math.floor(r() * 4), R = SZ * 0.4, sq = 0.6 + 0.4 * r(), tl = r() * TAU;
+  g.translate(c, c); g.rotate(tl); g.scale(1, sq); g.beginPath();
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, d = R * (0.62 + 0.38 * r()); i ? g.lineTo(Math.cos(a) * d, Math.sin(a) * d) : g.moveTo(Math.cos(a) * d, Math.sin(a) * d); }
+  g.closePath(); g.setTransform(1, 0, 0, 1, 0, 0); g.save(); g.clip();
+  g.fillStyle = color; g.fillRect(0, 0, SZ, SZ);
+  for (let i = 0; i < 4; i++) { const x = c + (r() - 0.5) * R * 1.3, y = c + (r() - 0.5) * R * 1.3, rad = R * (0.08 + 0.14 * r()); g.fillStyle = 'rgba(8,8,18,0.4)'; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill(); }
+  const sh = g.createRadialGradient(c - R * 0.6, c - R * 0.65, 0, c - R * 0.6, c - R * 0.65, R * 2);
+  [[0, 'rgba(255,250,240,0.45)'], [0.2, 'rgba(255,250,240,0.05)'], [0.45, 'rgba(10,10,24,0.4)'], [0.75, 'rgba(8,8,18,0.92)']].forEach(([o, col]) => sh.addColorStop(o, col));
+  g.fillStyle = sh; g.fillRect(0, 0, SZ, SZ); g.restore();
+});
 // A point of light
 const dot = color => make('dot' + color, g => rg(g, SZ / 2, SZ / 2, SZ / 2, [[0, '#ffffff'], [0.12, rgba(color, 0.95)], [0.4, rgba(color, 0.25)], [1, rgba(color, 0)]]));
 // A bright star with diffraction spikes (4 like Hubble, or 6 with two short ones like Webb)
@@ -122,11 +134,12 @@ const PLANETS = ['#d9a066', '#8fb7e8', '#c9785a', '#b7a6d9', '#9ad0b0'];
 export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
   let rr = mulberry32(hash32(id, 808)), rr2 = mulberry32(hash32(id, 809));
   const r = () => rr(), r2 = () => rr2();
-  const st = [], tw = [], dr = [], up = [], K = tint && M.space.kind === 'nebula' ? { ...M.space, a: tint.toLowerCase(), b: second(M.space, tint) } : M.space, path = new Path2D();
+  const st = [], tw = [], dr = [], up = [], K = tint && M.space.kind === 'nebula' ? { ...M.space, a: tint.toLowerCase(), b: second(M.space, tint) } : tint && M.space.tinted ? { ...M.space, a: pale(tint), b: tint.toLowerCase() } : M.space, path = new Path2D();
+  const TC = (tint || M.space.a).toLowerCase();   // v74: the colour the Planets brush works round
   // A planet: upright (see drawUpright), laid over, sized so its disc is r across
   const addPlanet = (x, y, rad) => { const q = Math.floor(r() * PLANETS.length * 6); up.push([planet(PLANETS[q % PLANETS.length], Math.floor(q / PLANETS.length) % 3, q % 2), x, y, rad / 0.6, 0.94, true]); };
   // Star brushes keep to the line you draw (v25): no wandering, no thin patches, a short scatter
-  const tight = K.kind === 'stars';   // r2: seeds for v25's additions, so older parts stay as they were
+  const tight = K.kind === 'stars' || K.kind === 'worlds';   // r2: seeds for v25's additions, so older parts stay as they were
   const around = (x, y, d) => { const a = r() * TAU, k = d * Math.sqrt(r()); return [x + Math.cos(a) * k, y + Math.sin(a) * k]; };
   // Far scatter: most land near, a few very far (reach = how many R out the farthest go); returns [x, y, 0..1 distance]
   const far = (x, y, R, reach) => { const a = r() * TAU, u = Math.pow(r(), 1.7), d = R * (0.2 + reach * u); return [x + Math.cos(a) * d, y + Math.sin(a) * d, u]; };
@@ -137,6 +150,7 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
     if (r() < 0.03) { const [px, py] = far(x, y, R, tight ? 1.4 : 3.5); st.push([galaxy('#a9c4ff', Math.floor(r() * 3)), px, py, R * (0.2 + 0.25 * r()), r() * TAU, 0.5 + 0.4 * r()]); }
   };
   const near = (x, y, Rs) => { const a = r() * TAU, d = Rs * Math.sqrt(r()); return [x + Math.cos(a) * d, y + Math.sin(a) * d]; };   // v63: spread evenly over the disc (they crowded the middle, so the band read as thinner than the brush)
+  let one = false;
   const knot = (x, y, R, ang = 0, Rs = R) => {
     if (K.kind === 'nebula') {
       { r2(); r2(); r2(); r2(); r2(); }   // (seeds once spent on v25's filaments, removed in v27: kept so drift stays as it was)
@@ -154,6 +168,17 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
       st.length = k0[0]; tw.length = k0[1]; up.length = k0[2];
     } else if (K.kind === 'dust') {
       st.push([dust(st.length % 3), ...around(x, y, R * 0.4), R * (0.7 + 0.6 * r()), r() * TAU, 0.9, true]);
+    } else if (K.kind === 'worlds') {
+      // v74: planets, moons, asteroids and debris. Each takes a shade of its own near the colour in hand. Planets are
+      // mostly a fraction of the brush's width; about one in eight is as wide as the brush. Rs: half the brush's width.
+      Rs *= 0.5;   // the star brushes' band is twice the brush's width; here Rs is half the width of the line itself
+      const world = (x, y, rad) => { const col = hueNear(TC, r(), r()), q = Math.floor(r() * 6); up.push([planet(col, q % 3, q >> 1 & 1), x, y, rad / 0.6, 0.96, true]); };
+      for (let k = 0, n = 3 + Math.floor(r() * 6); k < n; k++) { const [px, py] = near(x, y, Rs); up.push([rock(hueNear(TC, r(), r(), 0.3), Math.floor(r() * 4)), px, py, Rs * (0.012 + 0.03 * r() * r()), 0.5 + 0.45 * r(), true]); }   // debris
+      for (let k = 0, n = Math.floor(r() * 3.2); k < n; k++) { const [px, py] = near(x, y, Rs * 0.95); up.push([rock(hueNear(TC, r(), r(), 0.4), Math.floor(r() * 4)), px, py, Rs * (0.05 + 0.1 * r() * r()), 0.95, true]); }   // asteroids
+      if (r() < 0.34) { const [px, py] = near(x, y, Rs * 0.85); world(px, py, Rs * (0.05 + 0.08 * r())); }   // a moon
+      const u = r();
+      if (one || u < 0.035) { world(x, y, Rs * (one ? 0.7 + 0.3 * r() : 0.86 + 0.14 * r())); one = false; }
+      else if (u < 0.27) { const rad = Rs * (0.14 + 0.36 * r() * r()), [px, py] = near(x, y, Math.max(0, Rs - rad)); world(px, py, rad); }
     } else if (K.kind === 'stars') {
       // Stars stay inside the brush's own width (Rs), whatever the brush size; only their sizes follow R
       for (let k = 0, n = 4 + Math.floor(r() * r() * 14); k < n; k++) { const [px, py] = near(x, y, Rs); st.push([dot(r() < 0.7 ? K.a : K.b), px, py, R * (0.02 + 0.09 * r() * r()), 0, 0.3 + 0.7 * r() * r()]); }
@@ -166,7 +191,8 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
       const R = b.r * 4;
       path.moveTo(b.x + b.r, b.y); path.arc(b.x, b.y, b.r, 0, TAU);
       if (bi % 2 && beads.length > 2) continue;   // every other bead: big stamps overlap otherwise
-      if (K.kind === 'stars') { bright(b.x, b.y, R * (0.3 + 0.48 * r() * r()), r() < 0.6 ? K.a : K.b); for (let k = 0; k < 3; k++) tiny(b.x, b.y, R, K.a, 2.5); }
+      if (K.kind === 'worlds') { one = true; knot(b.x, b.y, R, 0, b.r * 2); }   // v74: a tap is one planet the size of the dot
+      else if (K.kind === 'stars') { bright(b.x, b.y, R * (0.3 + 0.48 * r() * r()), r() < 0.6 ? K.a : K.b); for (let k = 0; k < 3; k++) tiny(b.x, b.y, R, K.a, 2.5); }
       else if (K.kind === 'galaxy') st.push([galaxy(K.a, st.length % 3), b.x, b.y, R * (0.8 + 0.4 * r()), r() * TAU, 1]);
       else knot(b.x, b.y, R * 0.8);
     }
@@ -176,6 +202,7 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
     const p1 = r() * TAU, p2 = r() * TAU, p3 = r() * TAU, f1 = 1 / (R0 * (2.5 + 2 * r())), f2 = 1 / (R0 * (0.9 + 0.8 * r())), f3 = 1 / (R0 * (3 + 3 * r()));
     // Knots sit on a fixed grid along the original line, a third of a cloud's radius apart, each seeded by its place
     const step = R0 * 0.34;
+    one = K.kind === 'worlds' && !L0 && L[n - 1] < step * 1.5;   // a tap with the Planets brush is one planet
     let gap = 0, kNext = Math.ceil((L0 - 1e-6) / step);
     for (let i = 0; i < n; i++) {
       path.moveTo(xs[i] + w[i], ys[i]); path.arc(xs[i], ys[i], Math.max(w[i], 1e-4), 0, TAU);

@@ -2,7 +2,7 @@
 import { mod, clamp } from '../core/math.js';
 import { score, ui } from '../core/state.js';
 import { LINE, brushSize } from '../core/tools.js';
-import { MAP } from '../sound/maps.js';
+import { MAP, bb } from '../sound/maps.js';
 import * as free from './free.js';
 import * as kaleido from './kaleido.js';
 import * as tiles from './tiles.js';
@@ -20,7 +20,7 @@ export const MODES = [
 export const tiled = () => score.mode === 'tiles';
 export function cellDims() { if (!tiled()) return null; const g = tileGeo(); return [g.CW, g.CH]; }
 export const cycleBars = () => score.mode === 'kaleido' ? 6 : tiled() ? 2 : 1;
-export const cycleBeats = () => 4 * cycleBars();
+export const cycleBeats = () => bb() * cycleBars();   // v74: a bar is as long as the map's time signature makes it
 export const mirrored = () => score.mode === 'free' ? score.fmirror : score.mirror;
 // Pitch reader: how high a point sits, 0-1
 export function rawH(x, y) {

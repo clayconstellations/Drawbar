@@ -24,7 +24,7 @@ export const secAt = B => tempo.aS + (B - tempo.aB) * 60 / tempo.bpm;
 export function setBpm(b) { const S = playing ? Math.max(lastEnd, sessionNow()) : sessionNow(); tempo.aB = beatAt(S); tempo.aS = S; tempo.bpm = b; }
 // v64: the kaleidoscope can hold still (krot), tiles can turn (trot, tileRot) and stop sliding (tslide). None of the
 // three changes the music: the reading of the kaleidoscope and of the tiles goes on as if they moved.
-export const rotAt = B => (score.mode === 'kaleido' && score.krot !== false) || (score.mode === 'free' && score.frot) ? TAU * B / 24 : 0;
+export const rotAt = B => (score.mode === 'kaleido' && score.krot !== false) || (score.mode === 'free' && score.frot) ? TAU * B / (score.mode === 'kaleido' ? cycleBeats() : 24) : 0;   // v74: the kaleidoscope turns once per six bars, whatever the bar's length
 export const tileRot = B => score.mode === 'tiles' && score.trot ? TAU * B / 24 : 0;
 export function scrollAt(B) { const cd = cellDims(); return cd && score.tslide !== false ? mod(cd[1] * B / cycleBeats(), cd[1]) : 0; }
 // Sound starts on the first touch (browser autoplay rules)

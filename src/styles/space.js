@@ -30,3 +30,20 @@ export const spaceMats = [
 // Stars is stars only; Gold stars also brings the odd planet (v28)
 spaceMats[5].space.planets = true;
 spaceMats[0].label = 'Nebula';   // v63: the one nebula brush offered
+// v74: two brushes that take the colour in hand, in place of Stars and Gold stars (those stay in MATS for older
+// drawings). Worlds: planets, moons, asteroids and debris, each a shade of its own round the colour picked (near()).
+// Star field: stars only, in the colour picked and a paler one.
+// near: a colour close to c. u, v: 0 to 1 (seeded by the caller). The hue goes up to 36 degrees either way in five
+// steps and the colour is full or muted, light or dark, so one colour in hand gives twenty and sprites can be shared.
+export function near(c, u, v, grey = 1) {
+  const T = hsl(c), q = Math.floor(v * 4) % 4;
+  return hex((T[0] + (Math.floor(u * 5) % 5 - 2) * 18 + 360) % 360, cl(T[1] * (q & 1 ? 0.55 : 0.95) * grey), cl(T[2] * (q & 2 ? 0.72 : 1.08), 0.2, 0.74));
+}
+export const pale = c => { const T = hsl(c); return hex(T[0], cl(T[1] * 0.55), cl(0.5 + T[2] * 0.42, 0, 0.92)); };
+const worldSw = c => `radial-gradient(circle at 78% 24%, ${near(c, 0.9, 0.3)} 0 7%, transparent 9%), radial-gradient(circle at 22% 80%, ${near(c, 0.1, 0.6, 0.4)} 0 4%, transparent 6%), radial-gradient(circle at 38% 40%, #fff8 0 4%, ${c} 16%, ${near(c, 0.5, 0.9)} 30%, #0a0a18 40%, transparent 42%), #03040a`;
+const starSw = c => `radial-gradient(circle at 30% 34%, #fff 0 5%, ${c} 8%, transparent 11%), radial-gradient(circle at 66% 58%, #fff 0 4%, ${pale(c)} 9%, transparent 14%), radial-gradient(circle at 44% 78%, #fff 0 3%, ${c} 5%, transparent 8%), radial-gradient(circle at 74% 24%, ${pale(c)} 0 3%, transparent 5%), #03040a`;
+export const spaceMats2 = [
+  { ...mat('Worlds', 'worlds', '#d9a066', '#8fb7e8', worldSw('#d9a066')), noTint: false, swatchFor: worldSw, label: 'Planets' },
+  { ...mat('Star field', 'stars', '#dfe9ff', '#9db8ff', starSw('#9db8ff')), noTint: false, swatchFor: starSw, label: 'Stars' },
+];
+spaceMats2[1].space.tinted = true;

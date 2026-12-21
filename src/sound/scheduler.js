@@ -9,7 +9,7 @@ import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing,
 import { ARR, LANES, THIN_MV, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
 import { bassVoice, drumHit, seqVoice, setCut, setDz, swellVoice, voice } from './instruments.js';
-import { MAP, SND } from './maps.js';
+import { MAP, SND, bb } from './maps.js';
 import { N } from './nodes.js';
 import { LOW, activeDeg, chordAt, lineNote, scaleMidi, setStrict, useBeat } from './pitch.js';
 import { TOOL } from '../core/tools.js';
@@ -99,7 +99,7 @@ function movAt(job, S) {
 function scaleTurn(bt) {
   const G = ARR && ARR.prog;
   if (!G || !G.list.some(c => c.alt)) return null;
-  const span = 4 * G.bars, nb = (Math.floor(bt / span + 1e-6) + 1) * span, a = chordAt(bt + 0.02), b = chordAt(nb + 0.02);
+  const span = bb() * G.bars, nb = (Math.floor(bt / span + 1e-6) + 1) * span, a = chordAt(bt + 0.02), b = chordAt(nb + 0.02);
   return a && b && (a.sc || null) !== (b.sc || null) ? nb : null;
 }
 // v64: a kick and a snare never sound at the same moment, whatever lane they come from (the arranger already keeps
@@ -124,7 +124,7 @@ export function scheduleChordDuck(B0, B1) {
   cdLast = B0;
   const G = ARR && ARR.prog;
   if (world().legacy || !G || !N.wetDuck || !G.list.some(c => c.alt)) return;
-  const span = 4 * G.bars, bs = 60 / score.tempo;
+  const span = bb() * G.bars, bs = 60 / score.tempo;
   for (let k = Math.ceil(B0 / span - 1e-6); k * span < B1; k++) {
     if (k <= cdDone) continue;
     cdDone = k;
@@ -162,7 +162,7 @@ function play(lane, ev, S) {
     if (ev.dcr && !world().legacy) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, dc: o.dc * Math.pow(2, 2.6 * ev.dcr * (hashFrac(MAP.n, Math.round(beatAt(S) * 16), 0x5e5c) - 0.5)) }; }
     // v64 (MAP.mov.dm): moving strokes bend the drums: snare and hat tuning, and how long every piece rings
     if (!world().legacy && MAP.mov && MAP.mov.dm && ARR.movers) { const v = movAt('dm', S), D = MAP.mov.dm; if (v) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, tn: o.tn * Math.pow(2, D.tn * v), dc: o.dc * Math.pow(2, D.dc * v) }; } }
-    midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, tw, Math.round(beatAt(S) * 16)); return;
+    midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, tw, Math.round(beatAt(S) * 16), lane.k2 ? ev.k2 : null); return;
   }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
   if (lane.role === 'swell') {
@@ -202,12 +202,12 @@ function play(lane, ev, S) {
     const hzOf = d => mtof(mOf(d)), hz = mtof(m0);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
     const TVb = bass && !lane.b2 && MAP.tvar && MAP.tvar.bass;   // v55: the acid's source and filter change every 8 bars
-    if (bass) bassVoice(TVb ? TVb[mod(Math.floor(beat / 32), TVb.length)] : B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? mvSmooth(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w * trk('seq'), d2, ev.pan || 0);
+    if (bass) bassVoice(TVb ? TVb[mod(Math.floor(beat / (8 * bb())), TVb.length)] : B, hz, ev.to != null ? hzOf(ev.to) : 0, t, ev.w, d2, ev.acc, lane.mv ? mvSmooth(lane.mv, beat) : null); else seqVoice(B, hz, t, ev.w * trk('seq'), d2, ev.pan || 0);
     return;
   }
   const dur = clamp((ev.len || 0.1) * pSec, 0.08, 3);
   const TV = !world().legacy && MAP.tvar && ev.vi != null ? MAP.tvar.sets : null;   // v55 (maps 007, 429): the four voices change instrument every 8 bars
-  const inst = TV ? TV[mod(Math.floor(beatAt(S) / 32), TV.length)][ev.vi] : ev.inst || MAP.lineInst[(TOOL[ev.s.tool] && TOOL[ev.s.tool].voice) || ev.s.tool] || 'piano';
+  const inst = TV ? TV[mod(Math.floor(beatAt(S) / (8 * bb())), TV.length)][ev.vi] : ev.inst || MAP.lineInst[(TOOL[ev.s.tool] && TOOL[ev.s.tool].voice) || ev.s.tool] || 'piano';
   if (ev._rs != null) {
     // Free mode turning: each note is read from where its point has turned to. Higher on screen bends it up, and it drifts across the stereo field
     ev = { ...ev, shift: (ev.shift || 0) + Math.round(Math.max(MAP.hy, 0.35) * (ev.y - ev._ry) / 2 * fs() * MAP.span * MAP.rot.pitch), pan: lerp(ev.pan, clamp(ev._rx * fs(), -1, 1) * 0.6, MAP.rot.pan) };
@@ -231,7 +231,7 @@ function play(lane, ev, S) {
   midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, hd);   // the same pitch the built-in voice plays, on that voice's channel
   // v63 (MAP.strict): a note that is not in the next chord is let go as that chord arrives (long bell and glass notes rang on over it)
   let cut = null;
-  if (MAP.strict && !world().legacy) { const ch = chordAt(bt + 0.02); if (ch) { const span = 4 * ARR.prog.bars, nb = (Math.floor(bt / span + 1e-6) + 1) * span, nx = chordAt(nb + 0.02); if (nx && !nx.pcs.has(mod(Math.round(midi), 12))) cut = t + (nb - bt) * 60 / score.tempo; } }
+  if (MAP.strict && !world().legacy) { const ch = chordAt(bt + 0.02); if (ch) { const span = bb() * ARR.prog.bars, nb = (Math.floor(bt / span + 1e-6) + 1) * span, nx = chordAt(nb + 0.02); if (nx && !nx.pcs.has(mod(Math.round(midi), 12))) cut = t + (nb - bt) * 60 / score.tempo; } }
   voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s, cut);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so
@@ -245,7 +245,7 @@ export function scheduleChordSwell(B0, B1) {
   csLast = B0;
   const G = ARR && ARR.prog;
   if (world().legacy || !G || !G.list.some(c => c.alt)) return;
-  const span = 4 * G.bars, bs = 60 / score.tempo;
+  const span = bb() * G.bars, bs = 60 / score.tempo;
   for (let k = Math.ceil((B0 + 1) / span - 1e-6); k * span - 1 < B1; k++) {
     if (k <= csDone) continue;
     csDone = k;
@@ -255,7 +255,7 @@ export function scheduleChordSwell(B0, B1) {
     if (t < actx.currentTime + 0.01) continue;
     useBeat(k * span + 0.02);
     try { const sm = []; for (const d of [0, 2, 4]) { const m = scaleMidi(activeDeg(d, k * span + 0.02), MAP.low + 12); if (!sm.includes(m) && !sm.some(o => mod(m - o, 12) === 6)) sm.push(m); }
-      swellVoice(CS_W, sm.map(mtof), t, bs, 0.78 * trk('swell'), bs); } finally { useBeat(null); }
+      swellVoice(MAP.csw && MAP.swells ? MAP.swells[k % MAP.swells.length] : CS_W, sm.map(mtof), t, bs, 0.78 * trk('swell'), bs); } finally { useBeat(null); }   // v74 (867, csw): one of the map's own throws in place of the saw notes
   }
 }
 export function scheduleWarp(B0, B1) {
@@ -478,7 +478,7 @@ export function schedule() {
       if (keepK < n && !euclid(keepK, n, ix, 0)) continue;
       if (live.prob < 1 && hashFrac(ev.s.id, ix, c, li, 913) >= live.prob) continue;
       let Sev = beat ? secAt(tt + lane.origin) : tt + lane.origin;
-      if (lane.gate && !lane.gate(Math.floor(beatAt(Sev) / 4))) continue;
+      if (lane.gate && !lane.gate(Math.floor(beatAt(Sev) / bb() + 1e-6))) continue;
       // v57 (map 907, MAP.erratic): each line note sounds on only some turns, and up to three sixteenths late, a new roll every turn
       if (ER && (lane.role === 'lines' || lane.role === 'loop')) { if (hashFrac(MAP.n, ix, c, li, 0xe1) >= ER.p) continue; Sev += Math.floor(hashFrac(MAP.n, ix, c, li, 0xe2) * 4) * 15 / score.tempo; }
       if (lane.free && score.frot && ev.x != null) {

@@ -176,6 +176,8 @@ function gen(n) {
   const cst = ck(['pad', 'pad', 'stab', 'arp', 'arp', 'strum']), ci = [ck(['piano', 'pluck', 'glass']), ck(['pluck', 'glass', 'piano', 'bell']), ck(['pluck', 'piano'])];
   const chords = { roots: cr, types: ct, bars: ck([1, 2, 2, 4]), count: ck([2, 3, 3, 4]), style: cst, inst: cst === 'pad' ? 'pad' : cst === 'stab' ? ci[0] : cst === 'arp' ? ci[1] : ci[2],
     k: ck([2, 3, 3, 4, 5]), step: ck([2, 2, 1, 4]), arp: ck([[0, 1, 2, 3], [0, 1, 2, 3, 2, 1], [0, 2, 1, 3], [0, 1, 2, 4, 2, 1]]), re: cz() < 0.5, strum: CZ(0.015, 0.05), spread: CZ(0.2, 0.7), oct: ck([0, 0, 1]), lvl: CZ(0.8, 1.1), loose: cz() < 0.4 };
+  // v74: twice as many chord maps may use an added ninth (80 of 263 had the shape among theirs; about as many again get it, by a hash of their own)
+  if (!ct.some(t => t[3] === 8) && (hash32(n, 0x5e68) & 1023) / 1024 < 0.44) chords.types = [...ct, [0, 2, 4, 8]];
   out.chords = cOn ? chords : null;
   // v46. kickFifth: the kick's pitch is the key note; in a fifth of maps the note a fifth above it.
   //      tube: what each of the Tubes brush's four knobs (shade, gloss, depth, sheen) feeds in the notes of its
@@ -549,6 +551,46 @@ function gen(n) {
   // and a long tail), '909' (bright and tight), 'wide' (four bursts spread over 60 ms), 'double' (two claps 40 ms apart)
   { const FL = { 143: '808', 225: '808', 265: '909', 275: '909', 173: 'wide', 297: 'wide', 182: 'double', 53: 'double' };
     if (FL[n]) out.dr = { ...out.dr, snare: { ...out.dr.snare, flam: FL[n] } }; }
+  // ----- v74. One-map changes asked for by the owner. (n is the number a map was made from; eight pairs have since changed places: PLACE below.)
+  // The owner will supply snare samples for 449 and 887. Nothing is built for samples yet.
+  // Time signatures (meter: sixteenths in a bar). 7/8: 781, 708, 747, 745, 705, 765. 5/4: 501, 510, 512, 556. 3/4: 333, 340.
+  { const MT = { 781: 14, 708: 14, 747: 14, 745: 14, 705: 14, 765: 14, 501: 20, 510: 20, 512: 20, 556: 20, 333: 12, 340: 12 }; if (MT[n]) out.meter = MT[n]; }
+  if (n === 449) dl(0.794, 1, 1, 1);   // kick 2 dB down again
+  if (n === 526) dl(1, 1.26, 1, 1);   // snare 2 dB up
+  // 236: louder, all of it. 867: louder; its swells are reverb and delay throws (csw: the swell into a change of scale too,
+  // which was three saw notes); its lead (the additive voice) is a soft, slightly detuned pluck
+  if (n === 236) { dl(1.33, 2.4, 1.6, 2.4); tn(1.33); }   // measured: after 2.5 dB up all round its snare and rim clicks were still 9 and 12 dB under the middle of the maps
+  if (n === 867) { out.voices = out.voices.map(v => v === 'add' ? 'spluck' : v); out.synth = null; out.vibe = { ...out.vibe, targets: ['pluck'] }; vm('spluck', { lvl: 0.71 });
+    out.swell = SW('rev', { every: 2, count: 1 }); out.swells = [SW('rev', { lvl: 0.9 }), SW('dly', { lvl: 0.9, ott: 0.3 })]; out.csw = true; dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }
+  // 757: no acid; two vibe chains that differ: bell and stroke wave are stuttered and scattered into grains, crushed a little (chain 1);
+  // wood and pluck go through a deep phaser with an octave-down copy (chain 2)
+  if (n === 757) { out.bass = null; out.bass2 = null; out.lean = false; const V = out.vibe;
+    out.vibe = { ...V, targets: ['bell', 'wave'], phaser: 0, harm: null, glitch: { p: 0.3, slice: 0.125, len: 1 } }; out.lush = { ...out.lush, all: false };
+    out.vibe2 = { targets: ['wood', 'pluck'], phaser: 0.75, phRate: V.phRate, phBase: 700, harm: { up: 0, down: 0.3 } }; }
+  // 407: a brighter snare, and a second kit of hand percussion beside the first (kit2: congas and bongo, clave, woodblock, cowbell, agogo, shaker, cabasa, tambourine, triangle)
+  if (n === 407) { out.dr = { ...out.dr, busLP: Math.max(out.dr.busLP, 11000), snare: { ...out.dr.snare, lp: 7500, nFreq: 5600, snap: 0.85, tone: 0.6 } };
+    out.kit2 = { kind: 'aux', lvl: 0.9, lines: [[3, 5], [3, 4], [3, 6]] }; }
+  // 777: its kit, and a layer of the micro kit over it (hats and the nine kinds of percussion)
+  if (n === 777) out.kit2 = { kind: 'micro', lvl: 1.6, micro: { zap: 2400 + 350 * (hash32(n, 0x5e57) % 6), many: true }, lines: [[2, 9], [3, 5], [3, 3]] };
+  // Claps (snare.fl). 225, 173: tighter. 182, 053: slightly darker. 275: 4.5 dB down, over a beefy snare. 265: a snare on
+  // every hit, the clap (slightly darker) only as an accent on about a third of them.
+  { const FL2 = { 225: { tight: 0.65 }, 173: { tight: 0.55, lvl: 1.4 }, 182: { dark: 0.78 }, 53: { dark: 0.78 },
+      275: { lvl: 0.45, under: { lvl: 0.8, tone: 0.5, beef: 1, nFreq: 2300, nDec: 0.12, lp: 6500 } },
+      265: { p: 0.34, dark: 0.8, under: { lvl: 1.6, tone: 0.45, beef: 0.35, nFreq: 3200, nDec: 0.11, lp: 8000 } } };
+    if (FL2[n]) out.dr = { ...out.dr, snare: { ...out.dr.snare, fl: FL2[n] } }; }
+  // 173: much less reverb; hats much busier (mostly sixteenths), their length jumping hit by hit, with more open ones
+  if (n === 173) { out.revAmt = 0.4; out.revShort = true; out.dfx = { ...out.dfx, room: 0 }; out.hx = { six: true, dcMod: true, open: 0.3 }; }
+  // 908: a deep plucked bass on the root of every chord, and a kick with no note to it
+  if (n === 908) { out.bass = subB({ follow: true, pluck: true, hold: 4, dec: 0.5, lvl: 1.4 }); dl(1.6, 1, 1, 1); out.dr = { ...out.dr, kick: { ...out.dr.kick, nopitch: true } }; }
+  // 742: a soft beep plays the acid's line (bass.beep, bassVoice): a gently folded triangle, no resonance, no distortion
+  if (n === 742) { out.bass = { ...out.bass, beep: true, lvl: 0.65 }; out.lean = false; }
+  // 707: a snare after the Roland TR-707's. 512: a kit after the TR-505 (dry: no drive, no room).
+  if (n === 707) { out.dr = { ...out.dr, snare: { ...out.dr.snare, r707: true, dust: 0 }, busLP: Math.max(out.dr.busLP, 9000) }; out.snFix = true; dl(1, 1.8, 1, 1); }
+  if (n === 512) { out.dr = { ...out.dr, r505: true, drive: 0, busLP: 12000, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } }; out.dfx = { ...out.dfx, room: 0 }; out.snFix = true; dl(1.5, 1, 1.2, 0.75); }
+  // 556, 330: the crackle at the sides was the lossy stage on the granular delay's output (v49 put it there in maps whose
+  // granular feedback is pitch-shifted). Its steps are a fourteenth of full level, the grains are far quieter than one step
+  // and sit left and right, so only their peaks got through, as clicks. noGL: no lossy stage there.
+  if (n === 556 || n === 330) out.noGL = true;
   // Dissolve (v69): what a dissolving mark does to its notes, one of five per map: fade, low-pass away, high-pass away,
   // notes dropping out, the dry sound leaving while reverb and echo stay
   out.dz = hash32(n, 0x5e5d) % 5;
@@ -592,13 +634,21 @@ export function tempoPool(n, from) {
   for (let b = acid ? 85 : 62; b <= 149; b++) if (from == null || Math.abs(b - from) > 10) for (let k = acid ? (b > 120 ? 6 : b >= 105 ? 4 : 1) : 1; k > 0; k--) ok.push(b);
   return ok;
 }
-export function makeMap(n) {
-  const out = gen(n), o = DRUM_SWAP[n];
+// v74: maps that have changed places (the number shown on the left plays the map made from the number on the right).
+// Everything seeded keeps to the number a map was made from (MAP.n); MAP.id is the number it is shown under.
+const PLACE = {};
+for (const [a, b] of [[781, 780], [745, 740], [705, 704], [765, 777], [501, 500], [510, 540], [512, 505], [556, 555]]) { PLACE[a] = b; PLACE[b] = a; }
+export const placeOf = n => PLACE[n] ?? n;
+export function makeMap(id) {
+  const n = placeOf(id), out = gen(n), o = DRUM_SWAP[n];
   if (o != null) { const m = gen(o); for (const k of DRUM_KEYS) out[k] = m[k]; out.dn = o; out.dDens = m.density / out.density; }
   balance(out, n);
   if (ACID_T[n] && out.bass && out.bass.kind === 'acid') out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * Math.pow(10, -ACID_T[n] / 20) };
+  out.id = id;
   return out;
 }
+// v74, time signatures: sixteenths in a bar (16 = 4/4; 14 = 7/8, 20 = 5/4, 12 = 3/4) and beats in a bar
+export const meter = () => MAP.meter || 16, bb = () => (MAP.meter || 16) / 4;
 // Dorian (2) and Mixolydian (5) are no longer offered (v51): pieces saved in them play in Minor and Major
 export function applyKeyScale() { if (score.scale === 2) score.scale = 1; else if (score.scale === 5) score.scale = 0; MAP.root = score.key; MAP.scale = SCALE_DEFS[score.scale]; }
 export let MAP = makeMap(score.map);
@@ -612,6 +662,6 @@ export function useMap(n) { MAP = makeMap(n); }
 export function scalePool(n) {
   const m = makeMap(n), acid = m.bass && m.bass.kind === 'acid' && !m.bass.bell;
   const pool = acid ? [1, 1, 1, 1, 9, 9, 9, 9, 3, 3, 6, 6, 10, 10, 0, 4, 7, 8] : [0, 0, 1, 1, 3, 3, 4, 4, 6, 6, 7, 8, 9, 10];
-  return [191, 924, 280].includes(n) ? pool.filter(x => x !== 0 && x !== 4 && x !== 7) : pool;
+  return [191, 924, 280].includes(m.n) ? pool.filter(x => x !== 0 && x !== 4 && x !== 7) : pool;
 }
 applyKeyScale();

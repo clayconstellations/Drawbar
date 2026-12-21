@@ -56,7 +56,7 @@ export function hiddenChanged() { rearrange(); applyAudio(); }
 // nothing is held into the next map
 const letGo = () => { releaseNotes(); midiRelease(); };
 export function applySettings(st, tc) {
-  if (st.map !== score.map || MAP.n !== st.map) { score.map = st.map; useMap(st.map); letGo(); }
+  if (st.map !== score.map || MAP.id !== st.map) { score.map = st.map; useMap(st.map); letGo(); }
   for (const k of SET_KEYS) if (k !== 'map' && k !== 'tempo' && k !== 'mods' && st[k] !== undefined) score[k] = st[k];
   // Modulators come as a copy (undo and clips must not share them); the settings above are the knobs' own values
   if (st.lrate === undefined) score.lrate = 100; if (st.krot === undefined) score.krot = true; if (st.trot === undefined) score.trot = false; if (st.tslide === undefined) score.tslide = true; if (score.mode !== 'free' || !canDissolve(world())) score.dissolve = false; else score.dissolve = !!score.dissolve; if (score.trot && score.tslide !== false) score.trot = false;   // pieces from before the Rate knob run at full speed

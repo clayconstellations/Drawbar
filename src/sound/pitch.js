@@ -1,6 +1,6 @@
 // Pitch: always snaps to octaves (this fixed clashing parts)
 import { toneIdx } from '../styles/index.js';
-import { MAP } from './maps.js';
+import { MAP, bb } from './maps.js';
 import { INST_OCT, SCALE_DEFS } from './vocab.js';
 import { world } from '../worlds/index.js';
 
@@ -34,7 +34,7 @@ const pcache = new Map();
 export const setProg = p => { PROG = p; pcache.clear(); };
 export function chordAt(beat) {
   if (!PROG || beat == null || world().legacy) return null;
-  const n = PROG.list.length, k = ((Math.floor(beat / 4 / PROG.bars + 1e-6) % n) + n) % n, L = MAP.scale.length, key = k + ':' + L;
+  const n = PROG.list.length, k = ((Math.floor(beat / bb() / PROG.bars + 1e-6) % n) + n) % n, L = MAP.scale.length, key = k + ':' + L;
   let c = pcache.get(key);
   if (!c) {
     const q = x => Math.round(x * L / 7), ch = PROG.list[k], r = q(ch.r) % L, root = r > L / 2 ? r - L : r;
@@ -69,7 +69,7 @@ export function activeDeg(d, beat) {
   if (ch) return nearest(STRICT ? ch.tri : ch.set, d, MAP.scale.length);   // chords come before active notes
   const H = MAP.harm;
   if (!H || beat == null || world().legacy) return d;
-  const L = MAP.scale.length, set = activeSet(H.steps[((Math.floor(beat / 4 / H.bars) % H.steps.length) + H.steps.length) % H.steps.length], L);
+  const L = MAP.scale.length, set = activeSet(H.steps[((Math.floor(beat / bb() / H.bars) % H.steps.length) + H.steps.length) % H.steps.length], L);
   for (let k = 0; k < L; k++) for (const o of k ? [-k, k] : [0]) if (set.has((((d + o) % L) + L) % L)) return d + o;
   return d;
 }

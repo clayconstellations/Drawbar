@@ -4,7 +4,7 @@ import { actx, adsr, driveCurve, env, filt, gain, noiseSrc, osc, panner, swellBu
 import { MAP, SND } from './maps.js';
 import { live } from '../core/state.js';
 import { N } from './nodes.js';
-import { pieceTrim } from './trim.js';
+import { clapUp, pieceTrim } from './trim.js';
 import { world } from '../worlds/index.js';
 
 export let voiceEnds = [];
@@ -30,7 +30,7 @@ function dzTo(src, dest) {
   else src.connect(dest);
 }
 const hold = (g, end, key) => { const now = actx.currentTime; if (sounding.length > 40) sounding = sounding.filter(x => x.end > now); sounding.push({ g, end, key });
-  if (CUT != null && CUT < end) { const c = Math.max(CUT - 0.02, now); g.setValueAtTime(1, c); g.setTargetAtTime(0, c, 0.008); } };
+  if (CUT != null && CUT < end) { const c = Math.max(CUT - 0.02, now); g.setValueAtTime(g.value, c);   /* v74: from the part's own level (it was set to 1, which made a bass or busy-synth note with a level under 1 jump up for 20 ms before the cut) */ g.setTargetAtTime(0, c, 0.008); } };
 // A change of map is a note-off for everything: each note fades over about a third of a second from where it is
 // (reverb and echo tails ring on as they do), so nothing is held into the next map
 // v69: no one fade time: each synth lets go over 30 to 70% of the time its note had left, the share its own per
@@ -45,7 +45,7 @@ export function releaseNotes() {
   } catch (e) {}
   sounding = [];
 }
-export const resetVoices = () => { voiceEnds = []; lowEnds = []; seqEnds = []; swEnds = []; waves.clear(); pWaves.clear(); };
+export const resetVoices = () => { voiceEnds = []; drumEnds = []; lowEnds = []; seqEnds = []; swEnds = []; waves.clear(); pWaves.clear(); };
 // Wavetable: two seeded spectra per map, as periodic waves (made once per map)
 const waves = new Map();
 function mapWaves() {
@@ -90,7 +90,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
   const X = !world().legacy && MAP.vmix ? MAP.vmix[type] : null;
   if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
   else out.connect(pn);
-  dzTo(pn, thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
+  dzTo(pn, thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' || type === 'spluck' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
   if (cutAt != null) { out.gain.setValueAtTime(1, Math.max(t, cutAt)); out.gain.setTargetAtTime(0, Math.max(t, cutAt), 0.06); }   // v63 (MAP.strict): let go as the next chord arrives
   if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
   const src = [];
@@ -118,6 +118,15 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
       lp.frequency.setValueAtTime(Math.max(Math.min(f * 10 * bright, 12000), f * 1.3), t);
       lp.frequency.exponentialRampToValueAtTime(Math.max(f * 1.2, 80), t + 0.5);
       o.connect(lp).connect(env(t, 0.004, vel * 0.2, 1.4)).connect(out); src.push(o);
+      break;
+    }
+    case 'spluck': {
+      // v74 (map 867): a soft pluck, slightly detuned: two triangles a few cents apart and a little saw, through a low-pass that closes gently
+      end = t + 1.9;
+      const lp = filt('lowpass', 800, 0.8), top = Math.min(f * (3 + 3 * Math.min(bright, 1.5)), 6000), e = env(t, 0.009, vel * 0.3, 1.3);
+      lp.frequency.setValueAtTime(top, t); lp.frequency.setTargetAtTime(Math.max(f * 1.3, 200), t + 0.01, 0.28);
+      for (const [ty, cents, amp] of [['triangle', -8, 0.6], ['triangle', 8, 0.6], ['sawtooth', 0, 0.16]]) { const o = osc(ty, f); o.detune.value = cents; o.connect(gain(amp)).connect(lp); src.push(o); }
+      lp.connect(e).connect(out);
       break;
     }
     case 'bpluck2': {
@@ -224,12 +233,16 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
   setTimeout(() => { try { out.disconnect(); pn.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 
-export function drumHit(piece, t, v, open, tw, ix = 0) {
+// v74: drums are counted apart from the synths. They shared one count, so while many long notes rang (pads, bells,
+// glass: up to 48) the count ran out and hits were dropped without a sound.
+let drumEnds = [];
+export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
   const tn = tw ? (piece === 1 && MAP.snFix && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, dc = tw ? tw.dc : 1;   // v43: tuning and length for this section, set by the drawing
   const now = actx.currentTime;
-  voiceEnds = voiceEnds.filter(e => e > now);
-  if (voiceEnds.length > 56) return;
-  const D = (!world().legacy && SND && SND.dr) || MAP.dr, kit = MAP.kit, DM = world().legacy ? null : MAP.dmix, out = gain((D.micro && !world().legacy ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, world().legacy)) * (DM && DM.lvl ? DM.lvl[piece] : 1));   // (the trims were measured for the kit a micro map had before)
+  drumEnds = drumEnds.filter(e => e > now);
+  if (drumEnds.length > 40) return;
+  const LEG = world().legacy, K2 = k2 != null && !LEG ? MAP.kit2 : null;   // v74: a hit of the map's second kit (k2: which of its lines)
+  const D = K2 && K2.kind === 'micro' ? { ...MAP.dr, micro: K2.micro } : (!LEG && SND && SND.dr) || MAP.dr, kit = MAP.kit, DM = LEG ? null : MAP.dmix, out = gain(K2 ? K2.lvl || 1 : (((D.micro || D.r505) && !LEG) ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, LEG)) * (DM && DM.lvl ? DM.lvl[piece] : 1));   // (the trims were measured for the kit a micro map had before)
   if (DM && DM.lp && DM.lp[piece]) dzTo(out.connect(filt('lowpass', DM.lp[piece], 0.6)), N.fam.drums.inp); else dzTo(out, N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
   const src = [];
   let end = t + 0.3;
@@ -238,11 +251,12 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
     o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + sw);
     o.connect(env(t, 0.001, amp, dec)).connect(dest || out); src.push(o); end = Math.max(end, t + dec + 0.05);
   };
-  // shut: silent until its moment. Without it a burst that starts after t lets its noise through at full level until
-  // then, whatever the hit's loudness (env's gain is 1 before its first point). The older claps are left as they have
-  // always sounded (that leak is most of their sound, and their levels were set by ear with it); v73's sounds pass shut.
+  // A burst that starts after t is silent until its moment. (env's gain is 1 before its first point, so until v74 the
+  // older claps let band-passed noise through at full level before their later bursts, whatever the hit's loudness.
+  // That leak was most of their sound. Now every burst is shut outside the legacy worlds and the claps were levelled
+  // again by measurement: clapUp in trim.js.)
   const nz = (dec, amp, type, freq, q, att, at, dest, shut) => {
-    at = at ?? t; const b = noiseSrc(), e = env(at, att ?? 0.001, amp, dec); if (shut && at > t) e.gain.setValueAtTime(0, t);
+    at = at ?? t; const b = noiseSrc(), e = env(at, att ?? 0.001, amp, dec); if ((shut || !LEG) && at > t) e.gain.setValueAtTime(0, t);
     b.connect(filt(type, freq, q ?? 0.8)).connect(e).connect(dest || out);
     src.push(b); end = Math.max(end, at + (att ?? 0.001) + dec + 0.05);
   };
@@ -258,7 +272,42 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
   const K = { ...D.kick, dec: D.kick.dec * dc }, Sn = { ...D.snare, nDec: D.snare.nDec * dc, toneDec: D.snare.toneDec * dc, nFreq: D.snare.nFreq * tn }, H = { ...D.hat, freq: D.hat.freq * tn, dec: D.hat.dec * dc, open: D.hat.open * dc, metal: clamp(D.hat.metal + ((tw && tw.mt) || 0), 0, 1) };
   // metal hats at a low pitch let far more through, and open ones ring long: both are turned down (map 577)
   const hLev = 0.32 * clamp(Math.pow(H.freq / 9000, 0.9), 0.5, 1) * (open ? 0.75 : 1) * (kit === 'hand' && !world().legacy ? 0.75 : 1) * (H.metal > 0.7 && !world().legacy ? 0.7 : 1);   /* v53 (map 348): very metallic hats 3 dB down */   // v51: the hand kit's hats 2.5 dB down (map 378; the kit is trimmed up as a whole)
-  if (D.micro && !world().legacy) {
+  if (K2 && K2.kind === 'aux') {
+    // v74 (map 407, kit2 'aux'): hand percussion. Three lines: skins (two congas, a bongo, a slap), wood and metal (clave,
+    // woodblock, cowbell, agogo), shaken things (shaker, cabasa, tambourine, triangle). Which one a hit takes goes by
+    // where it falls (seeded by the beat counted from the start, so it keeps changing and is the same every playing)
+    const kd = Math.floor(hashFrac(MAP.n, ix, k2, 0x5e67) * 4), u = hashFrac(MAP.n, ix, 0x5e69), lo = pcHz(rt, 170), hi = pcHz(rt + sc[Math.min(4, L - 1)], 240);
+    const bell = (f, dec, amp) => { const bp = filt('bandpass', f * 1.25, 2); bp.connect(env(t, 0.001, amp, dec)).connect(out); for (const fr of [f, f * 1.48]) { const o = osc('square', fr); o.connect(bp); src.push(o); } end = Math.max(end, t + dec + 0.05); };
+    if (k2 === 0) {
+      if (kd === 0) { tone(lo * 1.25, lo, 0.02, 0.2, v * 0.6); nz(0.006, v * 0.12, 'bandpass', 1400, 1.2, 0.0005); }   // low conga
+      else if (kd === 1) { tone(hi * 1.2, hi, 0.015, 0.14, v * 0.55); nz(0.005, v * 0.12, 'bandpass', 1800, 1.2, 0.0005); }   // high conga
+      else if (kd === 2) tone(hi * 2.3, hi * 2, 0.008, 0.07, v * 0.45);   // bongo
+      else { nz(0.02, v * 0.55, 'bandpass', 2300 + 600 * u, 1.6, 0.0005); tone(hi * 1.5, hi * 1.5, 0.001, 0.03, v * 0.2); }   // a slap
+    } else if (k2 === 1) {
+      if (kd === 0) tone(2450, 2450, 0.001, 0.035, v * 0.42);   // clave
+      else if (kd === 1) { const bp = filt('bandpass', 1050 + 300 * u, 5); bp.connect(out); tone(520 + 150 * u, 520 + 150 * u, 0.001, 0.04, v * 0.75, 'square', bp); }   // woodblock
+      else if (kd === 2) bell(pcHz(rt + 7, 500), 0.12, v * 0.2);   // cowbell
+      else bell(pcHz(rt + (u < 0.5 ? 0 : 7), 800), 0.16, v * 0.16);   // agogo, one of two
+    } else {
+      if (kd === 0) nz(0.06, v * 0.3, 'bandpass', 6500, 1.6, 0.012);   // shaker
+      else if (kd === 1) nz(0.03, v * 0.3, 'highpass', 8000, 0.7, 0.004);   // cabasa
+      else if (kd === 2) { metal(0.08, v * 0.16, 8500); nz(0.05, v * 0.16, 'highpass', 7000, 0.7, 0.002); }   // tambourine
+      else { const f = pcHz(rt + 7, 3800); tone(f, f, 0.001, 0.45, v * 0.07); tone(f * 2.76, f * 2.76, 0.001, 0.25, v * 0.035); }   // triangle
+    }
+  } else if (D.r505 && !LEG) {
+    // v74 (map 512, dr.r505): a kit after the Roland TR-505: short, dry, bright sample-like hits at fixed pitches: a clicky
+    // kick, a thin cracking snare, thin metal hats, and for percussion its congas, cowbell, timbale and rim
+    const top = filt('lowpass', 11000, 0.6); top.connect(out);
+    if (piece === 0) { tone(175, 56, 0.032, 0.15, v * 0.85, 'sine', top); nz(0.004, v * 0.4, 'highpass', 1800, 0.7, 0.0004, t, top); }
+    else if (piece === 1) { tone(330, 212, 0.012, 0.055, v * 0.42, 'triangle', top); nz(0.085 * dc, v * 0.62, 'highpass', 1700, 0.7, 0.0006, t, top); nz(0.03, v * 0.3, 'bandpass', 5200, 1, 0.0006, t, top); }
+    else if (piece === 2) { const hp = filt('highpass', 7000, 0.7); hp.connect(top); metal(open ? 0.2 : 0.026, v * 0.34, 9000, hp); }
+    else { const kd = Math.floor(hashFrac(MAP.n, ix, 0x5e67) * 5);
+      if (kd === 0) tone(215, 185, 0.02, 0.13, v * 0.55, 'sine', top);   // low conga
+      else if (kd === 1) tone(330, 290, 0.015, 0.09, v * 0.5, 'sine', top);   // high conga
+      else if (kd === 2) { const bp = filt('bandpass', 700, 2); bp.connect(env(t, 0.001, v * 0.17, 0.1)).connect(top); for (const fr of [540, 800]) { const o = osc('square', fr); o.connect(bp); src.push(o); } }   // cowbell
+      else if (kd === 3) { tone(520, 440, 0.01, 0.1, v * 0.4, 'triangle', top); nz(0.03, v * 0.25, 'bandpass', 3000, 1, 0.0005, t, top); }   // timbale
+      else { const bp = filt('bandpass', 1700, 5); bp.connect(top); tone(820, 820, 0.001, 0.025, v * 0.6, 'square', bp); } }   // rim shot
+  } else if (D.micro && !LEG) {
     // v63 (maps 931, 725, 483, dr.micro): a micro kit: clicks, sine pips and slivers of noise, all a few milliseconds
     // long, clean and dry. Which of a piece's few sounds a hit takes follows its loudness, so ghosts and accents differ.
     const vr = Math.floor(v * 61) % 3, m = D.micro;
@@ -279,7 +328,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
       const kd = Math.floor(hashFrac(MAP.n, ix, 0x5e60) * 9), u = hashFrac(MAP.n, ix, 0x5e61), rim = (f, q, len) => { const bp = filt('bandpass', f, q); bp.connect(out); tone(f * 0.5, f * 0.5, 0.001, len, v * 0.5, 'square', bp); nz(0.002, v * 0.25, 'highpass', 3500, 0.7, 0.0003); };
       if (kd === 0) nz(0.0015, v * 0.6, 'highpass', 5500, 0.7, 0.0003);   // a dry tick
       else if (kd === 1) nz(0.004, v * 0.5, 'bandpass', 2200 + 2600 * u, 3, 0.0003);   // a tock in a narrow band
-      else if (kd === 2) { nz(0.001, v * 0.5, 'highpass', 7000, 0.7, 0.0002); nz(0.001, v * 0.4, 'highpass', 7000, 0.7, 0.0002, t + 0.011 + 0.012 * u); }   // a double tick
+      else if (kd === 2) { nz(0.0015, v * 0.6, 'highpass', 7000, 0.7, 0.0002); nz(0.0015, v * 0.5, 'highpass', 7000, 0.7, 0.0002, t + 0.011 + 0.012 * u); }   // a double tick (v74: truly two ticks; noise used to run from the first to the second at full level)
       else if (kd === 3) { tone(m.zap * (1 + u), 160, 0.014, 0.02, v * 0.4); nz(0.002, v * 0.25, 'highpass', 4000, 0.7, 0.0003); }   // a zap falling
       else if (kd === 4) tone(300 + 300 * u, m.zap * 1.6, 0.03, 0.032, v * 0.3);   // a zap rising
       else if (kd === 5) tone(m.zap * 2.2, 90, 0.05 + 0.04 * u, 0.07, v * 0.32, 'triangle');   // a long laser fall
@@ -304,7 +353,9 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
     // Longer, deeper kicks carry more energy, so they're turned down to sit at the same level as short ones
     const kd = K.dec * (kit === 'electro' ? 1.25 : 0.75);
     const kUp = kit !== 'acoustic' && Sn.claps >= 3 && Sn.rim > 0.6 && !world().legacy ? 1.19 : 1;   // v50: and the kick 1.5 dB up in those maps
-    tone(f1 * K.mul, f1, K.sweep, kd, v * 0.78 * kUp * clamp(Math.sqrt(0.3 / kd), 0.6, 1.1), K.tri ? 'triangle' : 'sine', dest);
+    // v74 (map 908, kick.nopitch): a thud with no note to it: a sine that falls straight through to below hearing, and low noise
+    if (K.nopitch && !LEG) { tone(150, 30, 0.06, 0.1, v * 1.1, 'sine', dest); nz(0.07, v * 7, 'lowpass', 170, 0.5, 0.001, t, dest); }
+    else tone(f1 * K.mul, f1, K.sweep, kd, v * 0.78 * kUp * clamp(Math.sqrt(0.3 / kd), 0.6, 1.1), K.tri ? 'triangle' : 'sine', dest);
     if (K.click > 0.03) nz(0.006 + 0.01 * K.click, v * 0.4 * K.click, 'highpass', 2200, 0.7, 0.0005, t, out);
     if (K.air && !world().legacy) nz(0.05 + 0.09 * K.air, v * 0.2 * K.air, 'bandpass', 4200, 0.45, 0.002, t, out);   // v62 (map 922): a breath of noise over the kick
   } else if (piece === 1 && D.snare.rimSn && !world().legacy) {
@@ -316,14 +367,28 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
     const f = pcHz(rt + 7, 700), bp = filt('bandpass', 1350 * tn, 4); bp.connect(top);
     tone(f, f, 0.001, 0.035, v * 0.6, 'square', bp); nz(0.003, v * 0.12, 'highpass', 2400, 0.7, 0.0003, t, top); tone(f * 0.5, f * 0.5, 0.001, 0.02, v * 0.1, 'triangle', top);
     if (hashFrac(MAP.n, ix, 0x5e62) < 0.34) for (let i = 0; i < 3; i++) nz(i < 2 ? 0.009 : 0.07, v * 0.1, 'bandpass', 1150, 1.1, 0.001, t + i * 0.011, top, true);
+  } else if (piece === 1 && D.snare.r707 && !LEG) {
+    // v74 (map 707, snare.r707): after the Roland TR-707's snare: a tight punchy body at a fixed pitch with a crisp, slightly crunchy crack of noise, short and dry
+    const lp = filt('lowpass', 9500, 0.6), ws = actx.createWaveShaper(); ws.curve = driveCurve(0.3); ws.connect(lp).connect(out);
+    tone(340, 186, 0.012, 0.075, v * 0.62, 'triangle', ws); tone(470, 331, 0.008, 0.04, v * 0.3, 'sine', ws);
+    nz(0.115 * dc, v * 0.8, 'highpass', 1500, 0.7, 0.0008, t, ws); nz(0.05 * dc, v * 0.45, 'bandpass', 4300, 0.9, 0.0008, t, ws);
   } else if (piece === 1 && D.snare.flam && !world().legacy) {
     // v73 (snare.flam): claps with a flam, after the Roland boxes. Bursts of band-passed noise, the last one the tail;
     // the spacing breathes a little from hit to hit (seeded by where the hit falls)
     const P = { 808: { f: 1100, q: 1.7, gaps: [0, 0.011, 0.022, 0.033], b: 0.009, tail: 0.17, lp: 5000, top: 0 }, 909: { f: 1750, q: 1.1, gaps: [0, 0.009, 0.018, 0.028], b: 0.007, tail: 0.1, lp: 8500, top: 0.35 },
       wide: { f: 1300, q: 1.3, gaps: [0, 0.016, 0.035, 0.058], b: 0.012, tail: 0.2, lp: 6000, top: 0.1 }, double: { f: 1500, q: 1.2, gaps: [0, 0.008, 0.042, 0.05], b: 0.008, tail: 0.13, lp: 7000, top: 0.2 } }[D.snare.flam];
-    const j = 0.9 + 0.25 * hashFrac(MAP.n, ix, 0x5e63), lp = filt('lowpass', P.lp, 0.6), last = P.gaps.length - 1; lp.connect(out);   // (levels set by measurement, to sit where the older claps do)
-    P.gaps.forEach((gp, i) => nz(i === last ? P.tail * dc : P.b, v * (i === last ? 4.4 : 3.6), 'bandpass', P.f * tn, P.q, 0.001, t + gp * j, lp, true));
-    if (P.top) nz(P.tail * 0.5 * dc, v * 1.8 * P.top, 'highpass', 5000, 0.7, 0.001, t + P.gaps[last] * j, lp, true);
+    // v74, snare.fl: one map's own clap: tight (bursts closer and a shorter tail), dark (a lower top), lvl, p (the clap only
+    // on that share of hits, as an accent) and under (a plain snare beneath every hit: { lvl, tone, beef, nFreq, nDec, lp })
+    const F = D.snare.fl || {}, tg = F.tight || 1, cl = v * (F.lvl || 1);
+    const j = (0.9 + 0.25 * hashFrac(MAP.n, ix, 0x5e63)) * tg, lp = filt('lowpass', P.lp * (F.dark || 1), 0.6), last = P.gaps.length - 1; lp.connect(out);   // (levels set by measurement, to sit where the older claps do)
+    if (F.p == null || hashFrac(MAP.n, ix, 0x5e64) < F.p) {
+      P.gaps.forEach((gp, i) => nz(i === last ? P.tail * dc * Math.sqrt(tg) * tg : P.b, cl * (i === last ? 4.4 : 3.6), 'bandpass', P.f * tn * (F.dark ? 0.5 + 0.5 * F.dark : 1), P.q, 0.001, t + gp * j, lp, true));
+      if (P.top) nz(P.tail * 0.5 * dc * tg, cl * 1.8 * P.top, 'highpass', 5000, 0.7, 0.001, t + P.gaps[last] * j, lp, true);
+    }
+    if (F.under) { const U = F.under, ul = filt('lowpass', U.lp || 7000, 0.6), body = pcHz(rt + sc[Math.min(4, L - 1)], 150) * (1 - 0.22 * U.beef), a = v * U.lvl; ul.connect(out);
+      tone(body * 1.5, body, 0.03, 0.09 * (1 + U.beef) * dc, a * 0.5 * (0.25 + U.tone) * (0.6 + 0.5 * U.beef), 'triangle', ul);
+      if (U.beef > 0.5) tone(body * 0.8, body * 0.5, 0.04, 0.13 * dc, a * 0.35 * U.beef, 'sine', ul);   // weight under the body
+      nz(U.nDec * dc * (1 + 0.5 * U.beef), a * 0.6 * (1 - 0.5 * U.tone), 'bandpass', U.nFreq * tn, 1, 0.001, t, ul); nz(0.008, a * 0.3, 'highpass', 4000, 0.7, 0.0005, t, ul); }
   } else if (piece === 1) {
     // Snare world: tonal or noisy, snappy or beefy, rim-like or clap-like, clean or dusty
     let dest = out;
@@ -339,9 +404,10 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
     const nAmt = v * 0.44 * (1 - 0.55 * Sn.tone) * (1 - 0.5 * Sn.rim);
     tone(body * 1.5, body, 0.03, Sn.toneDec * (1 + Sn.beef), v * 0.4 * (0.25 + Sn.tone) * (0.6 + 0.5 * Sn.beef), 'triangle', dest);
     const nClaps = big ? 4 : kit === 'acoustic' ? 1 : Sn.claps, gapT = 0.0105;
+    const nUp = LEG || nClaps < 2 ? 1 : Sn.nUp ?? clapUp(MAP.dn ?? MAP.n);   // v74: the make-up for the leak that is gone (measured per map)
     if (big) tone(260, 150, 0.025, 0.09, v * 0.5, 'sine', dest);
-    for (let i = 0; i < nClaps - 1; i++) nz(0.01, nAmt * 0.9, 'bandpass', Sn.nFreq * 0.8, 1.2, 0.001, t + i * gapT, dest);
-    nz(Sn.nDec * (1 + 0.5 * Sn.beef), nAmt, 'bandpass', Sn.nFreq, Sn.nQ, 0.001, t + (nClaps - 1) * gapT, dest);
+    for (let i = 0; i < nClaps - 1; i++) nz(0.01, nAmt * 0.9 * nUp, 'bandpass', Sn.nFreq * 0.8, 1.2, 0.001, t + i * gapT, dest);
+    nz(Sn.nDec * (1 + 0.5 * Sn.beef), nAmt * nUp, 'bandpass', Sn.nFreq, Sn.nQ, 0.001, t + (nClaps - 1) * gapT, dest);
     if (Sn.snap > 0.1) nz(0.005 + 0.008 * Sn.snap, v * 0.3 * Sn.snap, 'highpass', 4000, 0.7, 0.0005, t, dest);
     if (Sn.rim > 0.25) { const bp = filt('bandpass', 1900, hardRim ? 2.5 : 6); bp.connect(dest); tone(pcHz(rt + 7, 700), pcHz(rt + 7, 700), 0.001, 0.02 + 0.03 * Sn.rim, v * 0.5 * Sn.rim * (hardRim ? 0.45 : 1), 'square', bp); }
     if (kit === 'lofi' && Sn.dust > 0.15) nz(0.12 + 0.1 * Sn.dust, v * 0.05 * Sn.dust, 'highpass', 5000, 0.7, 0.001, t, dest);
@@ -360,7 +426,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0) {
     else tone(fifth * 1.3, fifth, 0.08, 0.3, v * 0.55);
   }
   src.forEach(o => { o.start(t); o.stop(end); });
-  voiceEnds.push(end);
+  drumEnds.push(end);
   setTimeout(() => { try { out.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 
@@ -391,7 +457,16 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
   if (lowEnds.length > 14) return;
   const src = [], out = gain(B.lvl || 1); dzTo(out, N.bassIn);
   let end;
-  if (B.kind === 'sub') {
+  if (B.kind === 'sub' && B.pluck && !world().legacy) {
+    // v74 (map 908, bass.pluck): a deep plucked bass: a saw and a square through a low-pass that snaps shut, over a sine; it dies away whatever the note's length
+    while (hz < 36) hz *= 2;
+    const d = 0.2 + 0.35 * B.dec, g = gain(0), lp = filt('lowpass', 300, 1.8), peak = vel * 0.2;
+    end = t + d * 4.5;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.003); g.gain.setTargetAtTime(0, t + 0.003, d);
+    lp.frequency.setValueAtTime(Math.min(hz * 10, 1500), t); lp.frequency.setTargetAtTime(hz * 1.5, t + 0.004, 0.065);
+    for (const [ty, amp, dest] of [['sawtooth', 0.5, lp], ['square', 0.22, lp], ['sine', 0.9, g]]) { const o = osc(ty, hz); o.connect(gain(amp)).connect(dest); src.push(o); }
+    lp.connect(g).connect(out);
+  } else if (B.kind === 'sub') {
     while (hz < 36) hz *= 2; while (hz2 && hz2 < 36) hz2 *= 2;
     const rel = B.dec, g = gain(0), ws = softClip(B.drive), peak = vel * 0.13;   // set by measurement: a held sub at about the level of the kick's hits
     end = t + dur + rel * 3 + 0.05;
@@ -425,6 +500,14 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
     m.connect(mg).connect(c.frequency); c.connect(g); o2.connect(gain(0.16)).connect(g); src.push(c, m, o2);
     if (hz2) for (const [o, mul] of [[c, 1], [m, 3.5], [o2, 2]]) o.frequency.setTargetAtTime(hz2 * mul, t + dur * 0.45, 0.02);
     g.connect(filt('lowpass', 2400, 0.5)).connect(out);
+  } else if (B.beep && !world().legacy) {
+    // v74 (map 742, bass.beep): a soft beep on the acid's line: a gently folded triangle through a low-pass, a plain
+    // envelope (no filter sweep, no resonance, no distortion); slides and accents as before
+    const g = gain(0), peak = vel * 0.13 * (acc ? 1.2 : 1), o = osc('triangle', hz), ws = actx.createWaveShaper(), lp = filt('lowpass', clamp(hz * 5, 700, 3200) * (0.7 + 0.6 * live.tone), 0.6);
+    ws.curve = foldCurve(0.25); end = t + dur + 0.3;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.006); g.gain.setTargetAtTime(peak * 0.7, t + 0.006, 0.06); g.gain.setTargetAtTime(0, t + dur, 0.035);
+    if (hz2) o.frequency.setTargetAtTime(hz2, t + dur * 0.45, 0.02);
+    o.connect(gain(acc ? 0.78 : 0.62)).connect(ws).connect(lp).connect(g).connect(out); src.push(o);
   } else {
     // v43: acid only in the lines it plays. The source is one of seven (saw, square, triangle, narrow pulse, folded
     // sine, FM, two saws apart), the filter one of four, and the envelope can open instead of close (MAP.bass.pal).
