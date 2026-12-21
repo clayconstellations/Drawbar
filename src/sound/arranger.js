@@ -441,6 +441,7 @@ export function buildDrums(list, P0, solo) {
     const budget = Math.max((solo ? 8 : 6) * (0.4 + 0.6 * LT), (solo ? 18 : 12) * P.dens), floor = [1, Math.min(pcs[1].k, 1), Math.min(pcs[2].k, LT < 0.5 ? 1 : 3), 0];
     let tot = pcs.reduce((a, p) => a + p.k, 0);
     if (MAP.kickK) { pcs[0].k = Math.max(pcs[0].k, MAP.kickK); floor[0] = MAP.kickK; }   // v52 (map 378): a kick rhythm whatever is drawn
+    if (MAP.percK) { const k = Math.round(MAP.percK * (0.35 + 0.65 * LT)); tot += Math.max(0, k - pcs[3].k); pcs[3].k = Math.max(pcs[3].k, k); floor[3] = k; }   // v71 (map 931): a floor of percussion hits a bar, fewer on a small drawing
     for (let g = 0; tot > budget && g < 64; g++) { const i = [3, 2, 0, 3, 2, 1][g % 6]; if (pcs[i].k > floor[i]) { pcs[i].k--; tot--; } else if (pcs.every((p, j) => p.k <= floor[j])) break; }
   }
   // v35, per map (MAP.dx; not in the legacy Classic world, which must keep matching v18):

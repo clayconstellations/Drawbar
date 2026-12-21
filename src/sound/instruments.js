@@ -224,7 +224,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
   setTimeout(() => { try { out.disconnect(); pn.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 
-export function drumHit(piece, t, v, open, tw) {
+export function drumHit(piece, t, v, open, tw, ix = 0) {
   const tn = tw ? (piece === 1 && MAP.snFix && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, dc = tw ? tw.dc : 1;   // v43: tuning and length for this section, set by the drawing
   const now = actx.currentTime;
   voiceEnds = voiceEnds.filter(e => e > now);
@@ -271,6 +271,18 @@ export function drumHit(piece, t, v, open, tw) {
       if (open) { tone(hz, hz, 0.001, 0.05 + 0.2 * H.open, v * 0.1); nz(0.03 + 0.1 * H.open, v * 0.07, 'highpass', 9000, 0.7, 0.001); }
       else if (vr === 0) tone(hz, hz, 0.001, 0.008 + 0.1 * H.dec, v * 0.16);   // a high sine pip
       else nz(0.002 + 0.03 * H.dec, v * 0.34, 'highpass', vr === 1 ? 7500 : 10500, 0.7, 0.0003);   // or a hair of hiss
+    } else if (m.many) {
+      // v71 (map 931): nine kinds of percussion: clicks, zaps and rims, the kind picked by where the hit falls (seeded)
+      const kd = Math.floor(hashFrac(MAP.n, ix, 0x5e60) * 9), u = hashFrac(MAP.n, ix, 0x5e61), rim = (f, q, len) => { const bp = filt('bandpass', f, q); bp.connect(out); tone(f * 0.5, f * 0.5, 0.001, len, v * 0.5, 'square', bp); nz(0.002, v * 0.25, 'highpass', 3500, 0.7, 0.0003); };
+      if (kd === 0) nz(0.0015, v * 0.6, 'highpass', 5500, 0.7, 0.0003);   // a dry tick
+      else if (kd === 1) nz(0.004, v * 0.5, 'bandpass', 2200 + 2600 * u, 3, 0.0003);   // a tock in a narrow band
+      else if (kd === 2) { nz(0.001, v * 0.5, 'highpass', 7000, 0.7, 0.0002); nz(0.001, v * 0.4, 'highpass', 7000, 0.7, 0.0002, t + 0.011 + 0.012 * u); }   // a double tick
+      else if (kd === 3) { tone(m.zap * (1 + u), 160, 0.014, 0.02, v * 0.4); nz(0.002, v * 0.25, 'highpass', 4000, 0.7, 0.0003); }   // a zap falling
+      else if (kd === 4) tone(300 + 300 * u, m.zap * 1.6, 0.03, 0.032, v * 0.3);   // a zap rising
+      else if (kd === 5) tone(m.zap * 2.2, 90, 0.05 + 0.04 * u, 0.07, v * 0.32, 'triangle');   // a long laser fall
+      else if (kd === 6) rim(1800, 5, 0.03);   // a rim
+      else if (kd === 7) rim(2700 + 500 * u, 7, 0.02);   // a higher, shorter rim
+      else { rim(1250, 4, 0.045); tone(third * 2, third * 2, 0.001, 0.02, v * 0.15); }   // a low woody rim with a tuned pip
     } else {
       if (vr === 2) tone(third * 4, third * 4, 0.001, 0.012, v * 0.22, 'square');   // a tuned blip
       else { tone(m.zap, 180, 0.012, 0.018, v * 0.4); nz(0.002, v * 0.3, 'highpass', 4000, 0.7, 0.0003); }   // a chirp

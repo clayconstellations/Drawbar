@@ -161,7 +161,7 @@ function play(lane, ev, S) {
     if (ev.dcr && !world().legacy) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, dc: o.dc * Math.pow(2, 2.6 * ev.dcr * (hashFrac(MAP.n, Math.round(beatAt(S) * 16), 0x5e5c) - 0.5)) }; }
     // v64 (MAP.mov.dm): moving strokes bend the drums: snare and hat tuning, and how long every piece rings
     if (!world().legacy && MAP.mov && MAP.mov.dm && ARR.movers) { const v = movAt('dm', S), D = MAP.mov.dm; if (v) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, tn: o.tn * Math.pow(2, D.tn * v), dc: o.dc * Math.pow(2, D.dc * v) }; } }
-    midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, tw); return;
+    midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, tw, Math.round(beatAt(S) * 16)); return;
   }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
   if (lane.role === 'swell') {

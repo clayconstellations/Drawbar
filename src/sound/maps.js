@@ -469,6 +469,28 @@ function gen(n) {
   // 725: a second vibe chain (graph.js: built the first time a map asks) carries its other voices, with the map's own
   // phaser and its octave copies back; the soft bell keeps the first chain (phaser, lossy, stutter) without copies
   if (n === 725) { const V = out.vibe; out.vibe2 = { targets: (out.voices || []).filter(v => v !== 'fm'), phaser: 0.35, phRate: V.phRate, phBase: V.phBase, harm: { up: V.harm.up, down: V.harm.down } }; out.vibe = { ...V, harm: null }; }
+  // ----- v71. One-map changes asked for by the owner.
+  // The owner will supply breakbeat samples for 305 and 933. Nothing is built for samples yet.
+  // 361: its acid line an octave down, in the bass register, with no jumps up an octave
+  if (n === 361) out.bass = { ...out.bass, oct: 0, octP: 0 };
+  // 305, 933: more on the synths: every voice through the vibe chain, a stutter on about a third of beats, grain texture, echoes and wow
+  if (n === 305 || n === 933) { out.vibe = { ...out.vibe, targets: out.voices.filter(v => !out.mute.includes(v)), texture: Math.max(out.vibe.texture, 0.4), phaser: Math.max(out.vibe.phaser, 0.5), phBase: out.vibe.phBase || 700, glitch: { p: 0.32, slice: 0.125, len: 1 } };
+    out.lush = { delay: 0.48, fb: 0.5, gran: 0.4, lossy: 0, tape: 0.45, all: false }; }
+  // 931: lots of percussion (percK: a floor of hits a bar once the canvas is busy), of nine kinds: clicks, zaps and rims (micro.many, drumHit)
+  if (n === 931) { out.dr = { ...out.dr, micro: { ...out.dr.micro, many: true } }; out.percK = 7; }
+  // 236: a kit after Burial: a soft short kick, a woody rim-click snare with crackle behind it, thin shaker hats, rim clicks, a room on all of it, more swing
+  if (n === 236) { out.kit = 'lofi'; out.swing = Math.max(out.swing, 0.3);
+    out.dr = { ...out.dr, perc: 'rim', busLP: 6500, drive: 0.18,
+      kick: { ...out.dr.kick, mul: 2.2, sweep: 0.04, dec: 0.2, click: 0.12, drive: 0.15, tri: false },
+      snare: { ...out.dr.snare, tone: 0.45, toneDec: 0.05, nDec: 0.07, nFreq: 1900, nQ: 1.6, snap: 0.6, claps: 1, rim: 0.75, dust: 0.9, beef: 0.2, lp: 5200 },
+      hat: { ...out.dr.hat, metal: 0.1, freq: 9500, q: 2.2, dec: 0.03, open: 0.12, openProb: 0.08 } };
+    out.dfx = { ...out.dfx, room: 0.2 }; }
+  // 099: the acid 4 dB down; the synths take turns note by note (hocket); and two vibe chains that differ: the additive
+  // voice and the piano are stuttered and scattered into grains (chain 1, no phaser, no copies), the pluck and the stroke
+  // wave go through a deep phaser with an octave-up copy (chain 2)
+  if (n === 99) { out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * 0.63 }; out.hocket = true; out.mono = true; out.phr = null; out.solo = null;
+    const V = out.vibe; out.vibe = { ...V, targets: ['add', 'piano'], phaser: 0, harm: null, texture: 0.5, glitch: { p: 0.3, slice: 0.125, len: 1 } };
+    out.vibe2 = { targets: ['pluck', 'wave'], phaser: 0.8, phRate: V.phRate, phBase: V.phBase, harm: { up: 0.4, down: 0 } }; }
   // Dissolve (v69): what a dissolving mark does to its notes, one of five per map: fade, low-pass away, high-pass away,
   // notes dropping out, the dry sound leaving while reverb and echo stay
   out.dz = hash32(n, 0x5e5d) % 5;
