@@ -24,13 +24,14 @@ export const setLiveStroke = s => { liveStroke = s; };
 const strokesNow = () => liveStroke ? [...score.strokes, liveStroke] : score.strokes;
 export const metric = s0 => { const st = mod(s0, meter()); return st === 0 ? 1 : st % 8 === 0 ? 0.85 : st % 4 === 0 ? 0.7 : st % 2 === 0 ? 0.45 : 0.25; };
 export const nearestOf = (list, b, first = 4) => list.reduce((best, o) => Math.abs(Math.log(o / Math.max(b, 0.1))) < Math.abs(Math.log(best / Math.max(b, 0.1))) ? o : best, first);
-export const phraseBeats = b => { const k = bb(); return nearestOf([0.5 * k, k, 2 * k, 4 * k], b, k); };   // half a bar, one, two or four (v74: of whatever length the bar is)
+export const phraseBeats = b => { const k = bb(); return nearestOf(meter() % 4 ? [k, 2 * k, 4 * k] : [0.5 * k, k, 2 * k, 4 * k], b, k); };   // v75: no half bar where it is an odd number of sixteenths (7/8): swing fell on the wrong sixteenths after it
+//   // half a bar, one, two or four (v74: of whatever length the bar is)
 export const loopBeats = b => nearestOf([1, 2, 3, 4, 6, 8, 12, 16], b);
 // v56, ev.out: a list of [m, a, b]: the event rests on turns a up to (not including) b of every m (dropouts, stretches without ratchets)
 export const resting = (ev, c) => ev.out.some(([m, a, b]) => { const x = mod(c, m); return x >= a && x < b; });
 export const euclid = (k, n, i, rot) => ((mod(i - rot, n) * k) % n) < k;
 
-export function select(cands, budget, steps, poly, clocked, swing) {
+export function select(cands, budget, steps, poly, clocked, swing, par = 0) {   // par (v75): 1 when the lane begins on an odd sixteenth, so swing lands on the same sixteenths as the drums'
   const best = new Map();
   for (const c of cands) {
     let step;
@@ -53,7 +54,7 @@ export function select(cands, budget, steps, poly, clocked, swing) {
     if (keep.length === 1 || gap === 0) gap = 1;
     c.len = gap;
   }
-  if (clocked && swing) for (const c of keep) if (c.step % 2 === 1) c.ph += swing * 0.5 / steps;
+  if (clocked && swing) for (const c of keep) if ((c.step + par) % 2 === 1) c.ph += swing * 0.5 / steps;
   return { keep, kw, dw };
 }
 
@@ -260,7 +261,7 @@ export function arrange() {
     const bars = base === 'beat' ? period / bb() : period * score.tempo / (60 * bb());
     seenPass(cands); effectPass(cands, steps);
     if (hand) HC = { cands: cands.map(c => ({ ...c })), period, base, origin, steps, bars };
-    const r = tonal ? select(cands, BUDGET.lines * (MAP.dcap && !world().legacy ? Math.min(P.dens, MAP.dcap) : P.dens) * bars * (MAP.thin && !world().legacy ? MAP.thin : 1), steps, true, clocked, P.swing) : { keep: [], kw: 0, dw: 0 };
+    const r = tonal ? select(cands, BUDGET.lines * (MAP.dcap && !world().legacy ? Math.min(P.dens, MAP.dcap) : P.dens) * bars * (MAP.thin && !world().legacy ? MAP.thin : 1), steps, true, clocked, P.swing, !world().legacy && clocked && base === 'beat' ? Math.round(origin * 4) & 1 : 0) : { keep: [], kw: 0, dw: 0 };
     kept += r.kw; dropped += r.dw;
     if (tonal) lanes.push({ role: 'lines', base, period, origin, events: r.keep, free: score.mode === 'free', ...(MAP.harm && !world().legacy ? { gateBeats: bb() * MAP.harm.bars * MAP.harm.steps.length } : {}) });
   }
@@ -407,9 +408,22 @@ export function arrange() {
 const busy = (n, len) => clamp(0.45 * Math.min(n / 10, 1) + 0.4 * Math.min(len / 12, 1) + 0.15 * patternAmount(), 0, 1);
 const busyDens = (n, len) => world().legacy ? 1 : 0.4 + 0.9 * busy(n, len);
 // v74, time signatures. Rhythms are written as two bars of sixteen steps; a map in another time signature keeps them and
-// loses the end of each bar (7/8: the last two steps; 3/4: the last four) or takes the bar's first steps again at its end
-// (5/4: the first four). lens: the events carry a length as a share of the pattern (bass, busy synth).
-const stepsTo = (st, M) => { const bar = st >> 4, s = st & 15, o = []; if (s < M) o.push(bar * M + s); if (s + 16 < M) o.push(bar * M + s + 16); return o; };
+// loses the end of each bar (7/8: the last two steps; 3/4: the last four). lens: the events carry a length as a share
+// of the pattern (bass, busy synth).
+// v75: a longer bar (5/4) is not filled by playing its first steps again: its extra beat is a variation on the bar. A
+// stretch from elsewhere in the same bar is moved there (which stretch: per map and per bar, never the bar's start,
+// and not the same one in both bars; moved by an even number of steps, so swung notes stay swung), a quarter of
+// its off-beat steps rest, and in half the bars its two halves trade places. Every part of a map uses the same
+// choices, so kick, snare, bass and busy synth still fit each other there.
+const XOFF = [4, 8, 12, 6, 10, 2];
+const stepsTo = (st, M) => {
+  const bar = st >> 4, s = st & 15, o = []; if (s < M) o.push(bar * M + s);
+  const e = M - 16;
+  if (e > 0) {
+    const h0 = hash32(MAP.n, 0, 0x5e6a) % 6, off = XOFF[(h0 + (bar ? 1 + hash32(MAP.n, 1, 0x5e6a) % 5 : 0)) % 6], d = mod(s - off, 16);
+    if (d < e && !(d % 4 && hashFrac(MAP.n, bar, d, 0x5e6a) < 0.25)) { const half = e >> 1, flip = !(half % 2) && hashFrac(MAP.n, bar, 99, 0x5e6a) < 0.5; o.push(bar * M + 16 + (flip ? (d + half) % e : d)); }
+  }
+  return o; };
 function refit(ev, lens) {
   const M = meter();
   if (M === 16) return ev;
@@ -547,7 +561,7 @@ export function buildDrums(list, P0, solo) {
   // happens after 8 bars or 16. Section A is the pattern as before; section B is built from the same strokes read
   // another way. Nothing here touches a filter.
   const sig = hash32(DN, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(strokePhase(s) * 16) * 17));
-  const H = k => hashFrac(sig, k, 0x51), turns = H(1) < 0.5 ? 4 : 8, kindU = H(2), kind = kindU < 0.2 ? 'same' : kindU < 0.62 ? 'varied' : 'different';
+  const H = k => hashFrac(sig, k, 0x51), turns = (H(1) < 0.5 ? 4 : 8) * ((!legacy && MAP.secX) || 1), kindU = H(2), kind = kindU < 0.2 ? 'same' : kindU < 0.62 ? 'varied' : 'different';
   const N = kind === 'same' ? turns : 2 * turns;
   let ev = pattern(pcs, 0);
   if (kind !== 'same') {

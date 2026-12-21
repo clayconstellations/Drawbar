@@ -374,7 +374,7 @@ export function applyAudio(tc = 0.25) {
   set(N.tremDepth.gain, A.tremolo * 0.6); set(N.trem.gain, 1 - A.tremolo * 0.3);
   const V = MAP.vibe;   // tape (vibe): wow and flutter even where the map's own effects have none
   set(N.vibDepth.gain, A.vibrato * 0.00016); { const tp = Math.max(V.tape, LU ? LU.tape : 0); set(N.wowDepth.gain, Math.max(A.wow * 0.0011, tp * 0.0008)); set(N.flutDepth.gain, Math.max(A.wow * 0.00004, tp * 0.00007)); }
-  set(N.granSend.gain, Math.max(A.granular * 0.6, V.grainfb ? 0.3 : 0, LU ? LU.gran * 0.6 : 0)); set(N.shimSend.gain, A.shimmer * 0.45); set(N.smearSend.gain, A.smear * 0.55);
+  set(N.granSend.gain, Math.max(A.granular * 0.6, V.grainfb ? 0.3 : 0, LU ? LU.gran * 0.6 : 0)); set(N.shimSend.gain, A.shimmer * 0.45); set(N.smearSend.gain, A.smear * 0.55 * ((!world().legacy && MAP.smearAmt) || 1));
   set(N.thinWet.gain, A.thin * 2.2); set(N.thinDry.gain, 1 - A.thin * 0.65);
   set(N.drumFilt.frequency, MAP.dr.busLP); set(N.drumTrim.gain, Math.pow(10, (KIT_TRIM[MAP.kit] || 0) / 20));
   N.drumShape.curve = driveCurve(MAP.dr.drive);

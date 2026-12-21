@@ -4,7 +4,7 @@ import { actx, adsr, driveCurve, env, filt, gain, noiseSrc, osc, panner, swellBu
 import { MAP, SND } from './maps.js';
 import { live } from '../core/state.js';
 import { N } from './nodes.js';
-import { clapUp, pieceTrim } from './trim.js';
+import { clapOld, clapUp, pieceTrim } from './trim.js';
 import { world } from '../worlds/index.js';
 
 export let voiceEnds = [];
@@ -339,7 +339,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
       if (vr === 2) tone(third * 4, third * 4, 0.001, 0.012, v * 0.22, 'square');   // a tuned blip
       else { tone(m.zap, 180, 0.012, 0.018, v * 0.4); nz(0.002, v * 0.3, 'highpass', 4000, 0.7, 0.0003); }   // a chirp
     }
-  } else if (kit === 'hand') {
+  } else if (kit === 'hand' && !(D.kstd && piece < 2 && !LEG)) {
     if (piece === 0) { const cg = pcHz(rt + sc[Math.min(4, L - 1)], 150); tone(cg * 1.15, cg, 0.04, 0.22 + 0.35 * K.dec, v * 0.65); nz(0.02, v * 0.12, 'bandpass', 1600, 1.5); }
     else if (piece === 1) { const sl = pcHz(rt, 260); tone(sl * 1.12, sl, 0.02, 0.06 + 0.12 * Sn.beef, v * 0.35); nz(0.03 + 0.06 * Sn.nDec * 3, v * 0.42, 'bandpass', 1800 + Sn.nFreq * 0.3, 1.3); }
     else if (piece === 2) nz(H.dec * 1.3 + 0.02, v * 0.32, 'bandpass', 5500 + H.freq * 0.3, 1.6, 0.012);
@@ -404,7 +404,13 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
     const nAmt = v * 0.44 * (1 - 0.55 * Sn.tone) * (1 - 0.5 * Sn.rim);
     tone(body * 1.5, body, 0.03, Sn.toneDec * (1 + Sn.beef), v * 0.4 * (0.25 + Sn.tone) * (0.6 + 0.5 * Sn.beef), 'triangle', dest);
     const nClaps = big ? 4 : kit === 'acoustic' ? 1 : Sn.claps, gapT = 0.0105;
-    const nUp = LEG || nClaps < 2 ? 1 : Sn.nUp ?? clapUp(MAP.dn ?? MAP.n);   // v74: the make-up for the leak that is gone (measured per map)
+    // v75: most claps are back to the sound they had before v74: a slab of band-passed noise from the hit to each later
+    // burst's moment, cut dead (that was the leak; now it is made on purpose, follows the hit's level, and has a level
+    // per map: clapOld in trim.js). Maps in CLAP_KEEP stay on v74's claps (bursts turned up, clapUp).
+    const ck = MAP.dn ?? MAP.n, slabL = LEG || nClaps < 2 || Sn.nUp != null ? 0 : (Sn.slab ?? clapOld(ck)) * Math.sqrt(v / 0.43);
+    const nUp = LEG || nClaps < 2 || slabL ? 1 : Sn.nUp ?? clapUp(ck);   // v74: the make-up for the leak that is gone (measured per map)
+    const slab = (to, freq, q) => { const b = noiseSrc(), e = gain(0); e.gain.setValueAtTime(slabL, t); e.gain.setValueAtTime(0, to); b.connect(filt('bandpass', freq, q)).connect(e).connect(dest); src.push(b); };
+    if (slabL) { for (let i = 1; i < nClaps - 1; i++) slab(t + i * gapT, Sn.nFreq * 0.8, 1.2); slab(t + (nClaps - 1) * gapT, Sn.nFreq, Sn.nQ); }
     if (big) tone(260, 150, 0.025, 0.09, v * 0.5, 'sine', dest);
     for (let i = 0; i < nClaps - 1; i++) nz(0.01, nAmt * 0.9 * nUp, 'bandpass', Sn.nFreq * 0.8, 1.2, 0.001, t + i * gapT, dest);
     nz(Sn.nDec * (1 + 0.5 * Sn.beef), nAmt * nUp, 'bandpass', Sn.nFreq, Sn.nQ, 0.001, t + (nClaps - 1) * gapT, dest);

@@ -591,6 +591,32 @@ function gen(n) {
   // granular feedback is pitch-shifted). Its steps are a fourteenth of full level, the grains are far quieter than one step
   // and sit left and right, so only their peaks got through, as clicks. noGL: no lossy stage there.
   if (n === 556 || n === 330) out.noGL = true;
+  // v75 (numbers here are the ones the maps are made from; the owner now names maps by the number shown)
+  if (n === 416) out.dx = { ...out.dx, rollEvery: 4 };   // too many snare rolls: one round in four
+  // 041: far too much reverb: a big drum room (0.36), a long smear and a loud reverb throw on top of the reverb itself
+  if (n === 41) { out.revAmt = 0.45; out.revShort = true; out.smearAmt = 0.35; out.dfx = { ...out.dfx, room: 0.04 }; out.swell = { ...out.swell, lvl: out.swell.lvl * 0.6 }; }
+  if (n === 818) dl(1, 1.41, 1, 1);
+  if (n === 188) dl(0.75, 1, 1, 1);
+  // too much echo on the drums: the drums' send to the delay, or their copy through the vibe chain (which feeds the delay
+  // and the granular line). 841 has neither: its nearest thing is the ghost snare beside each main one, now gone
+  if (n === 896 || n === 783 || n === 243) out.dfx = { ...out.dfx, delay: out.dfx.delay * 0.3 };
+  if (n === 173 || n === 757) out.dfx = { ...out.dfx, vibe: out.dfx.vibe * 0.3 };
+  if (n === 841) out.snare = { ...out.snare, adj: 0 };
+  if (n === 742) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }
+  if (n === 707) dl(1, 0.69, 1, 1);   // snare 3.2 dB down
+  if (n === 747) dl(1, 1.41, 1.41, 1);
+  if (n === 708 || n === 333) out.hx = { six: true, dcMod: true };   // busier hats
+  if (n === 340) mkClean();
+  // 765 (shown as 777): a snare in place of the clap
+  if (n === 765) { out.dr = { ...out.dr, snare: { ...out.dr.snare, claps: 1, snap: 0.7, nDec: 0.17, tone: 0.5, rim: 0.2 } }; dl(1, 1.6, 1, 1); }
+  // 745 (shown as 740): sections twice as long (the drums' form and the turns of acid and synths), a beefy kick and a
+  // snappy snare (kstd: this hand kit's kick and snare are the ordinary drum voices, not a low drum and a slap)
+  if (n === 745) { out.secX = 2; out.solo = { slots: [8, 16] };
+    out.dr = { ...out.dr, kstd: true, kick: { ...out.dr.kick, mul: 3.3, sweep: 0.07, dec: 0.4, click: 0.4, drive: 0.35, tri: false }, snare: { ...out.dr.snare, claps: 1, tone: 0.3, toneDec: 0.07, nDec: 0.11, nFreq: 3300, nQ: 0.8, snap: 1, rim: 0.3, beef: 0.25, dust: 0, lp: 9000 }, busLP: Math.max(out.dr.busLP, 10000) }; dl(0.6, 1.8, 1, 1); }
+  if (n === 510) dl(1.33, 1.33, 1.33, 1.33);   // shown as 540: drums 2.5 dB up
+  if (n === 265) out.dr = { ...out.dr, snare: { ...out.dr.snare, fl: { ...out.dr.snare.fl, under: { ...out.dr.snare.fl.under, lvl: out.dr.snare.fl.under.lvl * 1.41 } } } };
+  if (n === 407) out.dr = { ...out.dr, busLP: 14000, snare: { ...out.dr.snare, lp: 11000, nFreq: 7000, snap: 1 } };
+  if (n === 984) out.bass = { ...out.bass, lvl: out.bass.lvl * 0.63 };   // acid 4 dB down (v73 had turned it up 3)
   // Dissolve (v69): what a dissolving mark does to its notes, one of five per map: fade, low-pass away, high-pass away,
   // notes dropping out, the dry sound leaving while reverb and echo stay
   out.dz = hash32(n, 0x5e5d) % 5;

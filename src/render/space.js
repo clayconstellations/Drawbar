@@ -175,10 +175,10 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
       const world = (x, y, rad) => { const col = hueNear(TC, r(), r()), q = Math.floor(r() * 6); up.push([planet(col, q % 3, q >> 1 & 1), x, y, rad / 0.6, 0.96, true]); };
       for (let k = 0, n = 3 + Math.floor(r() * 6); k < n; k++) { const [px, py] = near(x, y, Rs); up.push([rock(hueNear(TC, r(), r(), 0.3), Math.floor(r() * 4)), px, py, Rs * (0.012 + 0.03 * r() * r()), 0.5 + 0.45 * r(), true]); }   // debris
       for (let k = 0, n = Math.floor(r() * 3.2); k < n; k++) { const [px, py] = near(x, y, Rs * 0.95); up.push([rock(hueNear(TC, r(), r(), 0.4), Math.floor(r() * 4)), px, py, Rs * (0.05 + 0.1 * r() * r()), 0.95, true]); }   // asteroids
-      if (r() < 0.34) { const [px, py] = near(x, y, Rs * 0.85); world(px, py, Rs * (0.05 + 0.08 * r())); }   // a moon
+      if (r() < 0.34) { const [px, py] = near(x, y, Rs * 0.85); world(px, py, Rs * (0.08 + 0.1 * r())); }   // a moon
       const u = r();
-      if (one || u < 0.035) { world(x, y, Rs * (one ? 0.7 + 0.3 * r() : 0.86 + 0.14 * r())); one = false; }
-      else if (u < 0.27) { const rad = Rs * (0.14 + 0.36 * r() * r()), [px, py] = near(x, y, Math.max(0, Rs - rad)); world(px, py, rad); }
+      if (one || u < 0.06) { world(x, y, Rs * (one ? 0.7 + 0.3 * r() : 0.86 + 0.14 * r())); one = false; }
+      else if (u < 0.3) { const rad = Rs * (0.26 + 0.5 * r() * r())   /* v75: planets generally larger (were 0.14 to 0.5) */, [px, py] = near(x, y, Math.max(0, Rs - rad)); world(px, py, rad); }
     } else if (K.kind === 'stars') {
       // Stars stay inside the brush's own width (Rs), whatever the brush size; only their sizes follow R
       for (let k = 0, n = 4 + Math.floor(r() * r() * 14); k < n; k++) { const [px, py] = near(x, y, Rs); st.push([dot(r() < 0.7 ? K.a : K.b), px, py, R * (0.02 + 0.09 * r() * r()), 0, 0.3 + 0.7 * r() * r()]); }
