@@ -162,6 +162,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   // v55: everything the tones play dry goes through dryTone, so one map (215, MAP.ghost) can shut it and leave only the swells
   N.dryTone = gain(1); N.dryTone.connect(N.toneVol);
   N.linesBus = gain(0.7); N.linesBus.connect(N.dryTone);
+  N.dryDirect = gain(0.7); N.dryDirect.connect(N.dryTone);   // v79: notes that skip the effects (the Matte brush), at the lines bus's own level
   N.droneBus = gain(1); N.droneBus.connect(N.dryTone);
   // ----- Vibe chain (v36): the map's targeted voices go through here instead of straight to the lines bus.
   // In series, each with its own dry / wet: gentle saturation, a phaser, a lossy stage (band-limited, coarsely

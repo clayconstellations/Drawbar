@@ -642,6 +642,17 @@ function gen(n) {
   if (n === 841) out.bb = 'most';   // snare on beats 2 and 4 most of the time
   if (n === 818) out.dr = { ...out.dr, snare: { ...out.dr.snare, rimSn: true } }, dl(1, 2.2, 1, 1);   // a rim in place of the clap (level by measurement, beside 236's)
   if (n === 747) out.dmix = { ...out.dmix, sat: [null, [0.15, 0.7], null, null] };   // mild saturation on the snare alone
+  // ----- v79
+  if (n === 58) vm('fm', { lvl: 0.71 });   // its bell 3 dB down
+  if (n === 553) out.swell = { ...out.swell, lvl: out.swell.lvl * 0.75 };
+  if (n === 191) { out.revShort = true; out.smearAmt = 0.4; out.dark = -7; }   // the short room, and what feeds it is never brighter than 7 dB down at the top
+  // 041: snare on beats 2 and 4 only, 1.5 dB down, and two or three short dull ghosts a round (its breakbeat keeps the kick)
+  if (n === 41) { dl(1, 0.84, 1, 1); out.bb = true; out.snare = { ...out.snare, g316: 0, adj: 0, few: 3 }; out.gk = 2; out.gkLen = 0.4; }
+  if (n === 841) dl(1, 0.84, 1, 1);
+  // 818: lines and busy synth thinned, a stutter on all the line voices, the rim 3 dB up
+  if (n === 818) { out.thin = 0.6; out.seq = { ...out.seq, k: 4, every: 2 }; out.vibe = { ...out.vibe, targets: out.voices.slice(), glitch: { p: 0.32, slice: 0.125, len: 1 } }; dl(1, 1.41, 1, 1); }
+  // Two maps for each way of playing ghost snares, held to that one way so the owner can compare them (each already had it among its three)
+  { const GK = { 686: 0, 820: 0, 304: 1, 552: 1, 151: 2, 583: 2, 50: 3, 617: 3, 135: 4, 437: 4, 46: 5, 89: 5 }; if (GK[n] != null) out.gk = GK[n]; }
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
   // measured distance from the middle of 60 maps (-29.6 dB for one standard pattern). Only kits the owner has not
   // levelled by hand since: 483 and 886 (micro), 512 (shown 505: the 505 kit), 206 (the 606-like kit).

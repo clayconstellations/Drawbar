@@ -8,7 +8,7 @@ import { dissolving, live, prefs, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
 import { ARR, DSEC, LANES, THIN_MV, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
-import { GHOSTS, bassVoice, drumHit, seqVoice, setCut, setDz, swellVoice, voice } from './instruments.js';
+import { GHOSTS, bassVoice, drumHit, seqVoice, setCut, setDz, swellVoice, voice, voicesNow } from './instruments.js';
 import { MAP, SND, bb } from './maps.js';
 import { N } from './nodes.js';
 import { LOW, activeDeg, chordAt, lineNote, scaleMidi, setStrict, useBeat } from './pitch.js';
@@ -87,17 +87,54 @@ const trk = k => trkGain(k);
 // the section and what is on the canvas as it begins, then held until the next one: drawing never moves it in between.
 // The kick and the snare keep their pitch.
 function drumTone(m, S) {
-  const n = MAP.dn ?? MAP.n, sec = [8, 16, 32][hash32(n, 0x5e6c) % 3], at = Math.floor((beatAt(S) + 1e-6) / (bb() * sec)), key = MAP.id + ':' + at;
+  const n = MAP.dn ?? MAP.n, h32 = hash32(n, 0x5e6c), sec = h32 % 3 < 2 ? [8, 16][h32 % 3] : (h32 >>> 8) % 8 === 0 ? 32 : [8, 16][(h32 >>> 12) & 1], at = Math.floor((beatAt(S) + 1e-6) / (bb() * sec)), key = MAP.id + ':' + at;
   let D = DSEC.get(key);
   if (!D) {
     const g = (ARR && ARR.dsig) || 0, r = (...a) => hashFrac(n, 0x5e6c, g, mod(at, 4), ...a);
     // ghost snares: a map has three ways of playing them, and a section takes one (GHOSTS in instruments.js), always short
-    const h = hash32(n, 0x5e6f), kind = (h % GHOSTS + [0, 1, 3][Math.floor(r(9) * 3)]) % GHOSTS;
-    D = { dr: SND && SND.dr, t: [0, 1, 2, 3].map(i => ({ tn: i > 1 ? Math.pow(2, (r(i, 1) - 0.5) * 0.6) : 1, dc: 0.7 + 0.7 * r(i, 2) })), hd: r(7), g: { kind, len: 0.4 + 0.4 * r(10), u: r(11) } };
+    const h = hash32(n, 0x5e6f), kind = MAP.gk ?? (h % GHOSTS + [0, 1, 3][Math.floor(r(9) * 3)]) % GHOSTS;   // v79: MAP.gk: one way of playing them, always
+    D = { dr: SND && SND.dr, t: [0, 1, 2, 3].map(i => ({ tn: i > 1 ? Math.pow(2, (r(i, 1) - 0.5) * 0.6) : 1, dc: 0.7 + 0.7 * r(i, 2) })), hd: r(7), g: { kind, len: MAP.gkLen ?? 0.4 + 0.4 * r(10), u: r(11) } };
     if (DSEC.size > 3) DSEC.delete(DSEC.keys().next().value);
     DSEC.set(key, D);
   }
   return { ...D.t[m.pc], dr: D.dr, hd: D.hd, g: m.ghost ? D.g : null };
+}
+// v79: each Materials brush does something of its own to the melody notes read from it. The same in every map; how strongly
+// is the map's (salt 0x5e70). It never touches which instrument plays, nor bass, chords, busy synth or drums.
+//   Cloud: fades in, more reverb. Slime: slides in from its last note. Fur: two or three quick soft repeats. Mochi: repeats that
+//   get closer together, like a ball coming to rest. Honey: a little late, and hangs on. Chrome: hits harder, with a short
+//   bright octave on top. Matte: short, muted, past the effects. Pearl: a second note in harmony.
+const ACTS = { 'Cloud': 0, 'Slime': 1, 'Fur': 2, 'Mochi': 3, 'Honey': 4, 'Paste chrome': 5, 'Paste matte': 6, 'Paste pearl': 7 };
+const FADE = { wood: 0.09, pluck: 0.2, spluck: 0.2, bpluck: 0.09, bpluck2: 0.09, piano: 0.24, wave: 0.2, wt: 0.2 };
+let slideS = { n: -1 }, extra = [];
+// Extra notes (repeats, octaves, harmonies) are limited to ten a beat, and none are added while many voices already ring
+function room(t, bs) { extra = extra.filter(x => x > t - bs && x < t + 8 * bs); if (extra.length >= 10 || voicesNow() > 30) return false; extra.push(t); return true; }
+export function brushNote(act, o) {
+  const { ev, inst, hz, midi, t, w, lvl, dur, bright, cut, noteAt } = o, a = 0.55 + 0.45 * (hash32(MAP.n, 0x5e70, act) % 256) / 255, bs = 60 / score.tempo, ch = ev.vi || 0;
+  const put = (f, at, ww, d, br, A, pan = ev.pan) => voice(inst, f, at, ww * lvl, d, pan, br, ev.s, cut, A);
+  const more = (m, at, ww, d, br, A, pan) => { if (!room(at, bs)) return; midiNote(ch, m, ww, at, d); put(fold(mtof(m)), at, ww, d, br, A, pan); };
+  const short = MAP.hocket || MAP.mono;   // one note at a time: repeats stay inside the note's own time
+  if (act === 0) return void put(hz, t, w * 1.35, Math.max(dur, 0.5), bright * 0.85, { fade: (FADE[inst] || 0.35) * (0.6 + 0.6 * a), dec: FADE[inst] ? 1.7 : 1.2, rev: 0.5 * a * (MAP.revAmt || 1) });
+  if (act === 1) {
+    const p = slideS.n === MAP.n && t - slideS.t < 4 * bs && t > slideS.t ? 1200 * Math.log2(slideS.hz / hz) : 0; slideS = { n: MAP.n, hz, t };
+    return void put(hz, t, w, Math.max(dur, 0.25), bright, Math.abs(p) > 1 ? { from: clamp(p, -1200, 1200), slide: 0.1 + 0.14 * a } : null);
+  }
+  if (act === 2 || act === 3) {
+    const at = act === 2 ? [1, 2, 3].slice(0, a > 0.75 ? 3 : 2).map(k => k * (bs / 8 > 0.085 ? 1 / 12 : 1 / 8)) : [0.38, 0.66, 0.85, 0.97].map(x => x * (short ? 0.42 : 0.7 + 0.5 * a)), lv = act === 2 ? [0.55, 0.38, 0.25] : [0.58, 0.4, 0.27, 0.17];
+    const slow = inst === 'pad' ? 0.45 : (inst === 'fm' || inst === 'add') && MAP.syn.att > 0.06 ? MAP.syn.att : 0;
+    if (slow) { const l = at[at.length - 1] * bs; return void put(hz, t, w * 1.5, slow + l + 0.1, bright, { pulse: at.map((x, i) => [t + slow + x * bs, Math.min(1, lv[i] * 1.3)]) }); }   // a voice that speaks slowly cannot repeat fast: its one held note pulses
+    put(hz, t, w * 1.1, Math.min(dur, at[0] * bs * 1.5), bright, { dec: 0.6 });
+    // where a note may not come back at once (MAP.norep) the repeats climb the scale instead
+    at.forEach((x, i) => more(MAP.norep ? noteAt(2 * (i + 1)) : midi, t + x * bs, w * lv[i], 0.12, bright * (0.85 - 0.1 * i), { dec: 0.4 }));
+    return;
+  }
+  if (act === 4) return void put(hz, t + clamp(bs * 0.2, 0.06, 0.14) * a, w, short ? dur : dur * (1.6 + a), bright * 0.9, { dec: short ? 1 : 1.5 + 0.6 * a });
+  if (act === 5) { put(hz, t, w * 1.25, dur, bright * 1.35); if (hz < 1300) more(midi + 12, t, w * (0.3 + 0.25 * a), Math.min(dur, 0.25), bright * 1.6, { dec: 0.5 }); return; }
+  if (act === 6) return void put(hz, t, w * 1.2, Math.min(dur, 0.12), bright * 0.7, { dec: 0.5 - 0.22 * a, lp: clamp(hz * 3, 350, 2600), dry: true });
+  // Pearl: the nearest scale note above that makes a third, fourth, fifth or sixth (a fifth or more down low)
+  const ks = [[2, 4, 3, 5], [4, 2, 5, 3], [5, 2, 4, 3]][hash32(MAP.n, 0x5e70, 9) % 3], m2 = ks.map(k => noteAt(k)).find(m => m != null && (midi < LOW + 5 ? [7, 8, 9] : [3, 4, 5, 7, 8, 9]).includes(Math.round(m - midi)));
+  put(hz, t, w * 0.9, dur, bright);
+  if (m2 != null) more(m2, t + 0.012, w * (0.45 + 0.25 * a), dur, bright, null, clamp(-(ev.pan || 0) + 0.15, -1, 1));
 }
 function movAt(job, S) {
   const L = ARR && ARR.movers && ARR.movers[job];
@@ -246,6 +283,8 @@ function play(lane, ev, S) {
   // v63 (MAP.strict): a note that is not in the next chord is let go as that chord arrives (long bell and glass notes rang on over it)
   let cut = null;
   if (MAP.strict && !world().legacy) { const ch = chordAt(bt + 0.02); if (ch) { const span = bb() * ARR.prog.bars, nb = (Math.floor(bt / span + 1e-6) + 1) * span, nx = chordAt(nb + 0.02); if (nx && !nx.pcs.has(mod(Math.round(midi), 12))) cut = t + (nb - bt) * 60 / score.tempo; } }
+  const act = world().legacy || !MATS[ev.s.color] ? null : ACTS[MATS[ev.s.color].name];
+  if (act != null) return void brushNote(act, { ev, inst, hz, midi: 69 + 12 * Math.log2(hz / 440), t, w: ev.w, lvl: trk('lead') * (inst === 'pad' ? 0.9 : 0.85), dur: inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, bright, cut, noteAt: k => lineNote(ev, inst, bt, k) });
   voice(inst, hz, t, ev.w * trk('lead') * (inst === 'pad' ? 0.9 : 0.85), inst === 'pad' && !MAP.mono ? Math.max(tdur, 1.2) : hd, ev.pan, bright, ev.s, cut);
 }
 // Warp (v41, 10% of maps): the delay line's length jumps between musical lengths every few beats and glides there, so

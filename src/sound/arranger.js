@@ -94,7 +94,7 @@ function acidMove(S, sig, h = MAP.acidMv >>> 0) {
     if (i && Math.abs(v - lv[i - 1]) < 0.7) v = lv[i - 1] > 0 ? lv[i - 1] - 1 : lv[i - 1] + 1;   // neighbours are never close: every sweep is heard
     lv.push(clamp(v, -1, 1));
   }
-  const secs = Array.from({ length: 2 * K }, (_, i) => [8 * bb(), 16 * bb(), 32 * bb()][Math.floor(hashFrac(sig, i, 0x6a) * 3)]);
+  const secs = Array.from({ length: 2 * K }, (_, i) => bb() * (u => u < 0.48 ? 8 : u < 0.95 ? 16 : 32)(hashFrac(sig, i, 0x6a)));
   return { what: h % 3, lv, secs, total: secs.reduce((a, b) => a + b, 0) };
 }
 function effectPass(cands, steps) {
@@ -194,7 +194,7 @@ export function arrange() {
   if (!world().legacy && MAP.dfx && MAP.dfx.delay) { const h = hash32(MAP.n, 0x5e4d), x = clamp(f[[2, 1, 0, 8, 7][h % 5]], 0, 1); P.ddly = 0.3 + 1.4 * ((h >>> 8) & 1 ? x : 1 - x); }
   // v77 (MAP.dark): the drawing sets how much treble feeds the reverb and the delay: one aspect of the canvas per map and
   // a direction, stretched over the range ordinary drawings give; 0 dB (as it was) at one end, 16 dB down at the other
-  if (!world().legacy && MAP.dark) { const h = hash32(MAP.n, 0x5e6b), k = [0, 1, 2, 3, 8][h % 5], R = CS_R[k], x = clamp((f[k] - R[0]) / (R[1] - R[0]), 0, 1); P.dark = -16 * ((h >>> 8) & 1 ? x : 1 - x); }
+  if (!world().legacy && MAP.dark) { const h = hash32(MAP.n, 0x5e6b), k = [0, 1, 2, 3, 8][h % 5], R = CS_R[k], x = clamp((f[k] - R[0]) / (R[1] - R[0]), 0, 1); const top = MAP.dark === true ? 0 : MAP.dark; P.dark = top + (-16 - top) * ((h >>> 8) & 1 ? x : 1 - x); }   // v79: MAP.dark may be a figure: the brightest it gets, in dB (191)
   const amt = {};
   FX.forEach((e, i) => amt[e] = MAP.fx.includes(e) ? 0.2 + 0.7 * th(g[5 + i]) : 0);
   // v57 (maps 924, 280, MAP.cfx): things on the canvas bring in effects the map does not have, up to a modest amount
@@ -552,7 +552,9 @@ export function buildDrums(list, P0, solo) {
       if (SN.adj) for (const st of mainS) if (st % 8 === 4 && hashFrac(DN, st, salt, 71) < 0.8) ghosts.add(st + (SN.adj === 2 ? ((st >> 4) + salt) % 2 ? 1 : -1 : SN.adj));
       // ghosts on a three-sixteenth pulse running across both bars
       if (SN.g316) for (let st = SN.g316 - 1 + salt % 3; st < 32; st += 3) if (hashFrac(DN, st, salt, 73) < SN.gp) ghosts.add(st);
-      if (BR) for (const st of BR.g) if (hashFrac(DN, st, salt, 75) < 0.85) ghosts.add(st);
+      if (SN.few) {   // v79 (041): two or three a round, off the beat, away from the main snares
+        const at = [7, 10, 14, 17, 23, 26, 30].filter(st => !mainS.includes(st) && !new Set(kst.values()).has(st)).sort((a, b) => hashFrac(DN, a, salt, 78) - hashFrac(DN, b, salt, 78)).slice(0, SN.few); at.forEach(st => ghosts.add(st));
+      } else if (BR) for (const st of BR.g) if (hashFrac(DN, st, salt, 75) < 0.85) ghosts.add(st);
       const kickAt = new Set(kst.values());
       for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st) && !(KSX && kickAt.has(st))) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(DN, st, 77)), s: list[0], open: false, tw: tw && { pc: 1, ghost: true }, pr: pr ? pr[4] : undefined });
     }

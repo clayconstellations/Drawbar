@@ -79,7 +79,13 @@ export function strokeWave(s) {
   s._wave = actx.createPeriodicWave(re, im);
   return s._wave;
 }
-export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
+const envG = (...a) => env(...a), RINGS = new Set(['bell', 'glass', 'pluck', 'spluck', 'bpluck', 'bpluck2', 'wood']);
+export const voicesNow = () => { const now = actx.currentTime; voiceEnds = voiceEnds.filter(e => e > now); return voiceEnds.length; };
+// A (v79, the Materials brushes' actions, from brushAct in scheduler.js): dec: the note's decay, times this; fade: seconds
+// to fade in over; rev: an extra send to the reverb; from: slide in from this many cents away, over `slide` seconds;
+// lp: a low-pass in Hz; dry: straight to the mix, past the effects; pulse: see below
+export function voice(type, f, t, vel, dur, pan, bright, s, cutAt, A) {
+  const env = A && A.dec ? (t, a, p, d) => envG(t, a, p, d * A.dec) : envG;
   const now = actx.currentTime;
   t = Math.max(now, t - thinLate(type));   // v60: a voice through the spectral thinning starts early by the thinning's lateness
   voiceEnds = voiceEnds.filter(e => e > now);
@@ -88,9 +94,19 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
   // v52, MAP.vmix: one map's own mix for one voice: level, a low-pass that follows the note (cut x its pitch), a send
   // to the map's delay, and a tape wobble (wob) on that voice alone
   const X = !world().legacy && MAP.vmix ? MAP.vmix[type] : null;
-  if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); out.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
-  else out.connect(pn);
-  dzTo(pn, thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' || type === 'spluck' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
+  let body = out;
+  if (A && A.lp) body = body.connect(filt('lowpass', A.lp, 0.6));
+  if (A && A.fade) { const g = gain(1); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + A.fade); body = body.connect(g); }
+  if (A && A.pulse) {   // [[when, level], …]: the held note dips and comes back at each
+    const g = gain(1); g.gain.setValueAtTime(1, t); let was = t;
+    for (const [at, lv] of A.pulse) { const gap = (at - was) * 0.4; g.gain.setTargetAtTime(0.06, at - gap, gap / 4); g.gain.setTargetAtTime(lv, at, 0.012); was = at; }
+    body = body.connect(g);
+  }
+  if (X && (X.lvl != null || X.cut)) { const g = gain(X.lvl ?? 1), lp = filt('lowpass', X.cut ? clamp(f * X.cut, 200, 16000) : 18000, 0.7); body.connect(lp).connect(g).connect(pn); if (X.dly) g.connect(gain(X.dly)).connect(N.dly); }
+  else body.connect(pn);
+  if (A && A.rev) pn.connect(gain(A.rev)).connect(N.revSend);
+  if (A && A.dry && !MAP.ghost && !thinIn(type)) dzTo(pn, N.dryDirect);
+  else dzTo(pn, thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' || type === 'spluck' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
   if (cutAt != null) { out.gain.setValueAtTime(1, Math.max(t, cutAt)); out.gain.setTargetAtTime(0, Math.max(t, cutAt), 0.06); }   // v63 (MAP.strict): let go as the next chord arrives
   if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
   const src = [];
@@ -228,6 +244,8 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
     const tuned = src.filter(o => o.detune);
     for (const [hz, cents] of [[0.35 + (f % 11) / 28, 26 * X.wob], [5.7 + (f % 5) / 4, 5 * X.wob]]) { const l = osc('sine', hz), g = gain(cents); l.connect(g); tuned.forEach(o => g.connect(o.detune)); src.push(l); }
   }
+  if (A && A.dec && (A.dec > 1 || RINGS.has(type))) end = t + (end - t) * A.dec + 0.03;
+  if (A && A.from) for (const o of src) if (o.detune) { const d = o.detune.value; o.detune.setValueAtTime(d + A.from, t); o.detune.setTargetAtTime(d, t + 0.01, A.slide / 3); }
   src.forEach(o => { o.start(t); o.stop(end); });
   voiceEnds.push(end); hold(out.gain, end, type);
   setTimeout(() => { try { out.disconnect(); pn.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
