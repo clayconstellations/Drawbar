@@ -86,7 +86,7 @@ export function randomize() {
   if (map === score.map) map = (map + 1 + Math.floor(r() * 998)) % 1000;
   if (prefs.rMap === false) map = score.map;
   const target = {
-    map, timing: score.timing, inst: score.inst,
+    map, timing: score.timing,
     tempo: prefs.rTempo ? (a => a[Math.floor(r() * a.length)])(tempoPool(map, score.tempo)) : score.tempo,   /* v72: acid maps lean fast (tempoPool in maps.js) */   // 62 to 149, always more than 10 away from the tempo now
     key: prefs.rKey !== false ? Math.floor(r() * 12) : score.key, scale: prefs.rScale !== false ? (a => a[Math.floor(r() * a.length)])(scalePool(map))   /* v58: the map has a say (scalePool in maps.js) */ : score.scale,
     mode: prefs.rMode ? w.modes[Math.floor(r() * w.modes.length)] : score.mode,

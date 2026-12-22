@@ -14,12 +14,14 @@ export const prefs = { rMap: true, rKey: true, rScale: true, rTempo: true, rMode
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('visual-score-prefs') || '{}')); } catch (e) {}
 // Line smoothing is off by default since v34 (once, for everyone; it can be turned back on in Preferences)
 if (!prefs.smooth34) { prefs.smooth34 = true; prefs.smooth = false; }
+// v77: Synths / Drums / Both belongs to the app, not to a piece: kept in the preferences, untouched by undo, clips and styles
+if (['tones', 'both', 'drums'].includes(prefs.inst)) score.inst = prefs.inst;
 export const savePrefs = () => { try { localStorage.setItem('visual-score-prefs', JSON.stringify(prefs)); } catch (e) {} };
 let nextId = 1;
 export const takeId = () => nextId++;
 export const seeId = id => { nextId = Math.max(nextId, id + 1); };
 export const undoStack = [], redoStack = [];
-export const SET_KEYS = ['map', 'key', 'scale', 'tempo', 'mode', 'copies', 'spiral', 'tiles', 'turns', 'mirror', 'fscale', 'frot', 'krot', 'trot', 'tslide', 'dissolve', 'fmirror', 'timing', 'inst', 'world', 'pixel', 'fx', 'lrate', 'mods'];
+export const SET_KEYS = ['map', 'key', 'scale', 'tempo', 'mode', 'copies', 'spiral', 'tiles', 'turns', 'mirror', 'fscale', 'frot', 'krot', 'trot', 'tslide', 'dissolve', 'fmirror', 'timing', 'world', 'pixel', 'fx', 'lrate', 'mods'];
 export const snap = () => ({
   set: Object.fromEntries(SET_KEYS.map(k => [k, k === 'mods' ? JSON.parse(JSON.stringify(score.mods || {})) : gv(k)])),
   strokes: score.strokes.map(s => ({ id: s.id, tool: s.tool, color: s.color, size: s.size, fx: s.fx, tint: s.tint, head: s.head, pt: s.pt, seed: s.seed, L0: s.L0, pts: s.pts.map(p => p.slice()), start: s.start, startBeat: s.startBeat })),

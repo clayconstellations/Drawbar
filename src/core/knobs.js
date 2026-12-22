@@ -53,9 +53,11 @@ export function knob(el, o) {
   let drag = null, lastTap = 0;
   // Double tap (or double click): back to the default, where there is one
   const reset = () => { const d = o.def ? o.def() : null; if (d == null) return false; o.onStart && o.onStart(); put(d); o.onEnd && o.onEnd(); return true; };
-  el.addEventListener('pointerdown', e => { if (off()) return; const now = performance.now(); if (now - lastTap < 330 && reset()) { lastTap = 0; drag = null; e.preventDefault(); return; } lastTap = now; drag = { y: e.clientY, x: e.clientX, v: o.get(), started: false }; try { el.setPointerCapture(e.pointerId); } catch (err) {} e.preventDefault(); });
+  el.addEventListener('pointerdown', e => { if (off()) return; const now = performance.now(); if (now - lastTap < 330 && reset()) { lastTap = 0; drag = null; e.preventDefault(); return; } lastTap = now; drag = { id: e.pointerId, y: e.clientY, x: e.clientX, v: o.get(), started: false, held: true }; try { el.setPointerCapture(e.pointerId); } catch (err) {} e.preventDefault(); });
   el.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.id) return;
+    // v77: a touch has to travel before a knob answers, so a finger resting on one or brushing past leaves it alone
+    if (drag.held) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return; drag.held = false; drag.x = e.clientX; drag.y = e.clientY; return; }
     const [lo, hi] = o.range(), nv = drag.v + ((e.clientX - drag.x) - (e.clientY - drag.y)) * (hi - lo) / pxOf();
     if (!drag.started && (isInt() ? Math.round(nv) !== drag.v : Math.abs(nv - drag.v) > 0.004)) { drag.started = true; o.onStart && o.onStart(); }
     if (drag.started) { pos = nv; put(nv); if (o.smooth) k.draw(); }

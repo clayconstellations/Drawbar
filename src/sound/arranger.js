@@ -192,6 +192,9 @@ export function arrange() {
   const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, ink) * zf, swing: clocked ? MAP.swing * th(g[4]) : 0, ...(world().legacy ? {} : { lite: sf * clamp((busy(n, ink) * zf - 0.08) / 0.4, 0, 1), ...(still ? { still: true } : {}), ...(MAP.dslow ? { dlite: sf * clamp((busy(n, ink) * zf - 0.08) / 0.85, 0, 1) } : {}) }) };
   // v57: where the drums feed the delay, the drawing sets how much (one aspect of the canvas and a direction, per map)
   if (!world().legacy && MAP.dfx && MAP.dfx.delay) { const h = hash32(MAP.n, 0x5e4d), x = clamp(f[[2, 1, 0, 8, 7][h % 5]], 0, 1); P.ddly = 0.3 + 1.4 * ((h >>> 8) & 1 ? x : 1 - x); }
+  // v77 (MAP.dark): the drawing sets how much treble feeds the reverb and the delay: one aspect of the canvas per map and
+  // a direction, stretched over the range ordinary drawings give; 0 dB (as it was) at one end, 16 dB down at the other
+  if (!world().legacy && MAP.dark) { const h = hash32(MAP.n, 0x5e6b), k = [0, 1, 2, 3, 8][h % 5], R = CS_R[k], x = clamp((f[k] - R[0]) / (R[1] - R[0]), 0, 1); P.dark = -16 * ((h >>> 8) & 1 ? x : 1 - x); }
   const amt = {};
   FX.forEach((e, i) => amt[e] = MAP.fx.includes(e) ? 0.2 + 0.7 * th(g[5 + i]) : 0);
   // v57 (maps 924, 280, MAP.cfx): things on the canvas bring in effects the map does not have, up to a modest amount
@@ -290,7 +293,7 @@ export function arrange() {
     for (const l of lanes) if (l.role === 'lines') l.gateBeats = ch.lane.period;   // the lines follow the chords, so they repeat when the progression does
   }
   const loops = S.filter(s => TOOL[s.tool].kind === 'anim');
-  const trigLanes = [], movers = { dm: [], sm: [] };
+  const trigLanes = [], movers = { sm: [] };
   const others = loops.slice(0, -1), slots = Math.max(1, MAP.maxLoops - 1), G = Math.max(1, Math.ceil(others.length / slots));
   const C = COPIES[score.copies];
   if (tonal) loops.forEach((s, j) => {
@@ -321,13 +324,18 @@ export function arrange() {
     const job = moverJob(s);
     if (job === 'trig' && score.inst !== 'tones') trigLanes.push({ role: 'drums', trig: true, base, period, origin,
       events: r.keep.filter((c, i) => !c.shift && i % 2 === 0).map(c => { const piece = MAP.drumPerm[Math.min(3, Math.floor(c.h * 4))]; return { ph: c.ph, piece, w: [0.46, 0.43, 0.39, 0.4][piece] * 0.9, s, open: false }; }) });
-    else if (job === 'dm' || job === 'sm') movers[job].push({ s, loop: true, base, period, origin });
+    else if (job === 'sm') movers[job].push({ s, loop: true, base, period, origin });
     lanes.push({ role: 'loop', base, period, origin, events: r.keep, gate: isNewest || G === 1 ? null : bar => mod(Math.floor(bar / 2), G) === j % G, gateBeats: isNewest || G === 1 ? 0 : 2 * bb() * G });
   });
   // Index events so density can thin them in a repeatable pattern
   for (const l of trigLanes) if (l.events.length) lanes.push(l);
   for (const lane of lanes) { lane.events.sort((a, b) => a.ph - b.ph); lane.events.forEach((e, i) => e.idx = i); }
   assignVoices(lanes);
+  // v77 (058, MAP.vcap): a ceiling on how often one voice plays, in notes a bar; the lightest notes go first
+  if (MAP.vcap && !world().legacy) for (const lane of lanes) for (const inst in MAP.vcap) {
+    const L = lane.events.filter(e => e.inst === inst), bars = lane.base === 'beat' ? lane.period / bb() : lane.period * score.tempo / 60 / 4, max = Math.max(1, Math.round(MAP.vcap[inst] * bars));
+    if (L.length > max) { const out = new Set(L.slice().sort((a, b) => b.w - a.w || hashFrac(MAP.n, a.idx, 0x5e6e) - hashFrac(MAP.n, b.idx, 0x5e6e)).slice(max)); lane.events = lane.events.filter(e => !out.has(e)); lane.events.forEach((e, i) => e.idx = i); }
+  }
   if (MAP.poly && !world().legacy) {
     // v57 (map 787): each of the four voices goes round on a cycle of its own length (the whole, three quarters, five
     // quarters, seven eighths of the pattern), so they drift against each other; and each plays one note at a time
@@ -387,7 +395,7 @@ export function arrange() {
   }
   const drones = tonal ? S.filter(s => s.tool === 'ripple').slice(-3) : [];
   // v64: a Ripple stroke may bend the drums' or the synths' sound too, on the wave it sways with
-  if (!world().legacy && MAP.mov) for (const s of S) if (s.tool === 'ripple') { const job = moverJob(s); if (job === 'dm' || job === 'sm') movers[job].push({ s, loop: false }); }
+  if (!world().legacy && MAP.mov) for (const s of S) if (s.tool === 'ripple') { const job = moverJob(s); if (job === 'sm') movers[job].push({ s, loop: false }); }
   const overflow = dropped / Math.max(kept + dropped, 1e-6);
   const targets = world().legacy ? MAP.targets : MAP.targets.filter(t => t !== 'drum.cut');   // v42: no filter sweep on the drums (owner's request)
   const nSlots = clamp(n - MAP.modStart, 0, targets.length);
@@ -396,7 +404,7 @@ export function arrange() {
     const s = S[n - 1 - k];
     mods.push({ target: targets[k], rateBars: [8, 4, 2, 1, 0.5][Math.min(4, Math.floor(s._f[2] * 5))], depth: clamp((0.3 + 0.7 * s._f[1]) * MAP.modMul * (1 + overflow), 0, 1.4) });
   }
-  return { P, amt, lanes, drones, mods, overflow, ...(prog ? { prog } : {}), ...(movers.dm.length || movers.sm.length ? { movers } : {}) };
+  return { P, amt, lanes, drones, mods, overflow, ...(prog ? { prog } : {}), ...(movers.sm.length ? { movers } : {}) };
 }
 
 // v52: how busy the canvas is sets how dense the music is, directly (before, only through the map's hidden mix of
@@ -509,15 +517,15 @@ export function buildDrums(list, P0, solo) {
   // v43: the drawing also sets each drum's tone for a section (tuning and length: tw, read by drumHit) and how
   // surely the lighter hits sound (pr: off-beat hats, percussion and ghosts roll a seeded die each time round)
   const tsig = legacy ? 0 : hash32(DN, 0x7d, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(s._f[2] * 9) * 7));
-  const TW = salt => legacy ? null : [0, 1, 2, 3].map(i => ({ tn: i ? Math.pow(2, (hashFrac(tsig, salt, i, 1) - 0.5) * [0, 0.5, 0.7, 0.6][i]) : 1, dc: 0.7 + 0.7 * hashFrac(tsig, salt, i, 2) }));
+  const TW = () => legacy ? null : [0, 1, 2, 3].map(pc => ({ pc }));   // v77: a drum's sound no longer comes from the drawing: a hit only says which drum it is, and drumTone (scheduler.js) gives the tuning and length of the moment
   const PR = salt => legacy ? null : [1, 1, 0.72 + 0.28 * hashFrac(tsig, salt, 3), 0.6 + 0.4 * hashFrac(tsig, salt, 4), 0.65 + 0.35 * hashFrac(tsig, salt, 5)];
   // v56 (map 429, hx.ratSec): stretches without ratchets: off for half of every 16 or 32 bars, the drawing picks which half
   const ratOut = HX && HX.ratSec ? (() => { const m = hashFrac(tsig, 0x95) < 0.5 ? 8 : 16, a = Math.floor(hashFrac(tsig, 0x96) * 2) * (m / 2); return [m, a, a + m / 2]; })() : null;
-  const BB = !legacy && !hand && MAP.bb;   // v68 (759): the snare is always on beats 2 and 4
+  const BBon = salt => !legacy && !hand && !!MAP.bb && (MAP.bb === true || !salt || hashFrac(tsig, salt, 0x99) < 0.5);   // v77 (841, bb: 'most'): always in section A, in half of all drawings in section B too   // v68 (759: true): the snare is always on beats 2 and 4
   const KSX = !legacy;   // v64: in every map (v63: 828 only)
   const pattern = (pcs, salt) => {
-    const ev = [], mainS = [], tw = TW(salt), pr = PR(salt), kst = new Map();
-    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.dcMod ? (HX.deep ? 1 : 0.3 + 0.7 * hashFrac(tsig, salt, 0x97)) : 0;   // v68: how far each hat's length may jump (sample and hold: a new value on every hit, rolled in the scheduler), set by the drawing per section
+    const BB = BBon(salt), ev = [], mainS = [], tw = TW(), pr = PR(salt), kst = new Map();
+    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.dcMod ? (HX.deep ? 1 : 0.3 + 0.7 * hashFrac(DN, 0x5e6d, 0x97)) : 0;   // v68: how far each hat's length may jump (sample and hold: a new value on every hit, rolled in the scheduler), set by the drawing per section
     for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
       const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
       if (!k) return;
@@ -543,7 +551,7 @@ export function buildDrums(list, P0, solo) {
       if (SN.g316) for (let st = SN.g316 - 1 + salt % 3; st < 32; st += 3) if (hashFrac(DN, st, salt, 73) < SN.gp) ghosts.add(st);
       if (BR) for (const st of BR.g) if (hashFrac(DN, st, salt, 75) < 0.85) ghosts.add(st);
       const kickAt = new Set(kst.values());
-      for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st) && !(KSX && kickAt.has(st))) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(DN, st, 77)), s: list[0], open: false, tw: tw && tw[1], pr: pr ? pr[4] : undefined });
+      for (const st of ghosts) if (st >= 0 && st < 32 && !mainS.includes(st) && !(KSX && kickAt.has(st))) ev.push({ ph: (st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 1, w: gw * (0.8 + 0.4 * hashFrac(DN, st, 77)), s: list[0], open: false, tw: tw && { pc: 1, ghost: true }, pr: pr ? pr[4] : undefined });
     }
     // v68: no four on the floor. A bar with a kick on every beat and nothing else becomes one of four syncopated bars
     // (the drawing picks); a busier bar loses its kick on beat 2 or 4.
@@ -686,7 +694,7 @@ function contour(s) {
 function moverJob(s) {
   const M = !world().legacy && MAP.mov;
   if (!M) return null;
-  const jobs = [M.trig && s.tool !== 'ripple' ? 'trig' : null, M.dm ? 'dm' : null, M.sm ? 'sm' : null].filter(Boolean);
+  const jobs = [M.trig && s.tool !== 'ripple' ? 'trig' : null, M.sm ? 'sm' : null].filter(Boolean);
   if (!jobs.length) return null;
   const h = hash32(MAP.n, 0x6d, Math.round(s._len * 40), Math.round(s._hm * 61), s.pts.length % 7);
   return h % 3 === 0 ? null : jobs[(h >>> 3) % jobs.length];
@@ -904,11 +912,10 @@ function canvasSound(f) {
   // octaves either side of the map's own value (it was about a third of an octave in practice), or the whole range.
   const x = () => { const h = hash32(MAP.n, 0x5e4e, i++), k = h % 9, R = CS_R[k]; return (clamp((f[k] - R[0]) / (R[1] - R[0]), 0, 1) - 0.5) * ((h >>> 8) & 1 ? 2 : -2); };
   const X = (v, lo = 0, hi = 1e9) => clamp(v * Math.pow(2, 2 * x()), lo, hi), U = v => clamp(v + x(), 0, 1);
-  const d = MAP.dr, y = MAP.syn, b = MAP.bass, q = MAP.seq;
+  const y = MAP.syn, b = MAP.bass, q = MAP.seq;
+  i = 18;
   return { f,
-    dr: { ...d, kick: { ...d.kick, mul: X(d.kick.mul, 1.5, 6), sweep: X(d.kick.sweep, 0.015, 0.16), dec: X(d.kick.dec, 0.12, 0.9), click: X(d.kick.click, 0, 0.5) },
-      snare: { ...d.snare, tone: U(d.snare.tone), toneDec: X(d.snare.toneDec, 0.03, 0.3), nDec: X(d.snare.nDec, 0.04, 0.4), nFreq: X(d.snare.nFreq, 700, 6500), nQ: X(d.snare.nQ, 0.4, 3), snap: U(d.snare.snap), rim: U(d.snare.rim), beef: U(d.snare.beef), lp: X(d.snare.lp, 1400, 7000) },
-      hat: { ...d.hat, metal: U(d.hat.metal), freq: X(d.hat.freq, 3500, 12000), q: X(d.hat.q, 0.4, 3.5), dec: X(d.hat.dec, 0.015, 0.16), open: X(d.hat.open, 0.1, 0.6) } },
+    // v77: the drums' own settings are no longer moved by the drawing (map 034). Their 18 places in the count are kept, so the synths' choices stay as they were
     syn: { ...y, index: X(y.index, 0.4, 6), idxDec: X(y.idxDec, 0.05, 1.5), sus: U(y.sus), att: X(y.att, 0.002, 0.25), hold: U(y.hold), rel: X(y.rel, 0.15, 1.6), dec: X(y.dec, 0.4, 3.2), damp: U(y.damp), morph: X(y.morph, 0.15, 1.6), detune: X(y.detune, 1, 16) },
     bass: !b ? null : b.kind === 'sub' ? { ...b, dec: X(b.dec, 0.2, 1), punch: X(b.punch, 0.1, 1.4) } : b.kind === 'pad' ? { ...b, att: X(b.att, 0.15, 1.4), rel: X(b.rel, 0.4, 2.2), cut: X(b.cut, 120, 700), det: X(b.det, 3, 26), res: X(b.res, 0.5, 5) }
       : { ...b, res: X(b.res, 2, 16), envAmt: X(b.envAmt, 1, 5), dec: X(b.dec, 0.05, 0.4), gate: clamp(b.gate + 0.3 * x(), 0.3, 0.95) },

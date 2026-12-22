@@ -419,7 +419,7 @@ function gen(n) {
   if (n === 828) { out.ksx = true; out.hx = busyHats; out.swell = { ...out.swell, every: 2, count: 2 }; out.swells = three(); }
   if (n === 78) out.chords = { ...chords, borrow: [0.25, 0.5] };   // a chord progression, with borrowed chords
   // micro: a micro kit (clicks, sine pips, slivers of noise: drumHit), clean and dry. 931 also loses its acid line.
-  if ([931, 725, 483, /* v73 */ 886, 867].includes(n)) { out.dr = { ...out.dr, micro: { zap: 2400 + 350 * (hash32(n, 0x5e57) % 6) }, drive: 0, busLP: 15000, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } }; out.dfx = { ...out.dfx, room: 0 }; }
+  if ([931, 725, 483, /* v73 */ 886, 867, /* v77 */ 188].includes(n)) { out.dr = { ...out.dr, micro: { zap: 2400 + 350 * (hash32(n, 0x5e57) % 6) }, drive: 0, busLP: 15000, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } }; out.dfx = { ...out.dfx, room: 0 }; }
   if (n === 931) { out.bass = null; out.bass2 = null; out.lean = false; }
   if (n === 922) dl(0.75, 0.56, 1, 1);   // kick 2.5 dB and snare 5 dB down
   // ----- v64. One-map changes asked for by the owner.
@@ -593,14 +593,14 @@ function gen(n) {
   if (n === 512) { out.dr = { ...out.dr, r505: true, drive: 0, busLP: 12000, kick: { ...out.dr.kick, drive: 0 }, snare: { ...out.dr.snare, dust: 0 } }; out.dfx = { ...out.dfx, room: 0 }; out.snFix = true; dl(1.5, 1, 1.2, 0.75); }
   // 556, 330: the crackle at the sides was the lossy stage on the granular delay's output (v49 put it there in maps whose
   // granular feedback is pitch-shifted). Its steps are a fourteenth of full level, the grains are far quieter than one step
-  // and sit left and right, so only their peaks got through, as clicks. noGL: no lossy stage there.
-  if (n === 556 || n === 330) out.noGL = true;
+  // and sit left and right, so only their peaks got through, as clicks.
+  // (v77: that stage is never used now, in any map: graph.js)
   // v75 (numbers here are the ones the maps are made from; the owner now names maps by the number shown)
   if (n === 416) out.dx = { ...out.dx, rollEvery: 4 };   // too many snare rolls: one round in four
   // 041: far too much reverb: a big drum room (0.36), a long smear and a loud reverb throw on top of the reverb itself
   if (n === 41) { out.revAmt = 0.45; out.revShort = true; out.smearAmt = 0.35; out.dfx = { ...out.dfx, room: 0.04 }; out.swell = { ...out.swell, lvl: out.swell.lvl * 0.6 }; }
   if (n === 818) dl(1, 1.41, 1, 1);
-  if (n === 188) dl(0.75, 1, 1, 1);
+
   // too much echo on the drums: the drums' send to the delay, or their copy through the vibe chain (which feeds the delay
   // and the granular line). 841 has neither: its nearest thing is the ghost snare beside each main one, now gone
   if (n === 896 || n === 783 || n === 243) out.dfx = { ...out.dfx, delay: out.dfx.delay * 0.3 };
@@ -626,26 +626,35 @@ function gen(n) {
   // 041: less granular and delay (the tones' and the drums'), borrowed chords, a deep analog bass on the chords' roots
   if (n === 41) { out.granAmt = 0.45; out.dlyAmt = 0.5; out.dfx = { ...out.dfx, delay: out.dfx.delay * 0.4 }; out.chords = { ...chords, borrow: [0.25, 0.5] }; out.bass = subB({ follow: true, analog: true, hold: 12, dec: 0.5, lvl: 1.1 }); out.kickFifth = false; }
   if (n === 818) dl(1, 1.26, 1, 1);   // clap another 2 dB up
-  if (n === 188) dl(0.79, 1, 1, 1);   // kick another 2 dB down
   if (n === 243) out.dfx = { ...out.dfx, noSn: true };   // no echo on the clap: every other drum still feeds the delay
   // 841: a funky bass plays the acid's lines, an octave lower
   if (n === 841) out.bass = { ...out.bass, funk: true, oct: 0, lvl: 1.7 };   // level: 1.5 dB under the acid's by measurement (its notes are shorter)
   if (n === 510 || n === 747 || n === 742) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }   // shown 540, 747, 742: everything 3 dB up
   if (n === 707) dl(0.84, 0.71, 1, 1);   // kick 1.5 dB down, snare 3 dB more down
   if (n === 708 || n === 333) out.hx = { ...out.hx, deep: true };   // hat length: the sample-and-hold at full depth whatever is drawn
+  // ----- v77
+  if ([737, 683, 553, 191, 31, 33].includes(n)) out.dark = true;   // the drawing moves how much treble feeds the reverb and delay, only ever down from here
+  if ([896, 682, 113, 55].includes(n)) { out.dfx = { ...out.dfx, room: -0.05, vibe: Math.min(out.dfx.vibe || 0, 0.25) }; out.swDrum = 0.06; }   // far less reverb on the drums: their own send, and what reached it through the vibe chain and the throws
+  if (n === 58) out.vcap = { fm: 1.5 };   // its soft bell pad: at most three notes every two bars
+  if (n === 726) dl(0.65, 1, 1, 1);
+  if (n === 16) out.bass = { ...out.bass, lvl: (out.bass.lvl ?? 1) * 0.75 };   // acid 2.5 dB down
+  if (n === 41) { out.dr = { ...out.dr, kick: { ...out.dr.kick, dec: 0.16 } }; dl(0.7, 1, 1, 1); }
+  if (n === 841) out.bb = 'most';   // snare on beats 2 and 4 most of the time
+  if (n === 818) out.dr = { ...out.dr, snare: { ...out.dr.snare, rimSn: true } }, dl(1, 2.2, 1, 1);   // a rim in place of the clap (level by measurement, beside 236's)
+  if (n === 747) out.dmix = { ...out.dmix, sat: [null, [0.15, 0.7], null, null] };   // mild saturation on the snare alone
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
   // measured distance from the middle of 60 maps (-29.6 dB for one standard pattern). Only kits the owner has not
   // levelled by hand since: 483 and 886 (micro), 512 (shown 505: the 505 kit), 206 (the 606-like kit).
-  { const KT = { 483: 0, 886: 0.9, 512: 0.3, 206: 0.3 }; if (KT[n] != null) out.ktrim = KT[n]; }
+  { const KT = { 188: 1, 483: 0, 886: 0.9, 512: 0.3, 206: 0.3 }; if (KT[n] != null) out.ktrim = KT[n]; }
   if (tnAcc !== 1 && out.chords && !out.voices.includes(out.chords.inst)) out.chords = { ...out.chords, lvl: out.chords.lvl * tnAcc };
   // Dissolve (v69): what a dissolving mark does to its notes, one of five per map: fade, low-pass away, high-pass away,
   // notes dropping out, the dry sound leaving while reverb and echo stay
   out.dz = hash32(n, 0x5e5d) % 5;
   // Moving strokes (v64, Glitch's Loop, Trace and Ripple) reach further in a little over half of all maps: some of them trigger
-  // drums, some bend the drums' sound, some bend the synths' (arranger.js: movers; scheduler.js: movAt)
+  // drums, some bend the synths' (v77: none bend the drums' sound any more) (arranger.js: movers; scheduler.js: movAt)
   { const h = hash32(n, 0x5e58), b = k => (h >>> k) & 1, u = k => ((h >>> k) & 15) / 15;
-    const trig = (h >>> 3) % 6 === 0, dm = (h >>> 5) % 6 === 0, sm = (h >>> 7) % 6 === 0;
-    out.mov = trig || dm || sm ? { trig, dm: dm ? { tn: b(12) || !b(13) ? 0.35 + 0.4 * u(14) : 0, dc: b(13) ? 0.5 + 0.5 * u(18) : 0 } : null, sm: sm ? { bright: b(22) || !b(23) ? 0.7 + 0.7 * u(24) : 0, pan: b(23) ? 0.8 : 0 } : null } : null; }
+    const trig = (h >>> 3) % 6 === 0, sm = (h >>> 7) % 6 === 0;
+    out.mov = trig || sm ? { trig, sm: sm ? { bright: b(22) || !b(23) ? 0.7 + 0.7 * u(24) : 0, pan: b(23) ? 0.8 : 0 } : null } : null; }
   out.spaces = !!out.synco || (!out.bass && !out.seq && !out.chords && !out.phr && !out.ghost);
   // The air swell is gone everywhere: each becomes one of the other kinds (a choice of its own per map)
   { const noAir = (w, k) => w && w.kind === 'air' ? { ...w, kind: ['synth', 'rev', 'dly'][hash32(n, 0x5e4c, k) % 3] } : w;

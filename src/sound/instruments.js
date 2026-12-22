@@ -237,13 +237,14 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt) {
 // glass: up to 48) the count ran out and hits were dropped without a sound.
 let drumEnds = [];
 export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
-  const tn = tw ? (piece === 1 && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, dc = tw ? tw.dc : 1;   // v43: tuning and length for this section, set by the drawing
+  const tn = tw ? (piece === 1 && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, dc = tw ? tw.dc : 1;   // v43: tuning and length for this section (v77: set by the map alone, drumTone in scheduler.js)
   const now = actx.currentTime;
   drumEnds = drumEnds.filter(e => e > now);
   if (drumEnds.length > 40) return;
   const LEG = world().legacy, K2 = k2 != null && !LEG ? MAP.kit2 : null;   // v74: a hit of the map's second kit (k2: which of its lines)
-  const D = K2 && K2.kind === 'micro' ? { ...MAP.dr, micro: K2.micro } : (!LEG && SND && SND.dr) || MAP.dr, kit = MAP.kit, DM = LEG ? null : MAP.dmix, out = gain(K2 ? K2.lvl || 1 : (((D.micro || D.r505) && !LEG) ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, LEG)) * (DM && DM.lvl ? DM.lvl[piece] : 1));   // (the trims were measured for the kit a micro map had before)
-  if (DM && DM.lp && DM.lp[piece]) dzTo(out.connect(filt('lowpass', DM.lp[piece], 0.6)), N.fam.drums.inp); else dzTo(out, N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
+  const D = K2 && K2.kind === 'micro' ? { ...MAP.dr, micro: K2.micro } : MAP.dr, kit = MAP.kit, DM = LEG ? null : MAP.dmix, out = gain(K2 ? K2.lvl || 1 : (((D.micro || D.r505) && !LEG) ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, LEG)) * (DM && DM.lvl ? DM.lvl[piece] : 1));   // (the trims were measured for the kit a micro map had before)
+  if (DM && DM.sat && DM.sat[piece]) { const ws = softClip(DM.sat[piece][0]); out.connect(ws).connect(gain(DM.sat[piece][1])).connect(N.fam.drums.inp); }   // v77 (747): saturation on one drum alone [amount, make-up]
+  else if (DM && DM.lp && DM.lp[piece]) dzTo(out.connect(filt('lowpass', DM.lp[piece], 0.6)), N.fam.drums.inp); else dzTo(out, N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
   if (N.drumDlyAmt && piece !== 1) out.connect(gain(N.drumDlyAmt * 0.9)).connect(N.drumDlyHit);   // v76 (243): every drum but the snare feeds the echo
   const src = [];
   let end = t + 0.3;

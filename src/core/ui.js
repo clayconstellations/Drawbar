@@ -241,7 +241,7 @@ export function initControls() {
   $('timeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.timing) change(() => score.timing = v); });
   // v59: mute and solo per track (for the moment only: not saved)
   $('trkRow').addEventListener('click', e => { const b = e.target.closest('.ms button'); if (!b) return; const m = b.dataset.m, k = m || b.dataset.s, o = m ? ui.mute : ui.solo; o[k] = !o[k]; syncTracks(); applyVolumes(); });
-  $('instSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.inst) change(() => score.inst = v); });
+  $('instSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.inst) { score.inst = prefs.inst = v; savePrefs(); rebuild(); syncUI(); } });
   $('mirrorBtn').addEventListener('click', () => change(() => { if (score.mode === 'free') score.fmirror = !score.fmirror; else score.mirror = !score.mirror; }));
   // v64: Rotate is in the pattern row and works in every pattern (each remembers its own); Slide is the tiles' travel
   // Motion: still, turning, and for tiles sliding (tiles slide or turn, never both)
