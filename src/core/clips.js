@@ -11,6 +11,7 @@ import { cv } from '../render/compose.js';
 import { applyAudio } from '../sound/graph.js';
 import { switchWorld } from './settings.js';
 import { WORLD } from '../worlds/index.js';
+import { dropDrumTones } from '../sound/arranger.js';
 
 export function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
 export function unb64(str) { const s = atob(str), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
@@ -93,7 +94,7 @@ export function startPreview(c) {
   let st;
   try { st = unpackState(c.data); } catch (e) { toast('That clip could not be opened'); return; }
   preview = { id: c.id, name: c.name, saved };
-  Object.assign(mix, st.mix); restore(st.snap); applyAudio(0.05);
+  Object.assign(mix, st.mix); dropDrumTones(); restore(st.snap); applyAudio(0.05);
   if (!playing) startAudio();
   renderClips();
 }
@@ -102,7 +103,7 @@ export function endPreview() {
   const s = preview.saved;
   preview = null;
   ui.tool = s.tool; ui.color = s.color;
-  Object.assign(mix, s.mix); restore(s.snap); applyAudio(0.05);
+  Object.assign(mix, s.mix); dropDrumTones(); restore(s.snap); applyAudio(0.05);
   if (page === 'clips') renderClips();
 }
 export function loadClip(c) {
@@ -113,7 +114,7 @@ export function loadClip(c) {
   // A clip opens in its own style tab
   if (st.snap.set.world !== score.world) switchWorld(st.snap.set.world);
   checkpoint();
-  Object.assign(mix, st.mix); restore(st.snap); applyAudio(0.05);
+  Object.assign(mix, st.mix); dropDrumTones(); restore(st.snap); applyAudio(0.05);
   showPage('canvas');
   toast('Loaded ' + c.name + '. Undo brings your work back.');
 }

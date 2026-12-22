@@ -404,7 +404,10 @@ export function arrange() {
     const s = S[n - 1 - k];
     mods.push({ target: targets[k], rateBars: [8, 4, 2, 1, 0.5][Math.min(4, Math.floor(s._f[2] * 5))], depth: clamp((0.3 + 0.7 * s._f[1]) * MAP.modMul * (1 + overflow), 0, 1.4) });
   }
-  return { P, amt, lanes, drones, mods, overflow, ...(prog ? { prog } : {}), ...(movers.sm.length ? { movers } : {}) };
+  // v78: the drawing as one number, read by drumTone when a section begins. An emptied canvas forgets the held sounds.
+  const dsig = world().legacy ? 0 : hash32(n, 0x5e6f, ...S.slice(-10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(s._f[2] * 9) * 7));
+  if (!n) dropDrumTones();
+  return { P, amt, dsig, lanes, drones, mods, overflow, ...(prog ? { prog } : {}), ...(movers.sm.length ? { movers } : {}) };
 }
 
 // v52: how busy the canvas is sets how dense the music is, directly (before, only through the map's hidden mix of
@@ -517,7 +520,7 @@ export function buildDrums(list, P0, solo) {
   // v43: the drawing also sets each drum's tone for a section (tuning and length: tw, read by drumHit) and how
   // surely the lighter hits sound (pr: off-beat hats, percussion and ghosts roll a seeded die each time round)
   const tsig = legacy ? 0 : hash32(DN, 0x7d, list.length, ...list.slice(0, 10).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(s._f[2] * 9) * 7));
-  const TW = () => legacy ? null : [0, 1, 2, 3].map(pc => ({ pc }));   // v77: a drum's sound no longer comes from the drawing: a hit only says which drum it is, and drumTone (scheduler.js) gives the tuning and length of the moment
+  const TW = () => legacy ? null : [0, 1, 2, 3].map(pc => ({ pc }));   // v78: a hit only says which drum it is; drumTone (scheduler.js) gives the sound its section settled on
   const PR = salt => legacy ? null : [1, 1, 0.72 + 0.28 * hashFrac(tsig, salt, 3), 0.6 + 0.4 * hashFrac(tsig, salt, 4), 0.65 + 0.35 * hashFrac(tsig, salt, 5)];
   // v56 (map 429, hx.ratSec): stretches without ratchets: off for half of every 16 or 32 bars, the drawing picks which half
   const ratOut = HX && HX.ratSec ? (() => { const m = hashFrac(tsig, 0x95) < 0.5 ? 8 : 16, a = Math.floor(hashFrac(tsig, 0x96) * 2) * (m / 2); return [m, a, a + m / 2]; })() : null;
@@ -525,7 +528,7 @@ export function buildDrums(list, P0, solo) {
   const KSX = !legacy;   // v64: in every map (v63: 828 only)
   const pattern = (pcs, salt) => {
     const BB = BBon(salt), ev = [], mainS = [], tw = TW(), pr = PR(salt), kst = new Map();
-    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.dcMod ? (HX.deep ? 1 : 0.3 + 0.7 * hashFrac(DN, 0x5e6d, 0x97)) : 0;   // v68: how far each hat's length may jump (sample and hold: a new value on every hit, rolled in the scheduler), set by the drawing per section
+    const HR = hxOn && HX.more ? HAT_R2 : HAT_R, hatR = HX && HX.six && LT >= 0.6 ? HAT_S[Math.floor(hashFrac(tsig, salt, 0x91) * HAT_S.length)] : hxOn && HX.vary ? HR[Math.floor(hashFrac(tsig, salt, 0x91) * HR.length)] : null, dcDep = HX && HX.dcMod ? (HX.deep ? 1 : 0.5) : 0;   // v68: how far each hat's length may jump (sample and hold: a new value on every hit, rolled in the scheduler), the depth settled per section: drumTone; 1 = always full)
     for (let bar = 0; bar < 2; bar++) pcs.forEach((p, i) => {
       const k = p.k + (bar === 1 && i === 3 && p.k > 0 ? 1 : 0);
       if (!k) return;
@@ -905,6 +908,9 @@ function handSeq(HC, S, P) {
 // The range each aspect really covers in ordinary drawings: strokes, amount of line, height, spread of heights, amount of
 // pattern, bends, brush size, how alike the colours are, speed of the hand
 const CS_R = [[0.07, 0.6], [0.03, 0.5], [0.3, 0.7], [0, 0.6], [0.2, 0.8], [0.05, 0.6], [0.1, 0.7], [0.4, 1], [0.1, 0.7]];
+// v78: how each section's drums sound, settled when the section begins (key: map and section; see drumTone)
+export const DSEC = new Map();
+export const dropDrumTones = () => DSEC.clear();
 function canvasSound(f) {
   let i = 0;
   // v60: deeper. Each aspect of the canvas is first stretched over the range ordinary drawings really give (CS_R: an
@@ -912,10 +918,12 @@ function canvasSound(f) {
   // octaves either side of the map's own value (it was about a third of an octave in practice), or the whole range.
   const x = () => { const h = hash32(MAP.n, 0x5e4e, i++), k = h % 9, R = CS_R[k]; return (clamp((f[k] - R[0]) / (R[1] - R[0]), 0, 1) - 0.5) * ((h >>> 8) & 1 ? 2 : -2); };
   const X = (v, lo = 0, hi = 1e9) => clamp(v * Math.pow(2, 2 * x()), lo, hi), U = v => clamp(v + x(), 0, 1);
-  const y = MAP.syn, b = MAP.bass, q = MAP.seq;
-  i = 18;
+  const d = MAP.dr, y = MAP.syn, b = MAP.bass, q = MAP.seq;
   return { f,
-    // v77: the drums' own settings are no longer moved by the drawing (map 034). Their 18 places in the count are kept, so the synths' choices stay as they were
+    // v78: the drums' settings are read once at the start of each section and held (drumTone in scheduler.js), never live
+    dr: { ...d, kick: { ...d.kick, mul: X(d.kick.mul, 1.5, 6), sweep: X(d.kick.sweep, 0.015, 0.16), dec: X(d.kick.dec, 0.12, 0.9), click: X(d.kick.click, 0, 0.5) },
+      snare: { ...d.snare, tone: U(d.snare.tone), toneDec: X(d.snare.toneDec, 0.03, 0.3), nDec: X(d.snare.nDec, 0.04, 0.4), nFreq: X(d.snare.nFreq, 700, 6500), nQ: X(d.snare.nQ, 0.4, 3), snap: U(d.snare.snap), rim: U(d.snare.rim), beef: U(d.snare.beef), lp: X(d.snare.lp, 1400, 7000) },
+      hat: { ...d.hat, metal: U(d.hat.metal), freq: X(d.hat.freq, 3500, 12000), q: X(d.hat.q, 0.4, 3.5), dec: X(d.hat.dec, 0.015, 0.16), open: X(d.hat.open, 0.1, 0.6) } },
     syn: { ...y, index: X(y.index, 0.4, 6), idxDec: X(y.idxDec, 0.05, 1.5), sus: U(y.sus), att: X(y.att, 0.002, 0.25), hold: U(y.hold), rel: X(y.rel, 0.15, 1.6), dec: X(y.dec, 0.4, 3.2), damp: U(y.damp), morph: X(y.morph, 0.15, 1.6), detune: X(y.detune, 1, 16) },
     bass: !b ? null : b.kind === 'sub' ? { ...b, dec: X(b.dec, 0.2, 1), punch: X(b.punch, 0.1, 1.4) } : b.kind === 'pad' ? { ...b, att: X(b.att, 0.15, 1.4), rel: X(b.rel, 0.4, 2.2), cut: X(b.cut, 120, 700), det: X(b.det, 3, 26), res: X(b.res, 0.5, 5) }
       : { ...b, res: X(b.res, 2, 16), envAmt: X(b.envAmt, 1, 5), dec: X(b.dec, 0.05, 0.4), gate: clamp(b.gate + 0.3 * x(), 0.3, 0.95) },

@@ -6,9 +6,9 @@ import { fs, rawH } from '../canvas/index.js';
 import { clamp, fold, hash32, hashFrac, lerp, mod, mtof, mulberry32 } from '../core/math.js';
 import { dissolving, live, prefs, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
-import { ARR, LANES, THIN_MV, euclid, resting, tubeFeed } from './arranger.js';
+import { ARR, DSEC, LANES, THIN_MV, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
-import { bassVoice, drumHit, seqVoice, setCut, setDz, swellVoice, voice } from './instruments.js';
+import { GHOSTS, bassVoice, drumHit, seqVoice, setCut, setDz, swellVoice, voice } from './instruments.js';
 import { MAP, SND, bb } from './maps.js';
 import { N } from './nodes.js';
 import { LOW, activeDeg, chordAt, lineNote, scaleMidi, setStrict, useBeat } from './pitch.js';
@@ -83,11 +83,21 @@ const trk = k => trkGain(k);
 // melody parts keep to the chord's root, third and fifth
 // v64, MAP.mov: where the moving strokes with this job are right now, -1 to 1 (0 when there are none). A loop: how
 // high its tip is at this moment of its trip; a ripple: the wave it sways on. So what is heard is what is seen moving.
-// v77: how a drum sounds now: its tuning and length, by the map and the section of 8, 16 or 32 bars it falls in (the map
-// picks which), never by the drawing. The kick and the snare keep their pitch; ghost snares are shorter.
+// v78: how a drum sounds now. The sound is settled once per section of 8, 16 or 32 bars (the map picks which) from the map,
+// the section and what is on the canvas as it begins, then held until the next one: drawing never moves it in between.
+// The kick and the snare keep their pitch.
 function drumTone(m, S) {
-  const n = MAP.dn ?? MAP.n, sec = [8, 16, 32][hash32(n, 0x5e6c) % 3], k = Math.floor((beatAt(S) + 1e-6) / (bb() * sec)) % 4, i = m.pc;
-  return { tn: i > 1 ? Math.pow(2, (hashFrac(n, 0x5e6c, k, i, 1) - 0.5) * 0.6) : 1, dc: (0.7 + 0.7 * hashFrac(n, 0x5e6c, k, i, 2)) * (m.ghost ? 0.75 : 1) };
+  const n = MAP.dn ?? MAP.n, sec = [8, 16, 32][hash32(n, 0x5e6c) % 3], at = Math.floor((beatAt(S) + 1e-6) / (bb() * sec)), key = MAP.id + ':' + at;
+  let D = DSEC.get(key);
+  if (!D) {
+    const g = (ARR && ARR.dsig) || 0, r = (...a) => hashFrac(n, 0x5e6c, g, mod(at, 4), ...a);
+    // ghost snares: a map has three ways of playing them, and a section takes one (GHOSTS in instruments.js), always short
+    const h = hash32(n, 0x5e6f), kind = (h % GHOSTS + [0, 1, 3][Math.floor(r(9) * 3)]) % GHOSTS;
+    D = { dr: SND && SND.dr, t: [0, 1, 2, 3].map(i => ({ tn: i > 1 ? Math.pow(2, (r(i, 1) - 0.5) * 0.6) : 1, dc: 0.7 + 0.7 * r(i, 2) })), hd: r(7), g: { kind, len: 0.4 + 0.4 * r(10), u: r(11) } };
+    if (DSEC.size > 3) DSEC.delete(DSEC.keys().next().value);
+    DSEC.set(key, D);
+  }
+  return { ...D.t[m.pc], dr: D.dr, hd: D.hd, g: m.ghost ? D.g : null };
 }
 function movAt(job, S) {
   const L = ARR && ARR.movers && ARR.movers[job];
@@ -161,11 +171,11 @@ function play(lane, ev, S) {
   }
   if (ev.s && ev.s.pts && MATS[ev.s.color] && MATS[ev.s.color].dye) { const lv = dyeLevel(ev.s, S); if (lv < 0.03) return; ev = { ...ev, w: ev.w * lv }; }
   if (lane.role === 'drums') {
-    let tw = ev.tw ? drumTone(ev.tw, S) : ev.tw;
+    let tw = world().legacy || lane.k2 ? ev.tw : drumTone(ev.tw || { pc: ev.piece }, S);
     // v56 (map 429, MAP.hx.tmod): the hats' tone drifts: pitch on a 13-bar wave, how metallic on a 19-bar one
     if (ev.piece === 2 && !world().legacy && MAP.hx && MAP.hx.tmod) { const b = beatAt(S), o = tw || { tn: 1, dc: 1 }; tw = { ...o, tn: o.tn * Math.pow(2, 0.45 * Math.sin(Math.PI * 2 * b / 52)), mt: 0.35 * Math.sin(Math.PI * 2 * b / 76) }; }
     // v68 (hx.dcMod): sample and hold on the hats' length: a new value on every hit (seeded by where the hit falls), as deep as the drawing set
-    if (ev.dcr && !world().legacy) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, dc: o.dc * Math.pow(2, 2.6 * ev.dcr * (hashFrac(MAP.n, Math.round(beatAt(S) * 16), 0x5e5c) - 0.5)) }; }
+    if (ev.dcr && !world().legacy) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, dc: o.dc * Math.pow(2, 2.6 * (ev.dcr >= 1 || o.hd == null ? 1 : 0.3 + 0.7 * o.hd) * (hashFrac(MAP.n, Math.round(beatAt(S) * 16), 0x5e5c) - 0.5)) }; }
     midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, tw, Math.round(beatAt(S) * 16), lane.k2 ? ev.k2 : null); return;
   }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;
