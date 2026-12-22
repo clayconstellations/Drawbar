@@ -199,6 +199,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.texOut = filt('lowpass', 7000); N.texOut.connect(gain(0.8)).connect(N.wet);
   N.texTaps = [];
   for (let i = 0; i < 4; i++) { const d = delay(0.1, 1), g = gain(0), p = panner((i % 2 ? 1 : -1) * (0.3 + 0.15 * i)); N.texSend.connect(d).connect(g).connect(p).connect(N.texOut); N.texTaps.push({ d, g }); }
+  N.loopLag = 128 / actx.sampleRate; if (!ctx) loopLag();
   N.glIn = gain(1); N.glD = delay(0.15, 1.5); N.glFb = gain(0); N.glWet = gain(0);
   N.vibeTap.connect(N.glIn).connect(N.glD); N.glD.connect(N.glFb).connect(N.glD); N.glD.connect(N.glWet).connect(N.dryTone);
   // Drum effects (v38, MAP.dfx): echoes into the delay line, and a copy into the vibe chain
@@ -240,7 +241,7 @@ export function applyTempoParams(tc = 0.25) {
   const t = actx.currentTime, beat = 60 / score.tempo, barSec = 4 * beat;
   glideDelay(MAP.delayBeats * beat, t, tc);
   N.tremOsc.frequency.setTargetAtTime(1 / (MAP.tremBeats * beat), t, tc);
-  if (N.glD && MAP.vibe.glitch && !(MAP.vibe.glitch.always && !world().legacy)) N.glD.delayTime.setTargetAtTime((world().legacy ? MAP.vibe.glitch.slice : Math.max(MAP.vibe.glitch.slice, 0.125)) * beat, t, 0.02);
+  if (N.glD && MAP.vibe.glitch && world().legacy) N.glD.delayTime.setTargetAtTime(MAP.vibe.glitch.slice * beat, t, 0.02);   // v80: elsewhere scheduleGlitch sets it, each time (this could bend a loop that was sounding)
   for (const m of ARR.mods) N.mods[m.target].o.frequency.setTargetAtTime(1 / (m.rateBars * barSec), t, tc);
 }
 export function applyTone(tc) {
@@ -270,6 +271,16 @@ export function applySpace() {
   N.dlyFb.gain.setTargetAtTime(Math.min(N.dFbBase * f, 0.8), t, 0.05);
   N.shimFb.gain.setTargetAtTime(0.16 + 0.42 * live.space, t, 0.05);
   N.smearLP.frequency.setTargetAtTime(2400 + 4200 * live.space, t, 0.05);
+}
+// v80: some browsers (Chrome among them) take one block of 128 samples longer than the delay's length for every trip round a
+// feedback loop. The two stutters (scheduler.js) place short dips over the joins of their loops, so they must know:
+// one click is sent round such a loop, off line, and timed. Until the answer is in, Chrome's figure is used.
+function loopLag() {
+  try {
+    const sr = actx.sampleRate, D = 1000, c = new OfflineAudioContext(1, 4000, sr), b = c.createBuffer(1, 1, sr), s = c.createBufferSource(), d = c.createDelay(1), f = c.createGain();
+    b.getChannelData(0)[0] = 1; s.buffer = b; d.delayTime.value = D / sr; f.gain.value = 0.9; s.connect(d); d.connect(f).connect(d); d.connect(c.destination); s.start();
+    c.startRendering().then(r => { const x = r.getChannelData(0), at = []; for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > 0.4) at.push(i); const lag = at[1] - at[0] - D; if (lag >= 0 && lag <= 512) N.loopLag = lag / sr; }).catch(() => {});
+  } catch { /* keep Chrome's figure */ }
 }
 // A pitch shifter between two points, built the first time a map asks for it; returns its send gain
 function shifter(key, semi, from, to) {
@@ -357,8 +368,9 @@ export function applyVibe(tc = 0.25) {
   set(N.vPh.wet.gain, V.phaser); set(N.phLfo.frequency, V.phRate); set(N.phDepth.gain, V.phBase * 0.6); N.phAps.forEach((ap, i) => set(ap.frequency, V.phBase * (1 + i * 0.7)));
   { const ly = Math.max(V.lossy, LU ? LU.lossy : 0); set(N.vLossy.wet.gain, ly); set(N.vLossy.dry.gain, 1 - ly); }
   // v77: the lossy stage after the granular delay is never used: it rounds level to coarse steps, the grains are far
-  // quieter than a step, and only their peaks came through, as crackle at the sides (first heard in 556 and 330)
-  for (const [st, amt] of [[N.vLossy2, V.harm && !V.grainfb ? post : 0], [N.hLossy, V.harm ? post : 0], [N.gLossy, 0]]) { set(st.wet.gain, amt); set(st.dry.gain, 1 - amt); }
+  // quieter than a step, and only their peaks came through, as crackle at the sides (first heard in 556 and 330).
+  // v80: nor the one on the octave copies, for the same reason (573: 0.1 clicks a second going in, 7.6 coming out)
+  for (const [st, amt] of [[N.vLossy2, V.harm && !V.grainfb ? post : 0], [N.hLossy, world().legacy && V.harm ? post : 0], [N.gLossy, 0]]) { set(st.wet.gain, amt); set(st.dry.gain, 1 - amt); }
   for (const [key, semi] of [['up', 12], ['down', -12], ['fifth', 7]]) { const amt = (V.harm ? V.harm[key] : 0) * (world().legacy ? 1 : key === 'fifth' ? 0.3 : 0.5);   /* v46: the octave copies are halved too (maps 571, 180) */   /* v44: the fifth copy is halved: it clashed in most scales (map 198) */ if (amt > 0 || N.sh['h' + key]) set(shifter('h' + key, semi, N.vibeTap, N.hBus).gain, amt); }
   // the granular delay's feedback goes through an octave shift, up or down, so repeats climb or sink
   for (const dir of [1, -1]) { const amt = V.grainfb && V.grainfb.dir === dir ? V.grainfb.amt : 0; if (amt > 0 || N.sh['g' + dir]) set(shifter('g' + dir, 12 * dir, N.granOut, N.granSend).gain, amt); }

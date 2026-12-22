@@ -599,8 +599,10 @@ export function buildDrums(list, P0, solo) {
       B[3].rot = (B[3].rot + 3 + Math.floor(H(6) * 6)) % 16; B[3].k = Math.max(B[3].k ? 1 : 0, Math.min(4, B[3].k + Math.round(H(10) * 3 - 1)));
     }
     { const u = H(11); if (u < 0.22) B[3].k = 0; else if (u < 0.38) B[2].k = Math.min(B[2].k, 3); else if (u < 0.5 && B[3].k === 0) B[3].k = 2; }   // v43: a part of the kit rests, thins or joins in section B
-    for (const e of ev) e.sec = [N, 0, turns];
-    const evB = pattern(B, 1); for (const e of evB) e.sec = [N, turns, N];
+    // v80: where the beat holds for 32 bars (740), hats and percussion change every 16, so the kit never sits still as a whole
+    const own = e => turns > 8 && e.piece > 1 ? 8 : turns;
+    for (const e of ev) e.sec = [2 * own(e), 0, own(e)];
+    const evB = pattern(B, 1); for (const e of evB) e.sec = [2 * own(e), own(e), 2 * own(e)];
     ev = ev.concat(evB);
   }
   const SYNC = [[7, 4, 1], [6, 3, 1], [7, 5, 2], [6, 4, 3, 1]];

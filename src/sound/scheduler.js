@@ -86,15 +86,16 @@ const trk = k => trkGain(k);
 // v78: how a drum sounds now. The sound is settled once per section of 8, 16 or 32 bars (the map picks which) from the map,
 // the section and what is on the canvas as it begins, then held until the next one: drawing never moves it in between.
 // The kick and the snare keep their pitch.
+// v80: 32 bars never holds for the whole kit: one to three of its pieces keep sections of 8 or 16 of their own (0x5e71).
 function drumTone(m, S) {
-  const n = MAP.dn ?? MAP.n, h32 = hash32(n, 0x5e6c), sec = h32 % 3 < 2 ? [8, 16][h32 % 3] : (h32 >>> 8) % 8 === 0 ? 32 : [8, 16][(h32 >>> 12) & 1], at = Math.floor((beatAt(S) + 1e-6) / (bb() * sec)), key = MAP.id + ':' + at;
+  const n = MAP.dn ?? MAP.n, h32 = hash32(n, 0x5e6c), sec0 = h32 % 3 < 2 ? [8, 16][h32 % 3] : (h32 >>> 8) % 8 === 0 ? 32 : [8, 16][(h32 >>> 12) & 1], hp = hash32(n, 0x5e71), sec = sec0 === 32 && ((1 + hp % 14) >> m.pc) & 1 ? [8, 16][(hp >>> (8 + m.pc)) & 1] : sec0, at = Math.floor((beatAt(S) + 1e-6) / (bb() * sec)), key = MAP.id + ':' + sec + ':' + at;
   let D = DSEC.get(key);
   if (!D) {
     const g = (ARR && ARR.dsig) || 0, r = (...a) => hashFrac(n, 0x5e6c, g, mod(at, 4), ...a);
     // ghost snares: a map has three ways of playing them, and a section takes one (GHOSTS in instruments.js), always short
     const h = hash32(n, 0x5e6f), kind = MAP.gk ?? (h % GHOSTS + [0, 1, 3][Math.floor(r(9) * 3)]) % GHOSTS;   // v79: MAP.gk: one way of playing them, always
     D = { dr: SND && SND.dr, t: [0, 1, 2, 3].map(i => ({ tn: i > 1 ? Math.pow(2, (r(i, 1) - 0.5) * 0.6) : 1, dc: 0.7 + 0.7 * r(i, 2) })), hd: r(7), g: { kind, len: MAP.gkLen ?? 0.4 + 0.4 * r(10), u: r(11) } };
-    if (DSEC.size > 3) DSEC.delete(DSEC.keys().next().value);
+    if (DSEC.size > 8) DSEC.delete(DSEC.keys().next().value);
     DSEC.set(key, D);
   }
   return { ...D.t[m.pc], dr: D.dr, hd: D.hd, g: m.ghost ? D.g : null };
@@ -379,6 +380,9 @@ export function scheduleTexture(S0, S1) {
 }
 // Glitch (vibe): now and then, on a beat, the last sliver of sound is caught and repeated for a beat or so while the
 // voices themselves duck. A delay line always holds the last slice; closing its input and opening its feedback loops it.
+// v80: silences a stutter over the join of its loop. The browser's extra block (N.loopLag) puts a jump at one or both ends of
+// the lag before tb, depending on the order it works in, so the dip stays shut from one to the other.
+function dipOver(g, lv, tb, dip) { const a = tb - N.loopLag; g.setValueAtTime(lv, a - dip); g.linearRampToValueAtTime(0, a); g.setValueAtTime(0, tb); g.linearRampToValueAtTime(lv, tb + dip); }
 let glDone = -1, glLast = 0;
 export const glSlice = G => world().legacy ? G.slice : Math.max(G.slice, 0.125);   // v60: no sixty-fourth note slices
 export function scheduleGlitch(B0, B1) {
@@ -392,19 +396,19 @@ export function scheduleGlitch(B0, B1) {
     const bs = 60 / score.tempo, at = b => secAt(b) + pausedTotal - audioOffset;
     for (let k = Math.ceil(B0 * 2); k < B1 * 2; k++) {
       if (k <= glDone) continue;
-      const L = [0.5, 1, 1, 2][Math.floor(hashFrac(MAP.n, k, 0x71) * 4)], opts = [1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1].filter(x => x <= L / 2 + 1e-9), slB = opts[Math.floor(hashFrac(MAP.n, k, 0x72) * opts.length)], sl = slB * bs;
+      const L = [0.5, 1, 1, 2][Math.floor(hashFrac(MAP.n, k, 0x71) * 4)], opts = [1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1].filter(x => x <= L / 2 + 1e-9), slB = opts[Math.floor(hashFrac(MAP.n, k, 0x72) * opts.length)], sl = slB * bs, D = sl - N.loopLag;   // v80: D: the delay that makes a trip round the loop last one slice (graph.js, loopLag)
       glDone = k + Math.round(L * 2) - 1;
       const t0 = at(k / 2), tl = at(k / 2 + slB), t1 = at(k / 2 + L), dip = Math.min(0.005, sl / 4);
       if (t0 < actx.currentTime + 0.02) continue;
       // one slice of live sound: the loop is let go, the delay refills at this segment's length
-      N.glFb.gain.setValueAtTime(0, t0); N.glIn.gain.setValueAtTime(1, t0); N.glD.delayTime.setValueAtTime(sl, t0);
+      N.glFb.gain.setValueAtTime(0, t0); N.glIn.gain.setValueAtTime(1, t0); N.glD.delayTime.setValueAtTime(D, t0);
       N.glWet.gain.setValueAtTime(0, t0); N.vibeDry.gain.setValueAtTime(0.12, t0 - dip); N.vibeDry.gain.linearRampToValueAtTime(0.7, t0 + dip);
       // then the caught slice goes round until the segment ends
       N.glIn.gain.setValueAtTime(0, tl); N.glFb.gain.setValueAtTime(0.985, tl);
       N.vibeDry.gain.setValueAtTime(0.7, tl - dip); N.vibeDry.gain.linearRampToValueAtTime(0.12, tl + dip);
       N.glWet.gain.setValueAtTime(0, tl); N.glWet.gain.linearRampToValueAtTime(0.7, tl + dip);
-      for (let tb = tl + sl; tb < t1 - 3 * dip; tb += sl) { N.glWet.gain.setValueAtTime(0.7, tb - dip); N.glWet.gain.linearRampToValueAtTime(0, tb); N.glWet.gain.linearRampToValueAtTime(0.7, tb + dip); }
-      N.glWet.gain.setValueAtTime(0.7, t1 - 2 * dip); N.glWet.gain.linearRampToValueAtTime(0, t1 - 0.001);
+      for (let tb = tl + sl; tb < t1 - 4 * dip; tb += sl) dipOver(N.glWet.gain, 0.7, tb, dip);
+      N.glWet.gain.setValueAtTime(0.7, t1 - N.loopLag - 2 * dip); N.glWet.gain.linearRampToValueAtTime(0, t1 - N.loopLag - 0.001);
     }
     return;
   }
@@ -415,13 +419,15 @@ export function scheduleGlitch(B0, B1) {
     const t0 = secAt(k) + pausedTotal - audioOffset, t1 = secAt(k + G.len) + pausedTotal - audioOffset;
     if (t0 < actx.currentTime) continue;
     N.glIn.gain.setValueAtTime(0, t0); N.glFb.gain.setValueAtTime(0.97, t0);
-    if (!world().legacy) N.glD.delayTime.setValueAtTime(Math.min(glSlice(G) * (hashFrac(MAP.n, k, 0x5e5a) < 0.5 && glSlice(G) * 2 <= G.len / 2 + 1e-9 ? 2 : 1) * 60 / score.tempo, 1.4), t0);   // v67: half the instances loop a slice twice as long
+    // v67: half the instances loop a slice twice as long. v80: D: the delay that makes one trip round the loop last exactly one slice (graph.js, loopLag)
+    const dbl = !world().legacy && hashFrac(MAP.n, k, 0x5e5a) < 0.5 && glSlice(G) * 2 <= G.len / 2 + 1e-9, sl = Math.min(glSlice(G) * (dbl ? 2 : 1) * 60 / score.tempo, 1.4), D = world().legacy ? sl : sl - N.loopLag;
+    if (!world().legacy) N.glD.delayTime.setValueAtTime(D, t0);
     N.glWet.gain.setValueAtTime(0, t0); N.glWet.gain.linearRampToValueAtTime(0.7, t0 + 0.007);   // v64: every fade and dip here is a little longer (clicks)
     // v60: as on the drums, the loop jumps where the slice's end meets its start, so the repeats dip to nothing for a few milliseconds across every join
-    { const dbl = !world().legacy && hashFrac(MAP.n, k, 0x5e5a) < 0.5 && glSlice(G) * 2 <= G.len / 2 + 1e-9, sl = Math.min(glSlice(G) * (dbl ? 2 : 1) * 60 / score.tempo, 1.4), dip = Math.min(0.005, sl / 4); for (let tb = t0 + sl; tb < t1 - 0.009 - 2 * dip; tb += sl) { N.glWet.gain.setValueAtTime(0.7, tb - dip); N.glWet.gain.linearRampToValueAtTime(0, tb); N.glWet.gain.linearRampToValueAtTime(0.7, tb + dip); } }
+    { const dip = Math.min(0.005, sl / 4); for (let tb = t0 + sl; tb < t1 - 0.012 - 2 * dip; tb += sl) dipOver(N.glWet.gain, 0.7, tb, dip); }
     N.vibeDry.gain.setValueAtTime(0.7, t0); N.vibeDry.gain.linearRampToValueAtTime(0.12, t0 + 0.007);
     N.glIn.gain.setValueAtTime(1, t1); N.glFb.gain.setValueAtTime(0, t1);
-    N.glWet.gain.setValueAtTime(0.7, t1 - 0.009); N.glWet.gain.linearRampToValueAtTime(0, t1);
+    N.glWet.gain.setValueAtTime(0.7, t1 - N.loopLag - 0.009); N.glWet.gain.linearRampToValueAtTime(0, t1 - N.loopLag);
     N.vibeDry.gain.setValueAtTime(0.12, t1 - 0.009); N.vibeDry.gain.linearRampToValueAtTime(0.7, t1);
   }
 }
@@ -468,11 +474,12 @@ export function scheduleDrumStutter(B0, B1) {
     dsDone = k + Math.round(len * 4);   // and a sixteenth's rest before the next
     const t0 = secAt(k / 4) + pausedTotal - audioOffset, t1 = secAt(k / 4 + len) + pausedTotal - audioOffset, dip = Math.min(0.005, sl / 4);   // v64: longer dips and cross-fades (clicks)
     if (t0 < actx.currentTime + 0.02) continue;
-    N.dsD.delayTime.setValueAtTime(sl, t0 - 0.008);
+    const D = sl - N.loopLag;   // v80: see graph.js, loopLag
+    N.dsD.delayTime.setValueAtTime(D, t0 - 0.008);
     N.dsIn.gain.setValueAtTime(0, t0); N.dsFb.gain.setValueAtTime(1, t0);
     N.dsWet.gain.setValueAtTime(0, t0); N.dsWet.gain.linearRampToValueAtTime(1, t0 + dip);
-    for (let tb = t0 + sl; tb < t1 - 2 * dip; tb += sl) { N.dsWet.gain.setValueAtTime(1, tb - dip); N.dsWet.gain.linearRampToValueAtTime(0, tb); N.dsWet.gain.linearRampToValueAtTime(1, tb + dip); }
-    N.dsWet.gain.setValueAtTime(1, t1 - 0.009); N.dsWet.gain.linearRampToValueAtTime(0, t1);
+    for (let tb = t0 + sl; tb < t1 - 3 * dip; tb += sl) dipOver(N.dsWet.gain, 1, tb, dip);
+    N.dsWet.gain.setValueAtTime(1, t1 - N.loopLag - 0.009); N.dsWet.gain.linearRampToValueAtTime(0, t1 - N.loopLag);
     N.drumDry.gain.setValueAtTime(1, t0 - 0.005); N.drumDry.gain.linearRampToValueAtTime(0, t0 + 0.005);
     N.drumDry.gain.setValueAtTime(0, t1 - 0.005); N.drumDry.gain.linearRampToValueAtTime(1, t1 + 0.005);
     N.dsFb.gain.setValueAtTime(0, t1); N.dsIn.gain.setValueAtTime(0, t1); N.dsIn.gain.linearRampToValueAtTime(1, t1 + 0.006);

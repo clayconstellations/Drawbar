@@ -653,6 +653,12 @@ function gen(n) {
   if (n === 818) { out.thin = 0.6; out.seq = { ...out.seq, k: 4, every: 2 }; out.vibe = { ...out.vibe, targets: out.voices.slice(), glitch: { p: 0.32, slice: 0.125, len: 1 } }; dl(1, 1.41, 1, 1); }
   // Two maps for each way of playing ghost snares, held to that one way so the owner can compare them (each already had it among its three)
   { const GK = { 686: 0, 820: 0, 304: 1, 552: 1, 151: 2, 583: 2, 50: 3, 617: 3, 135: 4, 437: 4, 46: 5, 89: 5 }; if (GK[n] != null) out.gk = GK[n]; }
+  // ----- v80
+  // 181: a progression with borrowed chords, and the synths take turns note by note (hocket). As in 351 no chord part is played: the turns and the sub spell the chords out
+  if (n === 181) { out.chords = { ...chords, quiet: true, borrow: [0.25, 0.5] }; out.hocket = true; out.mono = true; out.phr = null; out.solo = null; }
+  if (n === 506) out.chords = { ...out.chords, borrow: [0.25, 0.5] };
+  if (n === 191) dl(0.71, 1, 1, 1);   // kick 3 dB down
+  if (n === 841) dl(0.79, 1, 1, 1);   // kick 2 dB down
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
   // measured distance from the middle of 60 maps (-29.6 dB for one standard pattern). Only kits the owner has not
   // levelled by hand since: 483 and 886 (micro), 512 (shown 505: the 505 kit), 206 (the 606-like kit).

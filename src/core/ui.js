@@ -161,7 +161,9 @@ export function syncUI() {
     field.set(ui.tint);
   }
   // Brushes show in the tab's own order (w.mats), whatever their place in MATS
-  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(ui.color === i)); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(w.id === 'glitch' && ui.color !== i ? '#8c91a8' /* v73: a Glitch brush not in hand is a plain grey key, like a tool not in hand */ : M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined) : M.swatch); if (M.barFor) b.style.setProperty('--bar', M.barFor(ui.tint, optsFor('tube'))); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
+  // (v80: with the eraser in hand none of them shows as chosen)
+  const inHand = i => ui.tool !== 'erase' && ui.color === i;
+  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(inHand(i))); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(w.id === 'glitch' && !inHand(i) ? '#8c91a8' /* v73: a Glitch brush not in hand is a plain grey key, like a tool not in hand */ : M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined) : M.swatch); if (M.barFor) b.style.setProperty('--bar', M.barFor(ui.tint, optsFor('tube'))); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
   // The accent follows the colour in hand, unless that is too dark to see on the dark panel
   document.documentElement.style.setProperty('--ink', accent());
   if (!anim) mapInput.value = String(score.map).padStart(3, '0');
