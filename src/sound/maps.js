@@ -653,7 +653,7 @@ function gen(n) {
   if (n === 818) { out.thin = 0.6; out.seq = { ...out.seq, k: 4, every: 2 }; out.vibe = { ...out.vibe, targets: out.voices.slice(), glitch: { p: 0.32, slice: 0.125, len: 1 } }; dl(1, 1.41, 1, 1); }
   // Some maps for each way of playing ghost snares, held to that one way so the owner can compare them (each already had it among its three)
   { const GK = { 686: 0, 820: 0, 304: 1, 552: 1, 151: 2, 583: 2, 50: 3, 617: 3, 135: 4, 437: 4, 46: 0, 89: 5,   // v81: 046 was the brush
-      /* v81, more examples */ 48: 2, 241: 2, 665: 2, 861: 2, 969: 2, 195: 3, 534: 3, 581: 3, 802: 3, 913: 3, 174: 5, 343: 5, 357: 5, 466: 5, 803: 5 }; if (GK[n] != null) out.gk = GK[n]; }
+      /* v81, more examples */ 48: 2, 241: 2, 665: 2, 861: 2, 969: 2, 195: 3, 534: 3, 581: 3, 802: 3, 913: 3, 174: 0, 343: 5, 357: 2, 262: 4, 809: 2, /* v82: these four were or could be the brush */ 466: 5, 803: 5 }; if (GK[n] != null) out.gk = GK[n]; }
   // ----- v80
   // 181: the synths take turns note by note (hocket)
   // (v81: its borrowed chords are gone again, and with them the progression that was only there to carry them; 506 has its own back)
@@ -668,6 +668,26 @@ function gen(n) {
   if (n === 50) { out.gkSet = { nQ: 0.6 }; out.gkLvl = 0.45; out.dr = { ...out.dr, hat: { ...out.dr.hat, metal: 0.35, q: 0.8, freq: 8000, open: 0.12, openProb: 0.08 } }; dl(1, 1, 0.8, 1); }
   // 583: its snare roll comes every eight bars (was two), always at one rate, each hit the same but for its level; no fills
   if (n === 583) out.dx = { ...out.dx, rollEvery: 4, even: true };
+  // ----- v82
+  // 047: the acid's line on a funky stab; 262: a pulsing 80s synth bass in place of the acid (levels by measurement)
+  if (n === 47) out.bass = { ...out.bass, stab: true, lvl: 0.8 };
+  if (n === 262) { out.bass = { ...out.bass, pulse: true, oct: 0, cyc: 1, span: 4, lvl: 1 }; out.lean = false; }
+  // 484, 191: syncopated snare figures in place of the roll (191: in triplets), every fourth bar
+  if (n === 484) out.dx = { ...out.dx, sync: true, rollEvery: 2 };
+  if (n === 191) out.dx = { ...out.dx, sync: 'tri', rollEvery: 2 };
+  // a busy micro kit beside the first one (056's drum bus is very dark: there it goes round it, kit2.clear)
+  if ([262, 56, 617, 911, 181].includes(n)) out.kit2 = { kind: 'micro', lvl: n === 56 || n === 181 ? 1.6 : 2, clear: n === 56, micro: { zap: 2200 + 350 * (hash32(n, 0x5e73) % 8), many: true }, lines: [[2, 11], [3, 7], [3, 5]] };
+  if (n === 262 || n === 241) out.dr = { ...out.dr, snare: { ...out.dr.snare, odd: n === 262 ? 'plate' : 'spring' } };   // a strange metal snare
+  if (n === 262) out.gkLvl = 1.6;
+  if (n === 357) out.gkLvl = 1.8;
+  if (n === 398) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }   // everything 3 dB up
+  if (n === 343) { dl(1, 0.71, 1, 1); out.gkLvl = 1.41; }   // main snare 3 dB down, its ghosts as they were
+  // 969: a snappier snare; 802: a tighter one, hats 3.5 dB down
+  if (n === 969) out.dr = { ...out.dr, snare: { ...out.dr.snare, nDec: 0.11, toneDec: 0.05, nFreq: 4200, nQ: 0.8, snap: 1, beef: 0.3 } }, dl(1, 1.3, 1, 1), out.gkLvl = 1.4;
+  if (n === 802) { out.dr = { ...out.dr, snare: { ...out.dr.snare, nDec: 0.065, toneDec: 0.035, beef: 0.2, snap: 0.8 } }; dl(1, 1.5, 0.67, 1); out.gkLvl = 0.68; }
+  if (n === 913) { out.bass = out.bass2; out.bass2 = null; }   // the dark pad that droned is gone; the sub that lay under it is the bass
+  // every snare roll is an even one (583's, v81), and none has a fill on top of it. How often a roll comes is as it was
+  if (out.dx.roll && !out.dx.sync) out.dx = { ...out.dx, even: true };
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
   // measured distance from the middle of 60 maps (-29.6 dB for one standard pattern). Only kits the owner has not
   // levelled by hand since: 483 and 886 (micro), 512 (shown 505: the 505 kit), 206 (the 606-like kit).

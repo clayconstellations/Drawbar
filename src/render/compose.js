@@ -65,6 +65,7 @@ export function ensureCanvases() {
   const key = fw + 'x' + fh;
   if (key === canKey) return;
   canKey = key;
+  holdPicture();
   fb.width = fw; fb.height = fh;
   glowC.width = glowS.width = glowT.width = Math.max(8, Math.round(fw / 6)); glowC.height = glowS.height = glowT.height = Math.max(8, Math.round(fh / 6));
   trimPool(pool, 0); trimPool(poolB, 0);
@@ -72,6 +73,18 @@ export function ensureCanvases() {
   DSP.c.width = DSP.c.height = 0; DSP.owner = null;
   ITEMS = []; relight = null; fade = null; groupsDirty = true; pending.length = 0;
 }
+// v82: when the picture's canvas changes size (to or from Tiles, or a change of picture quality) the layers start again
+// from nothing. What was on screen is kept and shown until the new picture is whole, then fades out over it. Before, the
+// new one was drawn stroke by stroke in plain view, so strokes that end up covered flashed by (most in the kaleidoscope).
+let hold = null;
+const holdC = document.createElement('canvas');
+let shownCd = null;   // the tile cell the picture on screen was drawn with (null: not tiles)
+function holdPicture() {
+  if (syncDraw || !ITEMS.length || fb.width < 9 || hold) return;   // (a second change while one is under way keeps the first picture)
+  holdC.width = fb.width; holdC.height = fb.height; holdC.getContext('2d').drawImage(fb, 0, 0);
+  hold = { cd: shownCd, t0: 0 };
+}
+const dropHold = () => { if (hold) { hold = null; holdC.width = holdC.height = 0; } };
 export function frameNorm(c, can) {
   const cd = cellDims();
   if (cd) c.setTransform(can.width / cd[0], 0, 0, can.height / cd[1], 0, 0);
@@ -159,11 +172,15 @@ export const bbHit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1]
 export let HIDDEN = new Set();
 export function refreshHidden() { HIDDEN = computeHidden(); hiddenAt = 0; hiddenJob = null; }
 export const maskC = document.createElement('canvas'), maskX = maskC.getContext('2d', { willReadFrequently: true });
+const inky = s => MATS[s.color].extra === 'bristle' && useSprite(s), MSPR = { c: document.createElement('canvas'), owner: null, w: 0, h: 0 };
+MSPR.x = MSPR.c.getContext('2d', { willReadFrequently: true });   // kept beside the mask, so reading it back never waits for the graphics chip
+// Strokes that are wholly painted over in a style whose strokes have gaps: not drawn, still heard
+export let OFF = new Set();
 // The work is cut into steps (one stroke each) so it can also run a little per frame: see checkHiddenSoon.
 function hiddenStart() {
   const S = score.strokes.slice(), sc = Math.min(1, 200 / Math.max(fb.width, fb.height)), W = Math.max(8, Math.round(fb.width * sc)), H = Math.max(8, Math.round(fb.height * sc));
   if (maskC.width !== W || maskC.height !== H) { maskC.width = W; maskC.height = H; }
-  return { S, i: S.length < 2 ? -1 : S.length - 1, hid: new Set(), cov: new Uint8Array(W * H), any: false, W, H };
+  return { S, i: S.length < 2 ? -1 : S.length - 1, hid: new Set(), off: new Set(), thru: null, cov: new Uint8Array(W * H), any: false, W, H };
 }
 // Runs for about ms milliseconds; true when finished
 function hiddenStep(J, ms) {
@@ -172,6 +189,18 @@ function hiddenStep(J, ms) {
     const s = S[J.i];
     if (!isStill(s) || !s._shape) { J.i--; continue; }
     const sh = s._shape, sil = sh.ink || sh.paths[1];
+    if (inky(s)) {
+      // v82, Paint: a dry brush has gaps, so it never counted as covering or covered. Here each stroke's own picture is
+      // made small, copies and all, and how much of it still shows through the ink of the newer ones is added up. Under
+      // about a hundredth, and nowhere more than a hint: it is left out of the drawing (OFF). The music is not touched.
+      if (!J.thru) J.thru = new Float32Array(W * H).fill(1);
+      maskX.setTransform(1, 0, 0, 1, 0, 0); maskX.clearRect(0, 0, W, H); frameNorm(maskX, maskC); drawCopies(maskX, s, 0, Infinity, MSPR);
+      const d = maskX.getImageData(0, 0, W, H).data, T = J.thru; let sum = 0, seen = 0, top = 0;
+      for (let p = 0, q = 3; p < W * H; p++, q += 4) if (d[q]) { const a = d[q] / 255, v = a * T[p]; sum += a; seen += v; if (v > top) top = v; }
+      if (sum && top < 0.3 && seen < sum * 0.012) J.off.add(s);
+      else for (let p = 0, q = 3; p < W * H; p++, q += 4) if (d[q]) T[p] *= 1 - d[q] / 255;
+      J.i--; if (performance.now() - t0 > ms) break; continue;
+    }
     if (!sil || sh.noHide) { J.i--; continue; }   // noHide: soft light (Space) neither hides nor is hidden
     // Two phases per stroke (test it, then add its cover), so a step can pause between them
     // Nothing above it yet covers anything: it cannot be hidden, so skip the test
@@ -200,12 +229,16 @@ function hiddenStep(J, ms) {
 export function computeHidden() { const J = hiddenStart(); hiddenStep(J, Infinity); return J.hid; }
 // After a new stroke or an erase, the hidden-stroke test runs a moment later, a few milliseconds per frame, so drawing
 // never waits for it. If the answer changed, the music is re-arranged and the layers are redrawn in the background.
-let hiddenAt = 0, hiddenJob = null, softWanted = false;
-export function checkHiddenSoon(wait = 250) { hiddenAt = performance.now() + wait; hiddenJob = null; }
+let hiddenAt = 0, hiddenJob = null, softWanted = false, testFirst = false;
+export function checkHiddenSoon(wait = 250) { hiddenAt = performance.now() + wait; hiddenJob = null; testFirst = !wait; }
 function stepHiddenCheck(now) {
-  if (!hiddenAt || now < hiddenAt || cur || erasing || pending.length) return;
+  if (!hiddenAt || now < hiddenAt || cur || erasing || (pending.length && !groupsDirty)) return;
   if (!hiddenJob) hiddenJob = hiddenStart();
-  if (!hiddenStep(hiddenJob, 3)) return;
+  if (!hiddenStep(hiddenJob, testFirst ? 9 : 3)) return;
+  const first = testFirst; testFirst = false;
+  // (a stroke newly painted over needs no redraw: it is already covered. One that shows again does.)
+  const off = hiddenJob.off; for (const s of OFF) if (!off.has(s) && score.strokes.includes(s)) softWanted = true;
+  OFF = off;
   const hid = hiddenJob.hid, live = new Set(score.strokes);
   hiddenAt = 0; hiddenJob = null;
   let same = true;
@@ -213,12 +246,13 @@ function stepHiddenCheck(now) {
   for (const s of HIDDEN) if (live.has(s) && !hid.has(s)) same = false;
   HIDDEN = hid;
   if (!same) { hiddenChanged(); softWanted = true; }
+  if (first && groupsDirty) softWanted = false;   // the redraw has waited for this answer: one redraw, not two
 }
 // Still strokes become units, drawn into the cached layers; moving strokes are passed through and drawn every frame
 export function unitsOf(strokes) {
   const out = [];
   for (const s of strokes) {
-    if (HIDDEN.has(s)) continue;
+    if (HIDDEN.has(s) || OFF.has(s)) continue;
     if (!isStill(s)) { out.push({ s }); continue; }
     const bb = s._bb.slice();
     out.push({ list: [s], color: s.color, tool: s.tool, bb, _bb: bb, shape: s._shape });
@@ -237,7 +271,7 @@ export function stepRelight(now) {
   if (R.build && R.frames) buildBudget = frameDt > 30 ? Math.max(30, buildBudget * 0.6) : frameDt < 20 ? Math.min(4000, buildBudget * 1.25) : buildBudget;
   const budget = R.build ? buildBudget : 500;
   let cost = 0;
-  const saved = composeRot, P = R.direct ? pool : poolB;
+  const saved = composeRot, P = poolB;
   setComposeRot(R.rot);
   const t0 = performance.now();
   R.frames = (R.frames || 0) + 1;
@@ -259,9 +293,9 @@ export function stepRelight(now) {
   setComposeRot(saved);
   if (R.i >= S.length) {
     relight = null; pending.length = 0;
-    if (R.direct) { trimPool(pool, R.gi); return; }
     // A redraw that took a single frame just appears; a longer one fades in
-    if (!(R.build && R.frames === 1)) fade = { old: ITEMS, t0: now, both: R.build };
+    if (!(R.build && R.frames === 1) && !hold) fade = { old: ITEMS, t0: now, both: R.build };
+    if (hold) hold.t0 = now;
     ITEMS = R.items; [pool, poolB] = [poolB, pool]; litRot = R.rot;
     if (R.build) { [glowS, glowT] = [glowT, glowS]; [gsctx, gtctx] = [gtctx, gsctx]; trimPool(pool, R.gi); }
   }
@@ -277,7 +311,7 @@ function glowOf(g, s) {
 }
 // A full redraw (pattern or knob change, undo, clip load) is spread over frames, about 8 ms each, so the animation never
 // stops for it (v25; it used to be one long pause, growing with strokes x copies). With something on screen, the new
-// picture is drawn out of sight and faded in; with nothing on screen yet, strokes appear as they are drawn.
+// picture is drawn out of sight and faded in (v82: always; with nothing on screen yet strokes used to appear one by one).
 let buildBudget = 150, frameDt = 16, trimAt = 0;
 // A stroke went over the style's limit: redraw without the oldest once drawing has paused (v58)
 export const trimLater = () => { trimAt = performance.now() + 450; };
@@ -285,10 +319,9 @@ function startBuild(rot) {
   groupsDirty = false; trimAt = 0; fade = null; pending.length = 0;
   buildBudget = Math.min(buildBudget, 200);   // start gently: the last build's budget says nothing about this picture
   lightNeeded = score.strokes.some(s => isStill(s) && MATS[s.color].lit);
-  const direct = !ITEMS.length, g = direct ? gsctx : gtctx;
+  const g = gtctx;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height);
-  relight = { rot, i: 0, gi: 0, items: direct ? ITEMS : [], cur: null, build: true, direct, g };
-  if (direct) litRot = rot;
+  relight = { rot, i: 0, gi: 0, items: [], cur: null, build: true, g };
 }
 // Layers no longer used give their memory back at once (setting a canvas to 0 x 0 frees it; phones have little canvas memory)
 function trimPool(list, used) {
@@ -298,7 +331,7 @@ function trimPool(list, used) {
 // Leaving a tab: drop its cached layers and any re-lighting in progress, and let the next tab measure its own speed
 export function releaseCanvases() {
   trimPool(pool, 0); trimPool(poolB, 0);
-  ITEMS = []; relight = null; fade = null; groupsDirty = true; pending.length = 0;
+  ITEMS = []; relight = null; fade = null; groupsDirty = true; pending.length = 0; dropHold(); OFF = new Set();
   starC.width = starC.height = 0; starKey = '';
   if (quality !== 1) { quality = 1; relayout(); }
   slowFor = fastFor = 0; frameEma = 16; buildBudget = 150;
@@ -309,9 +342,8 @@ export function appendStroke(s) {
   if (groupsDirty) return;
   const M = MATS[s.color];
   // A re-light in progress would miss the new stroke (it starts again by itself); a full redraw in progress takes it along
-  if (relight && relight.build && !relight.direct) { if (relight.list) relight.list.push(...unitsOf([s])); }
+  if (relight && relight.build) { if (relight.list) relight.list.push(...unitsOf([s])); }
   else if (relight && !relight.build) relight = null;
-  else if (relight && relight.direct) { if (relight.list) relight.list.push(...unitsOf([s])); return; }
   if (!isStill(s)) { ITEMS.push({ s }); return; }
   let top = ITEMS[ITEMS.length - 1];
   if (!top || !top.canvas) {
@@ -345,7 +377,7 @@ function stepAppend(first) {
   if (p.next >= total) { pending.shift(); if (pending.length) pending[0].n = 1; }
 }
 export function renderGroups(rot = 0) {
-  relight = null; fade = null; pending.length = 0;
+  relight = null; fade = null; pending.length = 0; dropHold();
   const t0 = performance.now();
   setComposeRot(litRot = rot); litAt = t0;
   ITEMS = [];
@@ -505,7 +537,7 @@ export let quality = 1, frameEma = 16, lastFrameT = 0, slowFor = 0, fastFor = 0;
 export function watchFrameRate(now) {
   const dt = lastFrameT ? Math.min(now - lastFrameT, 100) : 16;
   lastFrameT = now; frameDt = dt;
-  if (document.hidden || erasing || cur || syncDraw) return;   // (tests hold the quality still)
+  if (document.hidden || erasing || cur || syncDraw || (relight && relight.build)) return;   // (tests hold the quality still)
   frameEma += (dt - frameEma) * 0.05;
   if (frameEma > 26) { slowFor++; fastFor = 0; } else if (frameEma < 15) { fastFor++; slowFor = 0; } else { slowFor = 0; fastFor = 0; }
   const next = slowFor > 90 && quality > 0.55 ? Math.max(0.55, quality - 0.15) : fastFor > 400 && quality < 1 ? Math.min(1, quality + 0.15) : quality;
@@ -525,7 +557,8 @@ export function frame(now) {
   // While the picture turns, re-light the still strokes now and then so the light stays put (only when that is cheap)
   stepHiddenCheck(now);
   if (groupsDirty && syncDraw) { renderGroups(rot); softWanted = false; }
-  else if ((groupsDirty || (softWanted && !fade)) && !(relight && relight.build)) { softWanted = false; startBuild(rot); }
+  // v82: a full redraw waits for the test of what is covered (a few frames), so covered strokes are never drawn
+  else if ((groupsDirty || (softWanted && !fade)) && !(relight && relight.build) && !(testFirst && hiddenAt && !cur && !erasing)) { softWanted = false; startBuild(rot); }
   if (pending.length && !groupsDirty) stepAppend();
   else if (relight) stepRelight(now);
   else if (!fade && lightNeeded && !world().render.fixedLight && rot !== litRot && Math.abs(mod(rot - litRot + Math.PI, TAU) - Math.PI) > 0.1) relight = { rot: rot + 0.03, i: 0, gi: 0, items: [], cur: null };
@@ -577,7 +610,11 @@ export function frame(now) {
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (world().render.space && fb.width > 8) blitLayer(ctx, starLayer(), W, H, B, rot, cd);
-  blitPicture(ctx, W, H, B, rot, cd, true);
+  const hA = hold ? (hold.t0 ? 1 - (now - hold.t0) / 160 : 1) : 0;
+  if (hold && hA <= 0) dropHold();
+  if (hold && !hold.t0) blitHold(ctx, W, H, B, rot, 1);
+  blitPicture(ctx, W, H, B, rot, cd, true); shownCd = cd; shownRot = rot;
+  if (hold && hold.t0) blitHold(ctx, W, H, B, rot, hA);
   if (world().render.film) drawFilm(ctx, W, H, now, reduceMotion.matches);
   ctx.restore();
   setNorm(ctx);
@@ -602,16 +639,19 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 // layer the size of the picture's, redrawn only when the pattern settings change, and placed like the picture.
 const starC = document.createElement('canvas'), starX = starC.getContext('2d');
 let starKey = '';
+const STAR_DEPTH = [[0.14, 0.56, 0.85], [0.32, 0.32, 1.05], [0.58, 0.12, 1.45]];   // how much of the zoom each depth takes, its share of the stars, their size
 function starLayer() {
   const key = [fb.width, fb.height, score.mode, score.copies, score.spiral, score.mirror, score.tiles, score.turns, score.fscale, score.fmirror].join();
   if (key === starKey) return starC;
   starKey = key;
   if (starC.width !== fb.width || starC.height !== fb.height) { starC.width = fb.width; starC.height = fb.height; }
   starX.setTransform(1, 0, 0, 1, 0, 0); starX.clearRect(0, 0, starC.width, starC.height); frameNorm(starX, starC);
-  // The stars cover the view whatever Size is set to; about the same number on screen however many copies there are
-  const E = Math.min(1.15 / fs(), 3.5), box = { _bb: [-E, -E, E, E] }, copies = Math.max(1, forCopies(starX, () => {}, box));
-  const n = Math.round(clamp(700 / copies, 30, 700) * Math.min((E / 1.15) ** 2, 4));
-  forCopies(starX, () => drawBgStars(starX, n, E), box);
+  // v82: the sky answers Zoom, in three depths: far stars hardly move, near ones move most, and none as much as the drawing
+  // in front of them. Zooming out draws them together and brings more in from the sides; zooming in spreads them. Their
+  // size on screen changes only a little (they used to shrink with the drawing until they could not be seen). The copies
+  // carry the drawing's zoom, so each depth takes it out again and puts its own in. About as many however many copies.
+  const z = fs(), E = 1.15 / z, box = { _bb: [-E, -E, E, E] }, copies = Math.max(1, forCopies(starX, () => {}, box)), n = clamp(700 / copies, 30, 700);
+  forCopies(starX, () => STAR_DEPTH.forEach(([p, share, big], i) => { const k = Math.pow(z, p); starX.save(); starX.scale(k / z, k / z); drawBgStars(starX, i, n * share, 1.15 / k, big * Math.pow(z, 0.18) / k); starX.restore(); }), box);
   return starC;
 }
 // Where the repeating cell lands on screen: scaled, slid (Slide) and, since v64, turned about the middle (Rotate)
@@ -622,6 +662,15 @@ function blitLayer(c, img, W, H, B, rot, cd) {
     pat.setTransform(tileM(img, cd, W, H, B));
     c.fillStyle = pat; c.fillRect(0, 0, W, H);
   } else { c.save(); c.translate(W / 2, H / 2); c.rotate(rot); c.drawImage(img, -img.width / 2, -img.height / 2); c.restore(); }
+}
+// The picture kept over a change of canvas size, where it was and still turning or sliding as the pattern does
+let shownRot = 0;
+function blitHold(c, W, H, B, rot, a) {
+  if (hold.r0 === undefined) hold.r0 = hold.cd ? 0 : shownRot - rot;
+  c.save(); c.globalAlpha = a; c.globalCompositeOperation = world().render.blend || 'source-over';
+  if (hold.cd) { const pat = c.createPattern(holdC, 'repeat'); pat.setTransform(tileM(holdC, hold.cd, W, H, B)); c.fillStyle = pat; c.fillRect(0, 0, W, H); }
+  else { const f = 2.12 * geo.R; c.translate(W / 2, H / 2); c.rotate(rot + hold.r0); c.drawImage(holdC, -f / 2, -f / 2, f, f); }
+  c.restore();
 }
 function blitPicture(c, W, H, B, rot, cd, glow) {
   if (cd) {

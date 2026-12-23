@@ -139,6 +139,7 @@ export function buildAudio(ctx) {   // ctx: an offline context, for measuring lo
   N.drumVol = gain(1); N.drumVol.connect(N.mix);
   N.drumIn = gain(0.9); N.drumShape = actx.createWaveShaper(); N.drumShape.oversample = '2x'; N.drumFilt = filt('lowpass', 6000);
   N.drumTrim = gain(1);   // v43: half-way level trim per kit (KIT_TRIM)
+  N.k2In = gain(0.9); N.k2In.connect(delay(0.015, 0.1)).connect(N.drumTrim);   // v82 (kit2.clear): a second kit's way past the drum bus's drive and low-pass
   N.dcDry = gain(1); N.drumIn.connect(N.drumShape).connect(N.drumFilt).connect(N.dcDry).connect(delay(0.015, 0.1)).connect(N.drumTrim);
   // v60: spectral thinning (sound/thin-worklet.js), one for the drums and one for a tone part, a test in some maps
   // (MAP.sthin = { on, amt, depth, bars, tilt }; the scheduler moves amount and tilt: scheduleThin). It is loaded after

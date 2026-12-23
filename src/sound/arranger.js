@@ -605,7 +605,8 @@ export function buildDrums(list, P0, solo) {
     const evB = pattern(B, 1); for (const e of evB) e.sec = [2 * own(e), own(e), 2 * own(e)];
     ev = ev.concat(evB);
   }
-  const SYNC = [[7, 4, 1], [6, 3, 1], [7, 5, 2], [6, 4, 3, 1]];
+  // (v82, sync: 'tri', map 191: triplets against the beat, with gaps, in place of 416's sixteenths)
+  const SYNC = X.sync === 'tri' ? [[8, 20 / 3, 16 / 3, 8 / 3], [16 / 3, 4, 8 / 3, 4 / 3], [8, 16 / 3, 4 / 3], [20 / 3, 4, 8 / 3, 4 / 3]] : [[7, 4, 1], [6, 3, 1], [7, 5, 2], [6, 4, 3, 1]];
   if (X.sync && !legacy) {
     // v76 (416, dx.sync): no roll. Its fills (below) are a few snare hits off the beat, growing louder, one of four
     // figures picked by the drawing. Where the drawing gives no fills (the pattern never changes), the figure comes
@@ -621,8 +622,8 @@ export function buildDrums(list, P0, solo) {
     // (v45) Density and Probability may drop single roll notes again: nothing else sounds inside the roll now
     const r0 = (T - X.roll / 2) / T - 1e-6, rE = X.rollEvery > 1 ? X.rollEvery : 1;
     for (const e of ev) if (e.piece === 1 && e.ph >= r0) e.not2 = [rE, rE - 1];
-    // v81 (583, dx.even): the hits grow by even steps of level (12 dB in all) and differ in nothing else (drumHit, tw.rl);
-    // the roll is played whole or not at all (rollOn in scheduler.js), and there are no fills to land on top of it
+    // v81 (583), v82 (every map with a roll, dx.even): the hits grow by even steps of level (12 dB in all) and differ in nothing else (drumHit, tw.rl);
+    // the roll is played whole or not at all (rollOn in scheduler.js), and a fill never lands on top of it (a fill rests where the roll sounds)
     const rlv = q => Math.pow(4, (q + 1) / X.roll - 1);
     for (let q = 0; q < X.roll; q++) ev.push({ ph: (T - (X.roll - q) / 2) / T, piece: 1, w: pcs[1].v * (X.even ? rlv(q) : 0.22 + 0.78 * (q + 1) / X.roll), s: list[0], open: false, ...(X.even ? { even: true, tw: { pc: 1, rl: rlv(q) } } : {}), cyc: X.rollEvery > 1 ? [X.rollEvery, X.rollEvery - 1] : undefined });
   }
@@ -643,11 +644,11 @@ export function buildDrums(list, P0, solo) {
         for (const e of base) if (e.ph >= 1 - dl / T - 1e-6 && who.includes(e.piece)) (e.out = e.out || []).push([2 * N, turn, turn + 1]);
         return;
       }
-      if (!fills || X.even) return;
+      if (!fills || (X.even && X.roll && turn % (X.rollEvery > 1 ? X.rollEvery : 1) === (X.rollEvery > 1 ? X.rollEvery - 1 : 0))) return;
       if (X.sync && !legacy) {   // v76 (416): the fill is a syncopated snare figure; snares of the pattern in that half bar rest for it
         const fig = SYNC[Math.floor(H(20 + j) * 4) % 4];
         for (const e of base) if (e.piece === 1 && e.ph >= (T - 8) / T - 1e-6) (e.out = e.out || []).push([2 * N, turn, turn + 1]);
-        fig.forEach((k, q) => { if (!(KSX && base.some(e => e.piece === 0 && Math.round(e.ph * T) === T - k))) ev.push({ ph: (T - k) / T, piece: 1, w: Math.max(pcs[1].v, 0.35) * (0.6 + 0.4 * (q + 1) / fig.length), s: list[0], open: false, cyc: [2 * N, turn] }); });
+        fig.forEach((k, q) => { if (!(KSX && base.some(e => e.piece === 0 && Math.abs(e.ph * T - (T - k)) < 0.4))) ev.push({ ph: (T - k) / T, piece: 1, w: Math.max(pcs[1].v, 0.35) * (0.6 + 0.4 * (q + 1) / fig.length), s: list[0], open: false, cyc: [2 * N, turn] }); });
         return;
       }
       const len = 3 + Math.floor(H(20 + j) * (LT < 0.5 ? 2 : 6));   // 3 to 8 sixteenths (short while little is drawn)
@@ -743,6 +744,14 @@ export function buildBass(S, P, drums, B = MAP.bass) {
     // v61: acid lines lean off the beat. A note count that divides the bar evenly (2, 4, 8, 12, 16 give straight quarters,
     // eighths or sixteenths) moves to the odd count beside it (3, 5, 7, 9, 11, 13), which spreads unevenly; B.tre (924, 179,
     // 727, 922) puts the line on a 3/16 pulse as the tre maps do
+    if (B.pulse) {
+      // v82 (map 262): the run of a pulsing 80s bass: every eighth, or every sixteenth once the drawing is busy. The note
+      // holds for half a bar at a time, read from the lowest strokes' rise and fall; the drawing picks one of four ways to
+      // bounce the octave. Notes on the beat are the quieter ones, as if ducking under the kick
+      const st1 = S.length >= 6 || P.dens > 0.75 ? 1 : 2, fig = [[0], [0, 1], [0, 0, 1], [0, 0, 0, 1]][Math.floor(hashFrac(sig, 0x6d) * 4)];
+      for (let st = 0, j = 0; st < 32; st += st1, j++) ev.push({ ph: swung(st, P), w: st % 4 === 0 ? 0.5 : 0.68, s: src[st >> 4], deg: st < 8 ? 0 : Math.round(C[st >> 4](((st >> 3) % 2) / 2 * B.cyc + 0.05) * B.span), oct: fig[j % fig.length], acc: false, len: 0.72 * st1 / 32 });
+      return { role: 'bass', base: 'beat', period: T / 4, origin: 0, events: refit(ev, true), ...(mv0 => ({ mv: mv0, gateBeats: mv0.total }))(acidMove(S, sig)) };
+    }
     if (B.kind === 'acid' && !MAP.tre && !MAP.synco && !B.tre) k = k === 2 ? 3 : k === 16 ? 13 : k === 12 ? 11 : k === 4 || k === 8 ? k + (sig & 1 ? 1 : -1) : k;
     const tre = MAP.tre || MAP.synco || B.tre || 0, p3 = st => tre && mod(st - rot - tre, 3) === 0, on = st => tre ? p3(st) || euclid(Math.max(1, k >> 2), 16, st % 16, rot + 1) : euclid(k, 16, st % 16, rot + (st >> 4 ? B.rot2 : 0)), deg = st => Math.round(C[st >> 4]((st % 16) / 16 * B.cyc) * B.span);
     for (let st = 0, tied = false; st < 32; st++) {

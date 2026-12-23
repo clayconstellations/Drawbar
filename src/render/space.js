@@ -271,15 +271,17 @@ export function drawTwinkles(X, strokes, hidden, S, maxDrift = 7) {
   }
   X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1;
 }
-// The backdrop's faint stars, as one motif in the drawing's own space (v30). compose.js draws it once per copy into a
-// layer of its own, so the stars turn, fold, spiral and tile with the picture. n: how many stars per copy; E: half the
-// width of the square they are scattered over. Seeded: the same sky every time.
-export function drawBgStars(c, n, E) {
-  const r = mulberry32(2024);
-  for (let i = 0; i < n; i++) {
-    const x = (r() * 2 - 1) * E, y = (r() * 2 - 1) * E, s = 0.0012 + 0.0042 * r() * r(), a = 0.25 + 0.75 * r() * r();
-    c.fillStyle = `rgba(${200 + 55 * r() | 0},${205 + 50 * r() | 0},255,${a})`;
-    c.beginPath(); c.arc(x, y, s, 0, TAU); c.fill();
+// The backdrop's faint stars, as one motif (v30). compose.js draws it once per copy into a layer of its own, so the stars
+// turn, fold, spiral and tile with the picture. v82: one depth of the sky at a time (i). Its stars are fixed places in
+// rings going outward, so a wider view (E: half the width seen) only adds more round the ones already there. n: how many
+// in the view at the middle zoom; size: how large. Seeded: the same sky every time.
+export function drawBgStars(c, i, n, E, size) {
+  const r = mulberry32(2024 + i * 977), all = Math.min(2500, Math.round(n * (E / 1.15) ** 2 * 1.02));
+  for (let j = 0; j < all; j++) {
+    // (star j lies on the edge of the square that holds j stars at this density)
+    const e = 1.15 * Math.sqrt((j + r()) / n), u = (r() * 2 - 1) * e, side = Math.floor(r() * 4), s = (0.0012 + 0.0042 * r() * r()) * size, a = 0.25 + 0.75 * r() * r(), red = 200 + 55 * r() | 0, gr = 205 + 50 * r() | 0;
+    c.fillStyle = `rgba(${red},${gr},255,${a})`;
+    c.beginPath(); c.arc(side === 0 ? e : side === 1 ? -e : u, side === 2 ? e : side === 3 ? -e : u, s, 0, TAU); c.fill();
   }
 }
 // Deep-field backdrop: black with a faint colour haze, drawn once and reused (its stars are a layer of their own)
