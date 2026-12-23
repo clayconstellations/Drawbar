@@ -8,7 +8,7 @@ import { modOn } from './mod.js';
 import { syncUI } from './ui.js';
 import { redrawSoon } from '../render/compose.js';
 import { applySpace, applyTone, applyVolumes } from '../sound/graph.js';
-import { accent, world } from '../worlds/index.js';
+import { arc, world } from '../worlds/index.js';
 import { MATS } from '../styles/index.js';
 import { OPTS, optKind, optsFor } from './brushopts.js';
 
@@ -109,28 +109,28 @@ export function initKnobs() {
     get: () => gv(P1[pm()][0]),
     set: v => { sv(P1[pm()][0], v); redrawSoon(); },
     fmt: v => P1[pm()][4](v),
-    color: accent, onStart: checkpoint, onEnd: () => { rebuild(); syncUI(); },
+    color: arc, onStart: checkpoint, onEnd: () => { rebuild(); syncUI(); },
   });
   pk2 = knob($('pk2'), {
     range: () => capped(pm(), P2[pm()][0], P2[pm()].slice(1, 3)), smooth: true, plain: true, int: () => P2[pm()][5], px: () => pm() === 'kaleido' ? 160 : 90, def: () => pm() === 'kaleido' ? 0 : world().start.turns,
     get: () => gv(P2[pm()][0]),
     set: v => { sv(P2[pm()][0], P2[pm()][5] ? v : Math.round(v * 100) / 100); redrawSoon(); },
     fmt: v => P2[pm()][4](v),
-    color: accent, onStart: checkpoint, onEnd: () => { rebuild(); syncUI(); },
+    color: arc, onStart: checkpoint, onEnd: () => { rebuild(); syncUI(); },
   });
   // Brush options (Glitch): the Variety knob, for whichever brush is in hand
-  ptKnob = knob($('ptVary'), { range: () => [0, 100], smooth: true, plain: true, int: true, px: 150, def: () => { const k = optKind(MATS[ui.color]); return k ? OPTS[k].def.vary : 50; }, get: () => { const o = optsFor(optKind(MATS[ui.color])); return o ? o.vary : 50; }, set: v => { const o = optsFor(optKind(MATS[ui.color])); if (o) o.vary = v; }, fmt: v => Math.round(v), color: accent });
+  ptKnob = knob($('ptVary'), { range: () => [0, 100], smooth: true, plain: true, int: true, px: 150, def: () => { const k = optKind(MATS[ui.color]); return k ? OPTS[k].def.vary : 50; }, get: () => { const o = optsFor(optKind(MATS[ui.color])); return o ? o.vary : 50; }, set: v => { const o = optsFor(optKind(MATS[ui.color])); if (o) o.vary = v; }, fmt: v => Math.round(v), color: arc });
   // Tube (Tubes style): the four look knobs. A turn changes the next stroke; the brush swatch shows the result.
-  for (const k of ['shade', 'gloss', 'sheen']) tubeKnobs.push(knob($('tk-' + k), { range: () => [0, 100], smooth: true, plain: true, int: true, px: 150, def: () => OPTS.tube.def[k], get: () => optsFor('tube')[k], set: v => { optsFor('tube')[k] = Math.round(v / 5) * 5; syncUI(); }, fmt: v => Math.round(v), color: accent }));
+  for (const k of ['shade', 'gloss', 'sheen']) tubeKnobs.push(knob($('tk-' + k), { range: () => [0, 100], smooth: true, plain: true, int: true, px: 150, def: () => OPTS.tube.def[k], get: () => optsFor('tube')[k], set: v => { optsFor('tube')[k] = Math.round(v / 5) * 5; syncUI(); }, fmt: v => Math.round(v), color: arc }));
   // Dye (Water): how fast the next line dissolves, and how hard the water stirs it
-  for (const k of ['rate', 'turb']) tubeKnobs.push(knob($('dk-' + k), { range: () => [0, 100], smooth: true, plain: true, int: true, px: 150, def: () => OPTS.dye.def[k], get: () => optsFor('dye')[k], set: v => { optsFor('dye')[k] = Math.round(v); }, fmt: v => Math.round(v), color: accent }));
+  for (const k of ['rate', 'turb']) tubeKnobs.push(knob($('dk-' + k), { range: () => [0, 100], smooth: true, plain: true, int: true, px: 150, def: () => OPTS.dye.def[k], get: () => optsFor('dye')[k], set: v => { optsFor('dye')[k] = Math.round(v); }, fmt: v => Math.round(v), color: arc }));
   // Size in kaleidoscope and tiles (in free mode the first knob is Size)
   // Rate (Glitch): how fast Loop and Trace strokes go round. 100 = as drawn, 1 = slowest (see loopSlow in state.js)
-  pk4 = knob($('pk4'), { range: () => [1, 100], smooth: true, int: true, px: 200, def: () => 100, get: () => gv('lrate') == null ? 100 : gv('lrate'), set: v => { sv('lrate', v); rebuild(); }, fmt: v => Math.round(v), color: accent, onStart: checkpoint, onEnd: () => { rebuild(); syncUI(); } });
+  pk4 = knob($('pk4'), { range: () => [1, 100], smooth: true, int: true, px: 200, def: () => 100, get: () => gv('lrate') == null ? 100 : gv('lrate'), set: v => { sv('lrate', v); rebuild(); }, fmt: v => Math.round(v), color: arc, onStart: checkpoint, onEnd: () => { rebuild(); syncUI(); } });
   pk3 = knob($('pk3'), {
     range: () => [0, 100], smooth: true, plain: true, int: true, px: 220, def: () => 50,
     get: () => gv('fscale'), set: v => { sv('fscale', v); redrawSoon(); },
     fmt: v => Math.round(v),
-    color: accent, onStart: checkpoint, onEnd: () => { rebuild(); syncUI(); },
+    color: arc, onStart: checkpoint, onEnd: () => { rebuild(); syncUI(); },
   });
 }

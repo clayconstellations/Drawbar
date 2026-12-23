@@ -106,7 +106,7 @@ const useSprite = s => !syncDraw && world().render.sprites && s._shape && s._bb 
 function renderSprite(S, s, k) {
   const b = s._bb, w = Math.ceil((b[2] - b[0]) * k) + 2, h = Math.ceil((b[3] - b[1]) * k) + 2;
   if (w * h > 6e6 || w > 4096 || h > 4096) return null;
-  const key = s.id + ':' + s.pts.length + ':' + k.toFixed(3) + ':' + (s.tint || '') + s.color;
+  const key = s.id + ':' + s.pts.length + ':' + k.toFixed(3) + ':' + (s.tint || '') + (s.tint2 || '') + s.color;
   if (S.owner !== key || S.w !== w || S.h !== h) {
     if (S.c.width < w) S.c.width = w;
     if (S.c.height < h) S.c.height = h;
@@ -172,7 +172,7 @@ export const bbHit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1]
 export let HIDDEN = new Set();
 export function refreshHidden() { HIDDEN = computeHidden(); hiddenAt = 0; hiddenJob = null; }
 export const maskC = document.createElement('canvas'), maskX = maskC.getContext('2d', { willReadFrequently: true });
-const inky = s => MATS[s.color].extra === 'bristle' && useSprite(s), MSPR = { c: document.createElement('canvas'), owner: null, w: 0, h: 0 };
+const inky = s => (MATS[s.color].extra === 'bristle' || MATS[s.color].inky) && useSprite(s), MSPR = { c: document.createElement('canvas'), owner: null, w: 0, h: 0 };
 MSPR.x = MSPR.c.getContext('2d', { willReadFrequently: true });   // kept beside the mask, so reading it back never waits for the graphics chip
 // The work is cut into steps (one stroke each) so it can also run a little per frame: see checkHiddenSoon.
 function hiddenStart() {
@@ -458,7 +458,7 @@ export function drawPreview(X, S, B, now) {
       // v63: smoothed as the finished line will be. Smoothing also evens out the hand's speed, and a line is thinner where
       // the hand is fast, so a quick mark was thin while drawn and filled out on lifting (seen in Comic, which always smooths).
       const sm = smoothAmt();
-      const t = { id: cur.sid, tool: 'glow', color: cur.color, tint: cur.tint, size: sz, fx: score.fx, pt: cur.pt, pts: sm > 0 && cur.pts.length > 2 ? smoothStroke(cur.pts, sz, sm) : cur.pts, _pv: true };   // v62: _pv is set before prepare, so a Comic line that crosses itself is not cut into pieces while it is being drawn
+      const t = { id: cur.sid, tool: 'glow', color: cur.color, tint: cur.tint, tint2: cur.tint2, size: sz, fx: score.fx, pt: cur.pt, pts: sm > 0 && cur.pts.length > 2 ? smoothStroke(cur.pts, sz, sm) : cur.pts, _pv: true };   // v62: _pv is set before prepare, so a Comic line that crosses itself is not cut into pieces while it is being drawn
       prepare(t); t._pv = true; cur._pv = t; cur._pvN = cur.pts.length;
     }
     const t = cur._pv;

@@ -2,7 +2,7 @@
 // the style now called Tubes. Same rules as Tubes: soft shading is the costliest thing per copy, so no kaleidoscope.
 export default {
   id: 'soft', name: 'Materials',
-  mats: ['Cloud', 'Slime', 'Fur', 'Mochi', 'Honey', 'Paste chrome', 'Paste matte', 'Paste pearl'],   // v72: three fixed Paste looks (Chrome, Matte, Pearl) now that Paste is no longer a style;   // v48 added six; v49 took Foam, Jelly and Wool out again (they stay in MATS)
+  mats: ['Mochi', 'Honey', 'Paste chrome', 'Paste matte', 'Paste pearl', 'Slime', 'Fur', 'Cloud'],   // v72: three fixed Paste looks (Chrome, Matte, Pearl) now that Paste is no longer a style;   // v48 added six; v49 took Foam, Jelly and Wool out again (they stay in MATS)
   colors: ['#aab1ba', '#e2b24a', '#f39bbd', '#f08a5c', '#79c832', '#94ddc6', '#98bff0', '#b79cf0', '#eef1f6'],
   tools: ['glow', 'erase'],
   modes: ['free', 'tiles'],

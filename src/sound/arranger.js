@@ -876,15 +876,21 @@ export function buildSwells(S, P, drums) {
   const H = (a, b) => hashFrac(sig, a, b, 0x5f), form = hd ? Math.max(1, Math.round(W.every * 8 * 60 / score.tempo / pSec)) : W.every, ev = [], RN = (MAP.swells ? 3 : 2) + Math.floor(H(0, 9) * (MAP.swells ? 2 : 3));
   const high = S.slice().sort((a, b) => b._hm - a._hm), C = contour(high[0]);
   const on = (e, c) => !(e.cyc && mod(c, e.cyc[0]) !== e.cyc[1]) && !(e.not && mod(c, e.not[0]) === e.not[1]) && !(e.sec && (mod(c, e.sec[0]) < e.sec[1] || mod(c, e.sec[0]) >= e.sec[2])) && !(e.out && resting(e, c));
-  let hits = drums.events.filter(e => e.piece < 2 && (hd || e.w >= 0.4) && e.pr == null);
-  if (!hits.length && MAP.swAny) hits = drums.events.filter(e => e.piece < 2 && !(e.tw && e.tw.ghost));   // v84 (342): a swell may also land on a light hit off the beat, where the drawing gives no other
-  { const always = hits.filter(e => !e.cyc && !e.sec); if (always.length) hits = always; }   // hits that are there every time round, where there are any
+  // What a swell may rise into: a strong hit that is there every time round; else any strong hit; else (v85) any kick or
+  // snare but a ghost; else any drum. Hits off the beat are lighter than strong, so a drawing that put all its kicks
+  // and snares off the beat had no swell at all: about one drawing in seven, in any map (first heard in 097; v84 had
+  // found it in 342 alone).
+  const strong = drums.events.filter(e => e.piece < 2 && (hd || e.w >= 0.4) && e.pr == null), always = strong.filter(e => !e.cyc && !e.sec);
+  const tiers = [always.length ? always : strong, drums.events.filter(e => e.piece < 2 && !(e.tw && e.tw.ghost)), drums.events];
   for (let j = 0; j < W.count; j++) {
     // the turn it lands in: the last of the form, or one chosen by the drawing
     const turn = j === 0 ? form - 1 : Math.floor(H(j, 1) * form), want = SW_LEN[Math.min(7, Math.floor(Math.pow(H(j, 2), 1 - 0.6 * W.long) * 8))];
     // candidates: hits later in this turn, and the first hit of the next
-    const cand = [];
-    for (const e of hits) { if (on(e, turn) && e.ph / u16 >= 1) cand.push({ e, at: e.ph, c: turn }); if (on(e, turn + 1) && e.ph < 0.01) cand.push({ e, at: 1 + e.ph, c: turn }); }
+    let cand = [];
+    for (const hits of tiers) {
+      for (const e of hits) { if (on(e, turn) && e.ph / u16 >= 1) cand.push({ e, at: e.ph, c: turn }); if (on(e, turn + 1) && e.ph < 0.01) cand.push({ e, at: 1 + e.ph, c: turn }); }
+      if (cand.length) break;
+    }
     if (!cand.length) continue;
     const pick = cand[Math.floor(H(j, 3) * cand.length)];
     let len = want; while (len > 1 && pick.at / u16 - len < 0) len = SW_LEN[SW_LEN.indexOf(len) - 1];

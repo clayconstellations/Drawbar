@@ -22,10 +22,11 @@ import { vineFlowers } from './garden.js';
 import { tube, pasteChrome, pasteMatte, pastePearl } from './realistic.js';
 import { foam, jelly, fur, mochi, honey, wool } from './realistic.js';
 import { dye } from './water.js';
+import { paints } from './comic.js';
 
 // New materials are only ever appended: a stroke stores its material as an index into this list (clips depend on it)
 export const MATS = [liquidMetal, ...creams, ...comics, comicCloud, inkHatch, ...drips, softCloud, slimeMat, flowerVine,
-  ...pixels, ...shapes, ...neons, ...sprays, ...flats, ...glyphMats, ...plants, ...signals, ...spaceMats, pop, nodes, screentone, brushInk, solids, ...lineMats, ...underMats, ...microMats, clay, glass, wax, pearl, brushed, rubber, flatGreen, ...vineFlowers, tube, foam, jelly, fur, mochi, honey, wool, dye, pasteChrome, pasteMatte, pastePearl, ...spaceMats2];
+  ...pixels, ...shapes, ...neons, ...sprays, ...flats, ...glyphMats, ...plants, ...signals, ...spaceMats, pop, nodes, screentone, brushInk, solids, ...lineMats, ...underMats, ...microMats, clay, glass, wax, pearl, brushed, rubber, flatGreen, ...vineFlowers, tube, foam, jelly, fur, mochi, honey, wool, dye, pasteChrome, pasteMatte, pastePearl, ...spaceMats2, ...paints];
 export const matIndex = name => { const i = MATS.findIndex(m => m.name === name); if (i < 0) throw new Error('No material ' + name); return i; };
 for (const M of MATS) { M.ops = M.make();
   // Moving strokes are redrawn every frame, so they use crisp layers instead of the costly blurred ones
@@ -43,6 +44,11 @@ export function opsOf(s) {
     // Tube (v42): the look comes from the stroke's own knob settings; one op list per colour and setting, kept
     const key = (s.tint || M.accent) + '|' + s.pt.shade + '|' + s.pt.gloss + '|' + s.pt.depth + '|' + s.pt.sheen, cache = M._params || (M._params = new Map());
     if (!cache.has(key)) { if (cache.size > 300) cache.clear(); cache.set(key, M.paramOps(s.tint || M.accent, s.pt)); }
+    return cache.get(key);
+  }
+  if (M.two && s.tint) {   // v85, Paint's Two-color: one op list per pair of colours
+    const key = s.tint + s.tint2, cache = M._pairs || (M._pairs = new Map());
+    if (!cache.has(key)) { if (cache.size > 300) cache.clear(); cache.set(key, M.tintOps(s.tint, s.tint2)); }
     return cache.get(key);
   }
   if (!s.tint || !M.tintOps) return M.ops;
@@ -68,4 +74,5 @@ function tintStep(c) {
 // on by 0 to 15 places, as a choice among sixteen brushes would
 const tubeStep = p => p && p.shade != null ? (p.shade >= 50 ? 1 : 0) + (p.gloss >= 50 ? 2 : 0) + (p.depth < 50 ? 4 : 0) + (p.sheen >= 50 ? 8 : 0) : 0;
 // v46: the Tubes knobs no longer count as a choice among sixteen brushes; each map reads them in its own way (tubeFeed in arranger.js)
-export const toneIdx = s => s.tint ? s.color + tintStep(s.tint) : s.color;
+// v85: a second colour (Paint's Two-color) is heard too, counted twice so that swapping the two is a different choice
+export const toneIdx = s => s.tint ? s.color + tintStep(s.tint) + (s.tint2 ? 2 * tintStep(s.tint2) : 0) : s.color;

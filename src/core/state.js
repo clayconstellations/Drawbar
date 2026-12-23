@@ -9,7 +9,7 @@ export const live = { ...MIX_DEF };
 export const modBase = {};
 export const gv = k => k in modBase ? modBase[k] : score[k];
 export const sv = (k, v) => { if (k in modBase) modBase[k] = v; else score[k] = v; };
-export const ui = { tool: 'glow', color: 1, brushV: 70.6, eraseV: 45, tint: '#ee3b3f', opts: {}, tab: 'draw', modKey: 'density', mute: {}, solo: {} };   // opts: brush options in hand, per kind of brush (brushopts.js)
+export const ui = { tool: 'glow', color: 1, brushV: 70.6, eraseV: 45, tint: '#ee3b3f', tint2: '#4d74e6', opts: {}, tab: 'draw', modKey: 'density', mute: {}, solo: {} };   // opts: brush options in hand, per kind of brush (brushopts.js)
 export const prefs = { rMap: true, rKey: true, rScale: true, rTempo: true, rMode: false, rFolds: true, glide: 1200, shape: 'circle', volTones: 80, volDrums: 80, world: 'paint', smooth: false, light: false, midi: false, midiPort: '', midiMute: false, midiClock: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('visual-score-prefs') || '{}')); } catch (e) {}
 // Line smoothing is off by default since v34 (once, for everyone; it can be turned back on in Preferences)
@@ -24,7 +24,7 @@ export const undoStack = [], redoStack = [];
 export const SET_KEYS = ['map', 'key', 'scale', 'tempo', 'mode', 'copies', 'spiral', 'tiles', 'turns', 'mirror', 'fscale', 'frot', 'krot', 'trot', 'tslide', 'dissolve', 'fmirror', 'timing', 'world', 'pixel', 'fx', 'lrate', 'mods'];
 export const snap = () => ({
   set: Object.fromEntries(SET_KEYS.map(k => [k, k === 'mods' ? JSON.parse(JSON.stringify(score.mods || {})) : gv(k)])),
-  strokes: score.strokes.map(s => ({ id: s.id, tool: s.tool, color: s.color, size: s.size, fx: s.fx, tint: s.tint, head: s.head, pt: s.pt, seed: s.seed, L0: s.L0, pts: s.pts.map(p => p.slice()), start: s.start, startBeat: s.startBeat })),
+  strokes: score.strokes.map(s => ({ id: s.id, tool: s.tool, color: s.color, size: s.size, fx: s.fx, tint: s.tint, tint2: s.tint2, head: s.head, pt: s.pt, seed: s.seed, L0: s.L0, pts: s.pts.map(p => p.slice()), start: s.start, startBeat: s.startBeat })),
 });
 export function checkpoint() { undoStack.push(snap()); redoStack.length = 0; if (undoStack.length > 120) undoStack.shift(); }
 

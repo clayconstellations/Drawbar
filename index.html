@@ -36,7 +36,8 @@
         <div class="seg modes" id="modeSeg" role="group" aria-label="Pattern type"></div>
         <div class="seg modes" id="moveSeg" role="group" aria-label="Movement">
           <button id="disBtn" aria-pressed="false" aria-label="Dissolve" title="Dissolve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5h6.500"/><circle cx="13.5" cy="11.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="16.500" cy="14.500" r="1" fill="currentColor" stroke="none"/><circle cx="17.500" cy="8.500" r=".9" fill="currentColor" stroke="none"/><circle cx="20.500" cy="12" r=".7" fill="currentColor" stroke="none"/></svg></button>
-          <button id="moveBtn" aria-pressed="false" aria-label="Motion" title="Motion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg></button>
+          <button id="slideBtn" aria-pressed="false" aria-label="Slide" title="Slide" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5"/><path d="M6.5 10.5L12 5l5.500 5.500"/></svg></button>
+          <button id="turnBtn" aria-pressed="false" aria-label="Turn" title="Turn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M17.5 3.5v4h-4"/></svg></button>
         </div>
       </div>
       <div class="stylewrap">
@@ -69,7 +70,7 @@
         </div>
       </section><div class="group" id="fxGroup" hidden><div class="seg fx" id="fxSeg" role="group" aria-label="Effect"><button data-v="smear">Smear</button><button data-v="jitter">Jitter</button></div></div></div>
     </div>
-    <div class="slot" id="colorGroup"><div class="swatches" id="colors"></div></div>
+    <div class="slot" id="colorGroup"><div class="swatches colorfield" id="colors"></div><div class="swatches colorfield" id="colors2" hidden></div></div>
   </aside>
   <aside class="pane" id="playPane" aria-label="Sound controls">
     <section class="knobs sound" id="knobRow" aria-label="Sound controls: these change the music only, not the drawing" title="These change the music only, not the drawing">
@@ -93,7 +94,7 @@
     </div>
   </aside>
 
-  <div class="tabbar" id="tabBar"><div class="seg tabseg" id="tabSeg" role="group" aria-label="Controls shown"><button data-v="draw" aria-pressed="true">Draw</button><button data-v="play" aria-pressed="false">Play</button></div></div>
+  <div class="tabbar" id="tabBar"><div class="seg tabseg" id="tabSeg" role="group" aria-label="Controls shown"><button data-v="draw" aria-pressed="true" aria-label="Drawing controls" title="Drawing controls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.200-4.800L16.600 3.800a1.700 1.700 0 0 1 2.400 0l1.200 1.200a1.700 1.700 0 0 1 0 2.400L8.800 18.800z"/><path d="M14.200 6.200l3.600 3.600"/></svg></button><button data-v="play" aria-pressed="false" aria-label="Sound controls" title="Sound controls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v7M6 16v4M12 4v3M12 12v8M18 4v9M18 18v2"/><path d="M3.500 13.500h5M9.500 9.500h5M15.500 15.500h5"/></svg></button></div></div>
 
   <section class="clips" id="clipsPage" hidden aria-label="Clips">
     <div class="chead"><h2>Clips</h2><span class="grow"></span><button id="exportBtn">Export current</button><button id="clipsBack">Back to canvas</button></div>
@@ -119,6 +120,8 @@
   <div class="vrow"><button id="visualBtn">Full screen</button><div class="seg" id="shapeSeg" role="group" aria-label="Full screen shape"><button data-v="circle">Circle</button><button data-v="wide">Fill</button></div></div>
   <h3>Look</h3>
   <div class="vrow"><div class="seg" id="lookSeg" role="group" aria-label="Look of the controls"><button data-v="soft">Soft</button><button data-v="flat">Flat</button></div></div>
+  <h3>Background</h3>
+  <div class="bgrow" id="bgRow" role="group" aria-label="Background color"></div>
   <h3>Drawing</h3>
   <label class="srow" for="prSmooth">Smooth lines<span class="switch"><input type="checkbox" id="prSmooth"><span></span></span></label>
   <label class="srow" for="prBg">Play in background<span class="switch"><input type="checkbox" id="prBg"><span></span></span></label>

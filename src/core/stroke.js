@@ -1,6 +1,6 @@
 // Stroke geometry: smoothing, and all per-stroke derived data (the _ prefixed fields) made by prepare(s)
 import { TAU, clamp, hash32, mod, mulberry32 } from './math.js';
-import { buildShape, capsAlong, cloudPuffs, dabPath, dripsFor, extraPieces, geoChain, hiPath, selfCross } from '../render/shapes.js';
+import { buildShape, capsAlong, cloudPuffs, dabPath, dripsFor, extraPieces, flatDab, flatOf, geoChain, hiPath, selfCross } from '../render/shapes.js';
 import { MATS } from '../styles/index.js';
 import { TOOL } from './tools.js';
 import { glyphCells, glyphShape, lineSamples } from '../render/glyphs.js';
@@ -141,6 +141,14 @@ export function prepare(s) {
         let lastL = -1;
         for (let i = 3; i < n - 3; i++) if (slow(i) > 0.72 && sp[i] <= sp[i - 2] && sp[i] <= sp[i + 2] && L[i] - lastL > w0 * 7) { pools.push([xs[i], ys[i], ws[i] * 1.3]); lastL = L[i]; }
       }
+      if (M.extra === 'wet') {
+        // Paint, wet (v85): a full, smooth mark that swells where the hand slowed
+        const ws = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const q = 1 - speedN(sp[i]); ws[i] = w[i] * (0.92 + 0.35 * q * q); }
+        for (let pass = 0; pass < 4; pass++) for (let i = 1; i < n - 1; i++) ws[i] = (ws[i - 1] + ws[i] * 2 + ws[i + 1]) / 4;
+        caps = capsAlong(xs, ys, ws, 0, n - 1, 2);
+      }
+      if (M.hair && M.hair.flat) { const F = flatOf(w0); caps = capsAlong(xs, ys, w.map((v, i) => F.d + (F.w - F.d) * Math.abs(F.x * nx[i] + F.y * ny[i])), 0, n - 1, 2); }
       if (M.extra === 'vine') caps = capsAlong(xs, ys, w.map(v => v * 0.34), 0, n - 1, 2);
       const inkT = M.comic ? 0.26 * (M.inkW || 1) * w0 : (M.ink || 0) * w0;
       if (M.puffs) { caps = []; circ = cloudPuffs(s, M.puffs); }
@@ -160,7 +168,7 @@ export function prepare(s) {
         if (inkCaps) inkCaps = inkCaps.concat(d.caps.map(c => [c[0], c[1], c[2] + inkT, c[3], c[4], c[5] + inkT]));
       }
       s._shape = buildShape(caps, circ, M.ks, w0 * 0.9, inkT, inkCaps);
-      if (M.extra) Object.assign(s._shape.paths, extraPieces(s, M.extra, xs, ys, nx, ny, w, L, n, w0));
+      if (M.extra) Object.assign(s._shape.paths, extraPieces(s, M.extra, xs, ys, nx, ny, w, L, n, w0, M.hair));
       if (M.puffs) s._shape.w0 = w0 * 0.75;
       if (M.clear) s._shape.noHide = true;   // see-through: covers nothing
       s._shape.bb = s._bb;
@@ -233,7 +241,7 @@ export function prepare(s) {
   if (s._dot) { const rr = (s.tool === 'beads' ? BEAD_R * 2.2 : NEON_W * 1.4) * sz; s._shape = buildShape([], [M.geo ? [p[0][0], p[0][1], rr * M.geo.bead, M.geo.sides, M.geo.spin] : [p[0][0], p[0][1], rr]], M.ks, rr, M.comic ? 0.26 * rr : (M.ink || 0) * rr); }
   // v52: a tapped Fur dot is furry too (hairs all round: extraPieces), and a Mochi dot gets its powder
   if (s._dot && (M.extra === 'fur' || M.extra === 'mochi')) { const rr = NEON_W * 1.4 * sz; Object.assign(s._shape.paths, extraPieces(s, M.extra, [p[0][0]], [p[0][1]], [0], [1], [rr], [0], 1, rr)); }
-  if (s._dot && M.extra === 'bristle') s._shape.paths.br = dabPath(p[0][0], p[0][1], NEON_W * 1.4 * sz, hash32(s.id, 6)), s._shape.noHide = true;   // a dab of the brush
+  if (s._dot && M.extra === 'bristle') { const H = M.hair || {}, P = s._shape.paths; if (H.two) P.br2 = new Path2D(); P.br = H.flat ? flatDab(p[0][0], p[0][1], NEON_W * 1.3 * sz, hash32(s.id, 6)) : dabPath(p[0][0], p[0][1], NEON_W * 1.4 * sz, hash32(s.id, 6), H, P.br2); s._shape.noHide = true; }   // a dab of the brush
 }
 // Code cells or garden blooms at points (Beads, and single dots)
 function shapeFromBeads(s, M, beads) {

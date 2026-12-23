@@ -2,7 +2,7 @@
 // Shapes are built from round pieces: a capsule between each pair of neighbouring points (a circle swept along the line)
 // and plain circles (beads, puffs, drops). All are wound the same way, so together they fill as one clean outline:
 // round tips, no spikes or tears however tight the bend or wide the brush.
-import { TAU, hash32, mulberry32 } from '../core/math.js';
+import { TAU, hash32, hashFrac, mulberry32 } from '../core/math.js';
 
 export function addCap(pth, ax, ay, ar, bx, by, br) {
   const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
@@ -80,7 +80,7 @@ export function dripsFor(pts, rnd) {
   return { caps, circ };
 }
 // Extra pieces for some materials, built once per stroke in the stroke's own space
-export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0) {
+export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0, hair = {}) {
   const rnd = mulberry32(hash32(s.id, 404)), out = {};
   if (kind === 'slime') {
     out.bub = new Path2D(); out.bubHi = new Path2D();
@@ -166,17 +166,23 @@ export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0) {
     // width follows it, so hairs thin to a point as they run out instead of stopping in blocks (v27: at small sizes
     // the old on/off dashes all came out the same length). Slow strokes come out full, fast ones dry and streaky.
     // Hairs are one size whatever the brush: a bigger brush has more of them (v28), about 24 at the default size
-    const B = out.br = new Path2D(), nb = Math.round(Math.min(72, Math.max(6, w0 / 0.00115))), len = L[n - 1] || 1e-6, step = Math.max(1, Math.floor(n / 160)), sp = s._sp, seed = hash32(s.id, 5);
+    // v85, hair (the material's): dry takes ink away (minus adds some); flat: a chisel-edged brush held at one angle, so
+    // the hairs sit along that edge whatever way the line runs, and the mark goes from broad to thin as it turns; two: each
+    // hair carries one of two colours, one at either edge, mixed streak by streak between them (br, br2)
+    const dry = hair.dry || 0, FL = hair.flat ? flatOf(w0) : null;
+    let B = out.br = new Path2D(); const B1 = B, B2 = hair.two ? out.br2 = new Path2D() : null, nb = Math.round(Math.min(72, Math.max(6, w0 * (FL ? 1.2 : 1) / 0.00115))), len = L[n - 1] || 1e-6, step = Math.max(1, Math.floor(n / 160)), sp = s._sp, seed = hash32(s.id, 5);
     const vn = (x, k) => { const q = Math.floor(x), f = x - q, t = f * f * (3 - 2 * f), a = hash32(seed, k, q) % 1024 / 1024, b = hash32(seed, k, q + 1) % 1024 / 1024; return a + (b - a) * t; };
     const grain = Math.max(w0 * 2.5, 0.022);   // how long the wet and dry runs are; never shorter than this on thin brushes
     for (let b = 0; b < nb; b++) {
       const lat = ((b + 0.5) / nb) * 2 - 1 + (rnd() - 0.5) * 0.05, edge = Math.abs(lat);
       const load = 0.7 + 2.2 * rnd() * rnd() + (rnd() < 0.2 ? 2 : 0), split = rnd() < 0.12 ? 0.3 : 0, wide = (1.25 + 0.5 * rnd()) / nb, run = grain * (0.6 + 1.2 * rnd());
+      if (B2) B = hashFrac(seed, b, 0x5e) * 0.7 - 0.35 < lat ? B1 : B2;
+      const dep = FL ? (hashFrac(seed, b, 0xf1) * 2 - 1) * FL.d : 0;
       const u0 = rnd() * rnd() * 0.05, u1 = 1 - rnd() * rnd() * 0.08;
       const kAt = i => {
         const u = L[i] / len;
         if (u < u0 || u > u1) return 0;
-        const m = 1.05 - 0.4 * u / load - 0.8 * Math.min(sp[i] / 2.5, 1) - 0.85 * vn(L[i] / run, b) - split - edge * 0.12 + 0.45;
+        const m = 1.05 - 0.4 * u / load - 0.8 * Math.min(sp[i] / 2.5, 1) - 0.85 * vn(L[i] / run, b) - split - edge * 0.12 + 0.45 - dry;
         return m <= 0 ? 0 : Math.pow(Math.min(m / 0.3, 1), 0.6);
       };
       // Each run of ink is one ribbon: up one side of the hair and back down the other. (Until v29 every step was its
@@ -191,8 +197,8 @@ export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0) {
       for (let i = 0; ; i += step) {
         const e = Math.min(i, n - 1), k = kAt(e);
         if (k > 0 || prev > 0) {
-          if (!lx.length && e > 0 && k > 0) { const a = Math.max(0, e - step), la = lat * w[a] * 0.96; lx.push(xs[a] + nx[a] * la); ly.push(ys[a] + ny[a] * la); rx.push(lx[0]); ry.push(ly[0]); }   // starts from a point
-          const l = lat * w[e] * 0.96, h = w[e] * wide * k, cx = xs[e] + nx[e] * l, cy = ys[e] + ny[e] * l;
+          if (!lx.length && e > 0 && k > 0 && !FL) { const a = Math.max(0, e - step), la = lat * w[a] * 0.96; lx.push(xs[a] + nx[a] * la); ly.push(ys[a] + ny[a] * la); rx.push(lx[0]); ry.push(ly[0]); }   // starts from a point
+          const l = lat * w[e] * 0.96, h = (FL ? FL.w * Math.max(0.35, Math.abs(FL.x * nx[e] + FL.y * ny[e])) : w[e]) * wide * k, cx = xs[e] + (FL ? FL.x * lat * FL.w - FL.y * dep : nx[e] * l), cy = ys[e] + (FL ? FL.y * lat * FL.w + FL.x * dep : ny[e] * l);
           lx.push(cx + nx[e] * h); ly.push(cy + ny[e] * h); rx.push(cx - nx[e] * h); ry.push(cy - ny[e] * h);
         }
         if (k <= 0) close();
@@ -277,18 +283,31 @@ export function centerPath(xs, ys, i0, i1, step) {
 // A dab of the paint brush (a tap): the hairs pressed down and splayed, not a disc. Each hair is a thin sliver lying
 // roughly along one direction, blunt where the brush landed and running out to a point; they fan out a little, a few
 // are missing, a few run long as stray hairlines. The outline is an uneven oval, different for every tap.
-export function dabPath(x, y, rr, seed) {
+// The flat brush: half its breadth, half its thickness, and the way its edge lies (up to the right, as a right hand holds it)
+export const flatOf = w0 => ({ w: w0 * 1.25, d: w0 * 0.2, x: Math.cos(-0.7), y: Math.sin(-0.7) });
+// A tap of it: the print of the edge
+export function flatDab(x, y, w0, seed) {
+  const r = mulberry32(seed), P = new Path2D(), F = flatOf(w0), nb = Math.round(Math.min(72, Math.max(8, w0 * 1.2 / 0.00115)));
+  for (let b = 0; b < nb; b++) {
+    const lat = (((b + 0.5) / nb) * 2 - 1) * F.w, h = F.w * 1.7 / nb, a = -F.d * (1.1 + 0.5 * r()), z = F.d * (1.1 + 0.9 * r()), at = (u, v) => [x + F.x * u - F.y * v, y + F.y * u + F.x * v];
+    if (r() < 0.05) continue;
+    const q = [at(lat - h, a), at(lat + h, a), at(lat + h * 0.6, z), at(lat - h * 0.6, z)]; P.moveTo(...q[0]); for (const c of q.slice(1)) P.lineTo(...c); P.closePath();
+  }
+  return P;
+}
+export function dabPath(x, y, rr, seed, hair = {}, two = null) {
   const r = mulberry32(seed), P = new Path2D(), th = r() * TAU, c = Math.cos(th), s = Math.sin(th);
   const nb = Math.round(Math.min(56, Math.max(8, rr / 0.0012))), R = rr * 1.02, lean = (r() - 0.5) * 0.5;
   const at = (u, v) => [x + (u * c - v * s) * R, y + (u * s + v * c) * R];   // u along the hairs, v across them
   for (let b = 0; b < nb; b++) {
     if (r() < 0.04) { r(); r(); r(); r(); continue; }   // a gap between hairs
-    const lat = ((b + 0.5) / nb) * 2 - 1 + (r() - 0.5) * 0.06, chord = Math.sqrt(Math.max(0.02, 1 - lat * lat));
+    if (hair.dry > 0 && hashFrac(seed, b, 0xd7) < hair.dry) continue;
+    const lat = ((b + 0.5) / nb) * 2 - 1 + (r() - 0.5) * 0.06, Q = two && hashFrac(seed, b, 0x5e) * 0.7 - 0.35 >= lat ? two : P, chord = Math.sqrt(Math.max(0.02, 1 - lat * lat));
     const stray = r() < 0.08, u0 = -chord * (0.8 + 0.22 * r()) + lean * lat, u1 = chord * (0.78 + 0.34 * r()) * (stray ? 1.3 : 1) + lean * lat;
     const hw = (stray ? 0.5 : 1.35 + 0.6 * r()) / nb, fan = 1 + 0.1 * (u1 - u0), v0 = lat * 0.8, v1 = lat * 0.8 * fan + (r() - 0.5) * 0.05;
     const um = u0 + (u1 - u0) * 0.82, vm = v0 + (v1 - v0) * 0.82;
     const pts = [at(u0, v0 - hw), at(um, vm - hw * 0.9), at(u1, v1), at(um, vm + hw * 0.9), at(u0, v0 + hw), at(u0 - hw * 0.8, v0)];
-    P.moveTo(pts[0][0], pts[0][1]); for (let q = 1; q < pts.length; q++) P.lineTo(pts[q][0], pts[q][1]); P.closePath();
+    Q.moveTo(pts[0][0], pts[0][1]); for (let q = 1; q < pts.length; q++) Q.lineTo(pts[q][0], pts[q][1]); Q.closePath();
   }
   return P;
 }

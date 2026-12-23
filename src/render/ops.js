@@ -138,7 +138,7 @@ export function drawShape(c, sh, ops) {
     if (o.t === 'tooth') {
       // Paint: the paper's tooth shows through the ink as fine specks and uneven patches. It is cut out of the
       // stroke's own sprite (so nothing beneath is touched); where strokes are drawn straight to the layer it is skipped.
-      if (c.sprite && sh.paths.br) { c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 1; c.fillStyle = toothPattern(c); c.fill(sh.paths.br); c.globalCompositeOperation = 'source-over'; }
+      if (c.sprite && sh.paths.br) for (const br of [sh.paths.br, sh.paths.br2]) if (br) { c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 1; c.fillStyle = toothPattern(c); c.fill(br); c.globalCompositeOperation = 'source-over'; }
       continue;
     }
     if (o.t === 'rim') {

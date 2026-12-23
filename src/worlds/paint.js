@@ -1,10 +1,10 @@
-// Paint: one ink brush, in any colour from the picker. The mark is all brush hairs (extraPieces 'bristle'
+// Paint: five brushes, in any colour from the picker. The marks are all brush hairs but Wet's (extraPieces 'bristle'
 // in render/shapes.js): slow strokes come out full and a little thicker, fast ones dry and streaky. Unlit, one flat
 // fill per stroke per copy, so it runs in every pattern. The app opens here.
 // Later genres: to be decided.
 export default {
   id: 'paint', name: 'Paint',
-  mats: ['Brush ink'],
+  mats: ['Ink dry', 'Brush ink', 'Ink wet', 'Ink flat', 'Ink two'],   // shown as Dry, Ink, Wet, Flat, Two-color (v85: it was Ink alone)
   colors: ['#f2efe6', '#4d74e6', '#c8281e', '#e2681c', '#d9a514', '#2f8f4e', '#2f7fd6', '#7a48c8', '#d6468f'],   // nine, for the 3 x 3 colour grid
   tools: ['glow', 'erase'],
   modes: ['free', 'kaleido', 'tiles'],

@@ -22,9 +22,9 @@ function where(c) {
 }
 export const pickAt = (x, y) => { const [r, g, b] = rgb(...at(Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y)))); return '#' + hex(r) + hex(g) + hex(b); };
 // Builds the field inside `host` (once); onPick(hex) runs on every move of the finger
-export function colorField(host, onPick) {
+export function colorField(host, onPick, name = 'Color') {
   host.innerHTML = '<canvas width="360" height="48" aria-hidden="true"></canvas><i class="cfdot"></i>';
-  host.setAttribute('role', 'slider'); host.setAttribute('aria-label', 'Color'); host.tabIndex = 0;
+  host.setAttribute('role', 'slider'); host.setAttribute('aria-label', name); host.tabIndex = 0;
   const cv = host.querySelector('canvas'), dot = host.querySelector('i'), x = cv.getContext('2d'), W = cv.width, H = cv.height, img = x.createImageData(W, H);
   for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) { const c = rgb(...at((px + 0.5) / W, (py + 0.5) / H)), i = (py * W + px) * 4; img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255; }
   x.putImageData(img, 0, 0);

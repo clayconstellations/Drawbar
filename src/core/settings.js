@@ -143,18 +143,18 @@ const worldStash = {};
 export function pickHand(w) {
   const ok = w.matIdx.filter(i => !MATS[i].under);
   if (ok.length) ui.color = ok[Math.floor(Math.random() * ok.length)];
-  if (w.colors) ui.tint = pickAt(Math.random(), 0.3 + 0.3 * Math.random());
+  if (w.colors) { ui.tint = pickAt(Math.random(), 0.3 + 0.3 * Math.random()); ui.tint2 = pickAt(Math.random(), 0.3 + 0.3 * Math.random()); }
 }
 export function switchWorld(id) {
   if (id === score.world || !WORLD[id] || anim) return;
   if (preview) endPreview();
   dropDrumTones(); releaseCanvases();   // a tab you are not looking at keeps only its drawing as plain data: no layers, no sound
-  worldStash[score.world] = { snap: snap(), mix: { ...mix }, undo: undoStack.splice(0), redo: redoStack.splice(0), tool: ui.tool, color: ui.color, tint: ui.tint, lost: lost.list };
+  worldStash[score.world] = { snap: snap(), mix: { ...mix }, undo: undoStack.splice(0), redo: redoStack.splice(0), tool: ui.tool, color: ui.color, tint: ui.tint, tint2: ui.tint2, lost: lost.list };
   lost.list = (worldStash[id] && worldStash[id].lost) || [];
   const w = WORLD[id], st = worldStash[id];
   if (st) {
     undoStack.push(...st.undo); redoStack.push(...st.redo);
-    ui.tool = st.tool; ui.color = st.color; ui.tint = st.tint; Object.assign(mix, st.mix);
+    ui.tool = st.tool; ui.color = st.color; ui.tint = st.tint; ui.tint2 = st.tint2 || ui.tint2; Object.assign(mix, st.mix);
     // v42: the song belongs to the app, not to a style: map, tempo, loop timing, key and scale come along
     restore({ ...st.snap, set: { ...st.snap.set, map: score.map, tempo: score.tempo, timing: score.timing, key: score.key, scale: score.scale } });
   } else {

@@ -33,7 +33,7 @@ export function setTab(tab) { ui.tab = tab; const a = $('app'); a.classList.togg
 // A wide screen shows both panes, either side of the drawing (the CSS reads the .wide class)
 const wideMq = window.matchMedia('(min-width:700px) and (min-aspect-ratio:5/4)');
 export function placeKnobs() { $('app').classList.toggle('wide', wideMq.matches); }
-let lastTool = 'glow', wasOn = false, field = null;
+let lastTool = 'glow', wasOn = false, field = null, field2 = null;
 export const change = fn => { checkpoint(); fn(); rebuild(); syncUI(); };
 // Preferences
 export const settings = $('settings');
@@ -48,6 +48,14 @@ export const applyLight = () => document.documentElement.classList.remove('light
 // v49: the look of the controls. 'soft' = moulded (raised keys and inset wells shaped by a light edge and a dark edge,
 // what is on glows); 'flat' = the look up to v48. Only colours, shadows and the typeface differ, never a size.
 export function applyLook() { document.documentElement.classList.toggle('neu', prefs.look !== 'flat'); for (const b of $('lookSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === (prefs.look === 'flat' ? 'flat' : 'soft'))); }
+// v85: the colour behind the controls. It works in both looks; the drawing keeps its own dark canvas. The app.css block
+// 'Backgrounds' holds the colours; pale ones also need dark text and a darker accent (paleBg, read by accent())
+const BGS = [['soft', 'Soft', '#1c1f31'], ['black', 'Black', '#0b0b0c'], ['chrome', 'Chrome', 'linear-gradient(160deg, #f6f8fa, #aab1bc 48%, #e6e9ee 56%, #9aa2ae)'], ['indigo', 'Indigo', '#2c2a6b'], ['eggshell', 'Eggshell', '#efe8d8'], ['pink', 'Pink', '#f3bfd0']];
+export function applyBack() {
+  const v = BGS.some(b => b[0] === prefs.back) ? prefs.back : 'soft', el = document.documentElement;
+  el.dataset.back = v; el.classList.toggle('pale', ['chrome', 'eggshell', 'pink'].includes(v)); el.style.setProperty('--ink', accent());
+  for (const b of $('bgRow').children) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+}
 export const showGlide = () => { $('prGlide').value = prefs.glide; $('prGlideOut').textContent = (prefs.glide / 1000).toFixed(1) + ' s'; };
 export function applyView() {
   for (const b of $('shapeSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === prefs.shape));
@@ -87,12 +95,6 @@ export function syncSound() {
   if (!on && midi.on && wasOn) midiPanic();   // stopping: silence anything held over MIDI
   wasOn = on;
 }
-const motionNow = () => score.mode === 'tiles' ? (score.trot ? 'turn' : score.tslide !== false ? 'slide' : 'still') : rotOn() ? 'turn' : 'still';
-const MOVE_ICON = {
-  still: '<circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4"/>',
-  turn: '<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M17.5 3.5v4h-4"/>',
-  slide: '<path d="M12 20V5"/><path d="M6.5 10.5L12 5l5.500 5.500"/>',
-};
 export function syncUI() {
   const m = score.mode, free = m === 'free', w = world(), L = w.limits;
   // Only what this world offers is shown
@@ -130,7 +132,7 @@ export function syncUI() {
   { const plain = w.matIdx.length > 1 && !w.matIdx.some(i => MATS[i].under || (optKind(MATS[i]) && !MATS[i].tube)) && !(w.options && w.options.gridMats);
     $('brushBox').classList.toggle('roomy', plain); $('brushBox').classList.toggle('tube', !!(MATS[w.matIdx[0]].tube || MATS[w.matIdx[0]].dye)); $('swatches').style.setProperty('--n', w.matIdx.length); }
   // Effect brushes (they work on what is beneath them) are square, after a divider
-  { const first = w.matIdx.find(i => MATS[i].under); MATS.forEach((M, i) => { const b = $('sw-' + i); b.hidden = !w.matIdx.includes(i); b.style.order = w.matIdx.indexOf(i); b.classList.toggle('fxfirst', i === first); }); }
+  { const first = w.matIdx.find(i => MATS[i].under); MATS.forEach((M, i) => { const b = $('sw-' + i); b.hidden = !w.matIdx.includes(i); b.style.order = w.matIdx.indexOf(i); b.classList.toggle('fxfirst', i === first); b.classList.toggle('strokesw', !!M.hair || !!M.inky || M.name === 'Brush ink'); }); }
   $('pixBtn').hidden = !(w.options && w.options.pixel); $('pixBtn').setAttribute('aria-pressed', String(!!score.pixel));
   $('pk2w').hidden = free;
   for (const md of MODES) $('mode-' + md.id).setAttribute('aria-pressed', String(m === md.id && !(m === 'free' && score.dissolve)));
@@ -139,9 +141,11 @@ export function syncUI() {
   $('timeC').setAttribute('aria-pressed', String(score.timing === 'clocked'));
   $('timeH').setAttribute('aria-pressed', String(score.timing === 'hand'));
   $('pk2').hidden = free;
-  // v68: one Motion key: it shows what the pattern is doing (still, turning, sliding) and a tap moves on to the next
-  { const mv = motionNow(), b = $('moveBtn'); b.classList.toggle('gone', free && !L.rotate); b.setAttribute('aria-pressed', String(mv !== 'still'));
-    if (b.dataset.v !== mv) { b.dataset.v = mv; b.firstElementChild.innerHTML = MOVE_ICON[mv]; const nm = { still: 'Still', turn: 'Turning', slide: 'Sliding' }[mv]; b.title = nm; b.setAttribute('aria-label', 'Motion: ' + nm.toLowerCase()); } }
+  // v85: motion in the manner of the pattern keys: each key is one thing, lit while it is on; neither lit is a still picture.
+  // Slide only means something in tiles and Dissolve only on the plain canvas, so they share a place.
+  { const tl = m === 'tiles'; $('slideBtn').hidden = !tl; $('disBtn').hidden = tl;
+    $('slideBtn').setAttribute('aria-pressed', String(tl && !score.trot && score.tslide !== false));
+    $('turnBtn').setAttribute('aria-pressed', String(tl ? !!score.trot : rotOn())); $('turnBtn').classList.toggle('gone', free && !L.rotate); }
   $('pk1l').textContent = P1[pm()][3]; $('pk1').setAttribute('aria-label', P1[pm()][3]);
   $('pk2l').textContent = P2[pm()][3]; $('pk2').setAttribute('aria-label', P2[pm()][3]);
   $('mirrorBtn').setAttribute('aria-pressed', String(mirrored()));
@@ -159,11 +163,15 @@ export function syncUI() {
     // v49: one rectangle of every colour, in the row itself (the nine set colours and the pop-up wheel are gone)
     if (!field) field = colorField(cg, c => { ui.tint = c; if (ui.tool === 'erase') ui.tool = world().tools[0]; syncUI(); });
     field.set(ui.tint);
+    // v85: Paint's Two-color brush has a colour for each side of the brush: the rectangle becomes two of half the width
+    const two = ui.tool !== 'erase' && !!MATS[ui.color].two; if (!/^#[0-9a-f]{6}$/i.test(ui.tint2 || '')) ui.tint2 = '#4d74e6';
+    if (!field2) field2 = colorField($('colors2'), c => { ui.tint2 = c; syncUI(); }, 'Second color');
+    $('colors2').hidden = !two; $('colorGroup').classList.toggle('two', two); field2.set(ui.tint2); cg.setAttribute('aria-label', two ? 'First color' : 'Color');
   }
   // Brushes show in the tab's own order (w.mats), whatever their place in MATS
   // (v80: with the eraser in hand none of them shows as chosen)
   const inHand = i => ui.tool !== 'erase' && ui.color === i;
-  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(inHand(i))); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(w.id === 'glitch' && !inHand(i) ? '#8c91a8' /* v73: a Glitch brush not in hand is a plain grey key, like a tool not in hand */ : M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined) : M.swatch); if (M.barFor) b.style.setProperty('--bar', M.barFor(ui.tint, optsFor('tube'))); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
+  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(inHand(i))); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(w.id === 'glitch' && !inHand(i) ? '#8c91a8' /* v73: a Glitch brush not in hand is a plain grey key, like a tool not in hand */ : M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined, ui.tint2) : M.swatch); if (M.barFor) b.style.setProperty('--bar', M.barFor(ui.tint, optsFor('tube'))); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
   // The accent follows the colour in hand, unless that is too dark to see on the dark panel
   document.documentElement.style.setProperty('--ink', accent());
   if (!anim) mapInput.value = String(score.map).padStart(3, '0');
@@ -246,12 +254,9 @@ export function initControls() {
   $('instSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.inst) { score.inst = prefs.inst = v; savePrefs(); rebuild(); syncUI(); } });
   $('mirrorBtn').addEventListener('click', () => change(() => { if (score.mode === 'free') score.fmirror = !score.fmirror; else score.mirror = !score.mirror; }));
   // v64: Rotate is in the pattern row and works in every pattern (each remembers its own); Slide is the tiles' travel
-  // Motion: still, turning, and for tiles sliding (tiles slide or turn, never both)
-  $('moveBtn').addEventListener('click', () => change(() => {
-    const m = score.mode, mv = motionNow();
-    if (m === 'tiles') { const nx = mv === 'slide' ? 'turn' : mv === 'turn' ? 'still' : 'slide'; score.trot = nx === 'turn'; score.tslide = nx === 'slide'; }
-    else score[ROTK[m]] = mv === 'still';
-  }));
+  // Tiles slide or turn, never both: switching one on switches the other off. A tap on the lit one holds the picture still
+  $('turnBtn').addEventListener('click', () => change(() => { const m = score.mode; if (m === 'tiles') { score.trot = !score.trot; score.tslide = false; } else score[ROTK[m]] = !rotOn(); }));
+  $('slideBtn').addEventListener('click', () => change(() => { const on = !(score.tslide !== false && !score.trot); score.tslide = on; score.trot = false; }));
   $('undoBtn').addEventListener('click', () => { if (undoStack.length && !anim) { if (preview) endPreview(); redoStack.push(snap()); restore(undoStack.pop()); } });
   $('redoBtn').addEventListener('click', () => { if (redoStack.length && !anim) { if (preview) endPreview(); undoStack.push(snap()); restore(redoStack.pop()); } });
   $('clearBtn').addEventListener('click', () => { if (score.strokes.length) change(() => { score.strokes = []; lost.list = []; }); });
@@ -384,6 +389,9 @@ export function initControls() {
   showGlide();
   $('lookSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.look = v; savePrefs(); applyLook(); drawSizeBar(); requestAnimationFrame(layout); } });
   applyLook();
+  $('bgRow').innerHTML = BGS.map(([v, name, c]) => `<button data-v="${v}" aria-pressed="false"><i style="background:${c}"></i>${name}</button>`).join('');
+  $('bgRow').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.back = v; savePrefs(); applyBack(); syncUI(); } });
+  applyBack();
   $('shapeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.shape = v; savePrefs(); applyView(); } });
   $('visualBtn').addEventListener('click', () => setVisual(true));
   $('left').addEventListener('click', () => { if (isVisual()) setVisual(false); });

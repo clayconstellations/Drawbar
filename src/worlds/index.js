@@ -30,4 +30,11 @@ export const pixelScale = () => world().options && world().options.pixel && scor
 // The colour in hand: the colour picker's where the tab has one (colors), else the material's own
 export const ink = () => world().colors ? ui.tint : PALETTE[ui.color];
 // The same, unless it is too dark to see on the dark panel (knob rings, pressed buttons)
-export const accent = () => { const c = ink(), [r, g, b] = toRgb(c); return r * 0.3 + g * 0.59 + b * 0.11 < 60 ? '#ece8dc' : c; };
+// (v85: on a pale background it is the pale colours that cannot be seen, so there they are darkened)
+export const accent = () => {
+  const c = ink(), [r, g, b] = toRgb(c), l = r * 0.3 + g * 0.59 + b * 0.11;
+  if (document.documentElement.classList.contains('pale')) { const k = l > 105 ? 105 / l : 1; return 'rgb(' + [r, g, b].map(v => Math.round(v * k)).join(', ') + ')'; }
+  return l < 60 ? '#ece8dc' : c;
+};
+// The colour of a knob's ring: its groove is dark on every background, so only a dark colour is swapped
+export const arc = () => { const c = ink(), [r, g, b] = toRgb(c); return r * 0.3 + g * 0.59 + b * 0.11 < 60 ? '#ece8dc' : c; };

@@ -73,7 +73,7 @@ function build(s, sp, k, L) {
   const whole = document.createElement('canvas'); whole.width = w; whole.height = h; whole.getContext('2d').drawImage(sp.c, 0, 0, w, h, 0, 0, w, h);
   return { k, w, h, bb: b, atlas, whole, T, hs: c / k, pieces, seed, turb: 1, ph: [0, 1, 2, 3].map(n => 6.283 * hashFrac(seed, n, 0x63)) };
 }
-const keyOf = (s, k) => k.toFixed(3) + ':' + s.pts.length + ':' + (s.tint || '') + s.color;
+const keyOf = (s, k) => k.toFixed(3) + ':' + s.pts.length + ':' + (s.tint || '') + (s.tint2 || '') + s.color;
 // X is in the drawing's own space. spriteOf(s, k) gives the stroke's picture at k pixels per unit (or null if it is too big).
 // hold: seconds the mark is left as it is before it starts to go (then false is returned and the caller draws it)
 export function drawDissolve(X, s, S, spriteOf, fsNow, hold = 0) {

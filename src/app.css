@@ -17,7 +17,7 @@
 html,body{height:100%; margin:0}
 [hidden]{display:none!important}
 body{
-  background:var(--bg); color:var(--fg); font-family:var(--ui); font-size:14px;
+  background:var(--page, var(--bg)); color:var(--fg); font-family:var(--ui); font-size:14px;
   overflow:hidden; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
   padding-left:max(16px, env(safe-area-inset-left, 0px));
   padding-right:max(16px, env(safe-area-inset-right, 0px));
@@ -460,7 +460,7 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .app.onclips > .left, .app.onclips > .pane, .app.onclips .bar2{display:none}
 .clips{grid-row:2 / -1; grid-column:1 / -1}
 .app.visual > .top, .app.visual > .pane{display:none}
-.app.visual .left{position:fixed; inset:0; z-index:30; background:var(--bg); cursor:pointer}
+.app.visual .left{position:fixed; inset:0; z-index:30; background:var(--page, var(--bg)); cursor:pointer}
 /* Corners of the drawing's square: the pattern knobs and Mirror, in both tabs */
 .corner{position:absolute; width:var(--corner, 48px); height:var(--corner, 48px); border-radius:0; display:grid; place-items:center; z-index:2}
 .corner .kwrap{width:100%; gap:1px}
@@ -637,7 +637,7 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .pickbtn[aria-expanded="true"]{border-color:var(--ink)}
 .pickbtn:disabled{opacity:.45}
 /* Preferences: the whole screen under the top row of buttons (ui.js cuts the row out and sets the top padding) */
-#settings{inset:0; top:0; right:0; width:auto; max-height:none; border:0; border-radius:0; box-shadow:none; background:var(--bg); padding:70px max(16px, calc(50vw - 220px)) 28px}
+#settings{inset:0; top:0; right:0; width:auto; max-height:none; border:0; border-radius:0; box-shadow:none; background:var(--page, var(--bg)); padding:70px max(16px, calc(50vw - 220px)) 28px}
 #settings[hidden]{display:none}
 /* Play pane: the four sound knobs, then what plays and the two levels (the modulation editor is no longer shown) */
 .modedit[hidden]{display:none}
@@ -672,12 +672,12 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 /* Smear / Jitter: both words in a box of one width, so switching moves nothing in the row */
 .optrow .seg.fx button, .seg.fx button{width:60px; padding:0; flex:none}
 /* Colours: one rectangle of every colour in the row itself (colorfield.js) */
-#colors{display:block; position:relative; box-sizing:border-box; width:min(100%, 360px); height:46px; border:0; border-radius:8px; background:none; box-shadow:0 0 0 1px #3a4160; touch-action:none; cursor:crosshair; flex:none}
-#colors canvas{display:block; width:100%; height:100%; border-radius:8px}
-#colors .cfdot{position:absolute; box-sizing:border-box; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.7), 0 1px 4px rgba(0,0,0,.5); pointer-events:none}
+#colors, #colors2{display:block; position:relative; box-sizing:border-box; width:min(100%, 360px); height:46px; border:0; border-radius:8px; background:none; box-shadow:0 0 0 1px #3a4160; touch-action:none; cursor:crosshair; flex:none}
+#colors canvas, #colors2 canvas{display:block; width:100%; height:100%; border-radius:8px}
+.colorfield .cfdot{position:absolute; box-sizing:border-box; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.7), 0 1px 4px rgba(0,0,0,.5); pointer-events:none}
 #colorGroup{min-height:46px}
-.app.wide #colors{width:100%; height:92px}
-@media (max-height:460px){ #colors{height:28px} #colorGroup{min-height:28px} .app.wide #colors{height:40px} }
+.app.wide #colors, .app.wide #colors2{width:100%; height:92px}
+@media (max-height:460px){ #colors, #colors2{height:28px} #colorGroup{min-height:28px} .app.wide #colors, .app.wide #colors2{height:40px} }
 
 /* ===== The soft look (v49, Preferences > Look; from Wonky and Ricochet): one moulded surface. Raised keys and inset
    wells are shaped by a light edge and a dark edge; what is on glows in the colour in hand. Colours, shadows and the
@@ -695,7 +695,7 @@ html.neu .brand{font-weight:800; letter-spacing:-.02em}
 html.neu .kl, html.neu .lab, html.neu .settings h3{font-weight:700}
 html.neu .kn .kv, html.neu .songchip, html.neu .bpm span, html.neu #mapInput, html.neu .settings output{font-weight:800; letter-spacing:.02em}
 /* keys */
-html.neu button{background:var(--bg); border-color:transparent !important; border-radius:12px; box-shadow:var(--up)}
+html.neu button{background:var(--face, var(--bg)); border-color:transparent !important; border-radius:12px; box-shadow:var(--up)}
 html.neu button:active:not(:disabled), html.neu button[aria-pressed="true"], html.neu button[aria-expanded="true"]{box-shadow:var(--dn)}
 html.neu button:disabled{box-shadow:none}
 html.neu .icon.round{border-radius:50%}
@@ -703,17 +703,17 @@ html.neu #clipBtn.saved svg{color:var(--ink); filter:var(--glow)}
 html.neu #playBtn:not(.paused){box-shadow:var(--dn)}
 html.neu #playBtn:not(.paused) svg{color:var(--ink); filter:drop-shadow(0 0 4px var(--ink))}
 html.neu .songchip i{background:var(--lo); box-shadow:1px 0 0 var(--hi)}
-html.neu .bpm{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--up)}
+html.neu .bpm{background:var(--face, var(--bg)); border-color:transparent; border-radius:12px; box-shadow:var(--up)}
 html.neu .bpm.dragging{box-shadow:var(--dn)}
-html.neu #mapInput{background:var(--bg); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
+html.neu #mapInput{background:var(--face, var(--bg)); border-color:transparent; border-radius:12px; box-shadow:var(--dn)}
 /* wells with a raised key for what is chosen */
 /* v60: one rule for everything that can be chosen: a key stands raised; the one chosen is pressed in and lit */
 html.neu button[aria-pressed="true"]{color:var(--fg); text-shadow:0 0 7px var(--ink)}
 html.neu button[aria-pressed="true"] svg{color:var(--ink); filter:var(--glow)}
 html.neu .seg{background:none; border-color:transparent; border-radius:12px; box-shadow:none}
-html.neu .seg button{background:var(--bg); box-shadow:var(--up2); border-radius:9px; color:var(--muted)}
-html.neu .seg button[aria-pressed="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--dn2)}
-html.neu .tool[aria-pressed="true"]{background:var(--bg); color:var(--fg)}
+html.neu .seg button{background:var(--face, var(--bg)); box-shadow:var(--up2); border-radius:9px; color:var(--muted)}
+html.neu .seg button[aria-pressed="true"]{background:var(--face, var(--bg)); color:var(--fg); box-shadow:var(--dn2)}
+html.neu .tool[aria-pressed="true"]{background:var(--face, var(--bg)); color:var(--fg)}
 /* brushes: each a raised key of its own (drawn inside its cell, so nothing changes size); the one in hand is pressed in
    and lit, the others are greyed */
 html.neu #swatches:not(.grid9), html.neu #fxSwatches{background:none; border-color:transparent; border-radius:12px; box-shadow:none}
@@ -727,34 +727,34 @@ html.neu #swatches:not(.grid9) .sw:not([aria-pressed="true"])::after, html.neu #
 html.neu #matGroup.plainkeys .sw:not([aria-pressed="true"])::after{opacity:1; filter:none}
 html.neu #matGroup.solo .sw::before{display:none} html.neu #matGroup.solo .sw::after{opacity:1 !important; filter:none !important}
 html.neu #matGroup.solo #swatches{box-shadow:none} html.neu #matGroup.solo .sw{box-shadow:none}
-html.neu .drawrow .sizedot, html.neu .drawrow .sizedot.dragging{background:var(--bg); border-radius:12px; box-shadow:var(--dn)}
-html.neu #colors{border-radius:12px; box-shadow:1px 1px 1px var(--hi), -1px -1px 1px var(--lo)}
-html.neu #colors canvas{border-radius:12px}
-html.neu #colors::after{content:""; position:absolute; inset:0; border-radius:12px; pointer-events:none; box-shadow:inset 2px 2px 5px rgba(8,10,20,.6), inset -1px -1px 2px rgba(255,255,255,.22)}
+html.neu .drawrow .sizedot, html.neu .drawrow .sizedot.dragging{background:var(--face, var(--bg)); border-radius:12px; box-shadow:var(--dn)}
+html.neu #colors, html.neu #colors2{border-radius:12px; box-shadow:1px 1px 1px var(--hi), -1px -1px 1px var(--lo)}
+html.neu #colors canvas, html.neu #colors2 canvas{border-radius:12px}
+html.neu #colors::after, html.neu #colors2::after{content:""; position:absolute; inset:0; border-radius:12px; pointer-events:none; box-shadow:inset 2px 2px 5px rgba(8,10,20,.6), inset -1px -1px 2px rgba(255,255,255,.22)}
 /* knobs: a groove cut in the surface; the lit part of the line glows */
-html.neu .kn svg > g:not(.ka){fill:#1a1d2f; filter:drop-shadow(.8px .8px .5px var(--hi))}
+html.neu .kn svg > g:not(.ka){fill:var(--groove, #1a1d2f); filter:drop-shadow(.8px .8px .5px var(--hi))}
 html.neu .kn .ka{filter:drop-shadow(0 0 2.5px currentColor)}
 html.neu .kn.modded::after{box-shadow:0 0 6px var(--ink)}
 /* the drawing sits in a round well; the drawing itself is as it was */
-html.neu .stage::before{content:""; position:absolute; inset:-6px; border-radius:50%; background:var(--bg); box-shadow:inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); pointer-events:none}
+html.neu .stage::before{content:""; position:absolute; inset:-6px; border-radius:50%; background:none; box-shadow:inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); pointer-events:none}
 html.neu .app.visual .stage::before{display:none}
 /* lists, sheets, dialogs: a leaf of the same surface, lifted */
-html.neu .menu, html.neu .worlds, html.neu .songsheet, html.neu .dialog, html.neu .recpill{background:var(--bg); border-color:transparent; box-shadow:8px 8px 18px var(--lo), -5px -5px 14px var(--hi)}
+html.neu .menu, html.neu .worlds, html.neu .songsheet, html.neu .dialog, html.neu .recpill{background:var(--face, var(--bg)); border-color:transparent; box-shadow:8px 8px 18px var(--lo), -5px -5px 14px var(--hi)}
 html.neu .menu button, html.neu .worlds button{background:none; box-shadow:none; border-radius:10px}
-html.neu .menu button[aria-selected="true"], html.neu .worlds button[aria-selected="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--dn2); border-radius:10px; text-shadow:0 0 7px var(--ink)}
-html.neu .dialog .go{background:var(--bg); color:var(--fg); text-shadow:0 0 8px var(--ink)}
+html.neu .menu button[aria-selected="true"], html.neu .worlds button[aria-selected="true"]{background:var(--face, var(--bg)); color:var(--fg); box-shadow:var(--dn2); border-radius:10px; text-shadow:0 0 7px var(--ink)}
+html.neu .dialog .go{background:var(--face, var(--bg)); color:var(--fg); text-shadow:0 0 8px var(--ink)}
 html.neu .opts button[aria-pressed="true"]{color:var(--fg); text-shadow:0 0 7px var(--ink)}
-html.neu .switch span{background:var(--bg); box-shadow:var(--dn2)}
-html.neu .switch span::after{background:var(--bg); box-shadow:var(--up2)}
-html.neu .switch input:checked + span{background:var(--bg)}
+html.neu .switch span{background:var(--face, var(--bg)); box-shadow:var(--dn2)}
+html.neu .switch span::after{background:var(--face, var(--bg)); box-shadow:var(--up2)}
+html.neu .switch input:checked + span{background:var(--face, var(--bg))}
 html.neu .switch input:checked + span::after{background:var(--ink); box-shadow:0 0 8px var(--ink)}
 html.neu input[type=range]::-webkit-slider-runnable-track{background:var(--lo); box-shadow:0 1px 0 var(--hi)}
 html.neu input[type=range]::-moz-range-track{background:var(--lo); box-shadow:0 1px 0 var(--hi)}
-html.neu input[type=range]::-webkit-slider-thumb{background:var(--bg); box-shadow:var(--up2)}
-html.neu input[type=range]::-moz-range-thumb{background:var(--bg); box-shadow:var(--up2)}
+html.neu input[type=range]::-webkit-slider-thumb{background:var(--face, var(--bg)); box-shadow:var(--up2)}
+html.neu input[type=range]::-moz-range-thumb{background:var(--face, var(--bg)); box-shadow:var(--up2)}
 /* clips */
 html.neu .clips{padding:8px 8px 14px}
-html.neu .clipcard, html.neu .nowbar{background:var(--bg); border-color:transparent; border-radius:14px; box-shadow:var(--up)}
+html.neu .clipcard, html.neu .nowbar{background:var(--face, var(--bg)); border-color:transparent; border-radius:14px; box-shadow:var(--up)}
 html.neu .clipcard.playing{box-shadow:var(--dn), 0 0 9px -2px var(--ink)}
 html.neu .clipcard img{background:#0a0c13}
 html.neu .cbtns .del.armed{background:var(--warn); color:#1a1020; box-shadow:var(--dn2)}
@@ -773,8 +773,8 @@ html.neu .cbtns .del.armed{background:var(--warn); color:#1a1020; box-shadow:var
 .trkrow .ms button{width:21px; height:22px; padding:0; border-radius:6px; background:var(--raise); border:1px solid var(--line); color:var(--muted); font:inherit; font-size:10px; font-weight:800; line-height:1; cursor:pointer}
 .trkrow .ms button[aria-pressed="true"]{background:var(--fg); color:#161a28; border-color:var(--fg)}
 .app.wide .trkrow{gap:6px 10px}
-html.neu .trkrow .ms button{background:var(--bg); border-color:transparent; box-shadow:var(--up2)}
-html.neu .trkrow .ms button[aria-pressed="true"]{background:var(--bg); color:var(--fg); box-shadow:var(--dn2); text-shadow:0 0 7px var(--ink)}
+html.neu .trkrow .ms button{background:var(--face, var(--bg)); border-color:transparent; box-shadow:var(--up2)}
+html.neu .trkrow .ms button[aria-pressed="true"]{background:var(--face, var(--bg)); color:var(--fg); box-shadow:var(--dn2); text-shadow:0 0 7px var(--ink)}
 .mapstep{display:flex; align-items:center; gap:6px}
 .mapstep button, .mappad button{background:var(--raise); border:1px solid var(--line); border-radius:8px; color:var(--fg); font:inherit; font-weight:700; cursor:pointer}
 .mapstep button{width:34px; height:36px; font-size:18px; line-height:1}
@@ -784,8 +784,8 @@ html.neu .trkrow .ms button[aria-pressed="true"]{background:var(--bg); color:var
 .mapstep button:active, .mappad button:active{background:var(--line)}
 .sizedot.off{opacity:.28; cursor:default}
 .sizek:has(.sizedot.off) .kl{opacity:.4}
-html.neu .mapstep button, html.neu .mappad button{background:var(--bg); border-color:transparent; border-radius:10px; box-shadow:var(--up2)}
-html.neu .mapstep button:active, html.neu .mappad button:active{background:var(--bg); box-shadow:var(--dn2)}
+html.neu .mapstep button, html.neu .mappad button{background:var(--face, var(--bg)); border-color:transparent; border-radius:10px; box-shadow:var(--up2)}
+html.neu .mapstep button:active, html.neu .mappad button:active{background:var(--face, var(--bg)); box-shadow:var(--dn2)}
 
 /* v63. The two brush rows are one box. Outside Glitch they have room to spare, so the style's own controls are larger:
    the brushes sit over both rows, and Paste shows a thin tube lying over three larger knobs. The rows keep their
@@ -805,3 +805,43 @@ html.neu .mapstep button:active, html.neu .mappad button:active{background:var(-
 .app.wide .brushbox.tube #optGroup .kn{width:52px; height:52px} .app.wide .brushbox.tube .tubek{gap:18px}
 @media (max-height:700px){ .app:not(.wide) .brushbox.tube #optGroup .kn{width:38px; height:38px} }
 @media (max-height:460px){ .app.wide .brushbox.roomy #swatches:not(.grid9){--cell:40px; max-width:none; flex-wrap:nowrap} .app.wide .brushbox.tube #optGroup .kn{width:34px; height:34px} }
+
+/* v85. Two half-width colour pickers for Paint's Two-color brush */
+#colors2[hidden]{display:none}
+#colorGroup.two #colors, #colorGroup.two #colors2{width:calc(min(100%, 360px) / 2 - 4px)}
+.app.wide #colorGroup.two #colors, .app.wide #colorGroup.two #colors2{width:calc(50% - 4px)}
+/* Brushes outside Glitch: all in colour, as they will draw. The one in hand is pressed in and larger: the key fills its
+   cell and so does its picture (the others are drawn smaller inside cells of the same size, so nothing moves) */
+.brushbox.roomy #swatches:not(.grid9) .sw::after{inset:21%; opacity:1; filter:none; transition:inset .12s ease-out}
+.brushbox.roomy #swatches:not(.grid9) .sw[aria-pressed="true"]::after{inset:8%}
+html.neu .brushbox.roomy #swatches:not(.grid9) .sw:not([aria-pressed="true"])::after{opacity:1; filter:none}
+html.neu .brushbox.roomy #swatches:not(.grid9) .sw::before{inset:10%; transition:inset .12s ease-out}
+html.neu .brushbox.roomy #swatches:not(.grid9) .sw[aria-pressed="true"]::before{inset:1px; box-shadow:var(--dn)}
+html:not(.neu) .brushbox.roomy #swatches:not(.grid9) .sw[aria-pressed="true"]{background:var(--raise); box-shadow:inset 0 0 0 2px var(--ink)}
+/* Paint's swatches are drawn strokes, not discs */
+#swatches:not(.grid9) .sw.strokesw::after{border-radius:0}
+/* Draw and Play are pictures */
+.tabseg button{width:64px; display:grid; place-items:center} .tabseg svg{width:21px; height:21px}
+/* The background picker (Preferences) */
+.bgrow{display:grid; grid-template-columns:repeat(3, 1fr); gap:9px}
+.bgrow button{display:flex; align-items:center; gap:8px; min-height:42px; padding:0 9px; font-size:13px; text-align:left}
+.bgrow i{width:22px; height:22px; border-radius:50%; flex:none; box-shadow:0 0 0 1px rgba(128,132,150,.6)}
+html:not(.neu) .bgrow button[aria-pressed="true"]{border-color:var(--fg)}
+
+/* ===== Backgrounds (v85, Preferences > Background; applyBack in ui.js). Each gives the colour of the page and controls,
+   the light and dark edges the soft look is moulded with (--hi, --lo), and the text. Both looks use them. 'soft' is each
+   look's own. The pale ones turn the text dark; what shows the colour in hand (size control, knob grooves) stays dark, as
+   the canvas is. No sizes here. ===== */
+html[data-back="black"], html.neu[data-back="black"]{--bg:#0b0b0c; --panel:#121214; --raise:#17171a; --fg:#ececee; --muted:#8b8c94; --hi:#212125; --lo:#000; --shadow:rgba(0,0,0,.8); --groove:#1d1d21}
+html[data-back="indigo"], html.neu[data-back="indigo"]{--bg:#2c2a6b; --panel:#2c2a6b; --raise:#322f78; --fg:#eeedff; --muted:#a5a2dc; --hi:#3e3b90; --lo:#191742; --shadow:rgba(12,10,40,.7); --groove:#1c1a4a}
+html[data-back="eggshell"], html.neu[data-back="eggshell"]{--bg:#efe8d8; --panel:#efe8d8; --raise:#f5efe2; --fg:#2e2a22; --muted:#766e5e; --hi:#fffdf6; --lo:#c9c0ab; --shadow:rgba(90,80,55,.4)}
+html[data-back="pink"], html.neu[data-back="pink"]{--bg:#f3bfd0; --panel:#f3bfd0; --raise:#f7cbd9; --fg:#3f1a29; --muted:#8a4a62; --hi:#ffdce7; --lo:#cf94a8; --shadow:rgba(110,40,70,.4)}
+html[data-back="chrome"], html.neu[data-back="chrome"]{--bg:#c9ced6; --panel:#d3d7de; --raise:#dde0e6; --fg:#1f232b; --muted:#565d6b; --hi:#f7f9fb; --lo:#8f97a4; --shadow:rgba(40,48,62,.45);
+  --page:linear-gradient(168deg, #eef0f3 0%, #c3c8d1 26%, #aeb5c0 44%, #dfe2e8 52%, #c6cbd4 74%, #9fa7b3 100%) fixed; --face:linear-gradient(165deg, #f2f4f7, #ccd1d9 46%, #b7bdc8 54%, #d6dae1)}
+html.pale{color-scheme:light; --line:rgba(40,40,55,.22); --groove:#4b4f62; --warn:#b3261e; --glow:none}
+html.neu.pale{--line:transparent; --glow:none}
+html.pale .drawrow .sizedot, html.pale .drawrow .sizedot.dragging{background:#1a1d2b}
+html.pale:not(.neu) .kn svg > g:not(.ka){fill:var(--groove)}
+html.neu.pale button[aria-pressed="true"], html.neu.pale .worlds button[aria-selected="true"], html.neu.pale .menu button[aria-selected="true"], html.neu.pale .trkrow .ms button[aria-pressed="true"], html.neu.pale .opts button[aria-pressed="true"], html.neu.pale .dialog .go{color:var(--ink); text-shadow:none}
+html.pale .kn .ka{filter:drop-shadow(0 0 .7px rgba(20,20,30,.85))}
+html.pale #swatches .sw::after, html.neu.pale .brushbox.roomy #swatches:not(.grid9) .sw:not([aria-pressed="true"])::after{filter:drop-shadow(0 0 1px rgba(20,20,30,.75))}

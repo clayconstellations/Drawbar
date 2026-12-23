@@ -731,7 +731,7 @@ function gen(n) {
   const sw = t => { if (out.swell) out.swell = { ...out.swell, lvl: out.swell.lvl * t }; if (out.swells) out.swells = out.swells.map(w => ({ ...w, lvl: w.lvl * t })); };
   if (n === 933) { sw(0.71); sn({ tone: 0.35, semi: 7, toneDec: 0.035, nDec: 0.05, nFreq: 7000, nQ: 0.8, lp: 12000, snap: 0.9, rim: 0.05, beef: 0, dust: 0.05 }); out.dr = { ...out.dr, busLP: 12000 }; dl(1, 1.85, 1, 1); out.gk = 5; gk(0.5); }   // (levels here and below by measurement)
   // 342: swells of three kinds; its electric piano always goes through the stutter (nothing else does) with wow and flutter
-  if (n === 342) { out.swells = [SW('rev', { lvl: 0.75 }), SW('synth', { lvl: 0.75, notes: 2, bend: 12 }), SW('dly', { lvl: 0.75 })]; out.swell = { ...out.swells[0], every: 2, count: 2 }; out.swAny = true; vm('piano', { wob: 0.75 }); out.vibe = { ...out.vibe, targets: ['piano'], glitch: { always: true, p: 1, slice: 0.25, len: 1 } }; }
+  if (n === 342) { out.swells = [SW('rev', { lvl: 0.75 }), SW('synth', { lvl: 0.75, notes: 2, bend: 12 }), SW('dly', { lvl: 0.75 })]; out.swell = { ...out.swells[0], every: 2, count: 2 }; vm('piano', { wob: 0.75 }); out.vibe = { ...out.vibe, targets: ['piano'], glitch: { always: true, p: 1, slice: 0.25, len: 1 } }; }
   if (n === 449) { out.bass = subB({ reg: true }); out.mute = ['pad']; sn({ nFreq: 1500, nQ: 0.7, lp: 2600, rim: 0.2, beef: 0.8, tone: 0.45 }); dl(1, 0.52, 1, 1); }
   if (n === 247 || n === 793) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }
   if ([709, 74, 977, 881].includes(n)) sw(0.5);
@@ -752,6 +752,15 @@ function gen(n) {
       hat: { metal: 0.45, freq: 9000 + 1500 * u(5), q: 0.9, dec: 0.032, open: 0.15, openProb: 0 } };
     dl(1, { 9: 0.7, 63: 0.4, 977: 1.85, 507: 1.7 }[n], 2, 1.4);
   }
+  // ----- v85 (map numbers are the ones shown; levels by measurement)
+  if (n === 449) { sn({ claps: 1, nFreq: 1900, nQ: 0.6, nDec: 0.17, tone: 0.5, toneDec: 0.13, snap: 0.6, lp: 5200, rim: 0, beef: 1, dust: 0.1 }); dl(1, 7, 1, 1); }   // a thick snare in place of the clap
+  if (n === 177) micro2();
+  if (n === 816 || n === 527) { sn({ nDec: 0.085, toneDec: 0.045, nFreq: 4600, nQ: 0.8, lp: 9500, snap: 0.95, rim: 0.1, beef: 0.25, dust: 0.1 }); out.dr = { ...out.dr, busLP: Math.max(out.dr.busLP, 7500) }; dl(1, n === 816 ? 1.3 : 3.5, 1, 1); }
+  if (n === 74) out.dr = { ...out.dr, drive: 0.25, kick: { ...out.dr.kick, mul: 2, sweep: 0.045, drive: 0.03, dec: 0.45 } }, dl(1.4, 1, 1, 1);   // little drive, little pitch drop
+  if (n === 259) bs(1.26);   // acid 2 dB up
+  if (n === 25) { dl(1.78, 1.78, 1.78, 1.78); tn(1.78); }
+  if (n === 25 || n === 91) { sn({ rimSn: true }); out.dr = { ...out.dr, busLP: Math.max(out.dr.busLP, 6000) }; dl(1, n === 25 ? 2.1 : 5.9, 1, 1); out.gk = n === 25 ? 4 : 0; }
+  if (n === 97) { sw(2); out.swell = { ...out.swell, every: 2, long: 0.6 }; }   // its swells came once in eight bars, some a sixteenth long, 8 dB under the music
   // every snare roll is an even one (583's, v81), and none has a fill on top of it. How often a roll comes is as it was
   if (out.dx.roll && !out.dx.sync) out.dx = { ...out.dx, even: true };
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
