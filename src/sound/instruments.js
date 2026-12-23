@@ -431,7 +431,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
     const lp = filt('lowpass', 9500, 0.6), ws = actx.createWaveShaper(); ws.curve = driveCurve(0.3); ws.connect(lp).connect(out);
     tone(340, 186, 0.012, 0.075, v * 0.62, 'triangle', ws); tone(470, 331, 0.008, 0.04, v * 0.3, 'sine', ws);
     nz(0.115 * dc, v * 0.8, 'highpass', 1500, 0.7, 0.0008, t, ws); nz(0.05 * dc, v * 0.45, 'bandpass', 4300, 0.9, 0.0008, t, ws);
-  } else if (piece === 1 && D.snare.flam && !world().legacy) {
+  } else if (piece === 1 && D.snare.flam && !(GH && MAP.ukg) && !world().legacy) {
     // v73 (snare.flam): claps with a flam, after the Roland boxes. Bursts of band-passed noise, the last one the tail;
     // the spacing breathes a little from hit to hit (seeded by where the hit falls)
     const P = { 808: { f: 1100, q: 1.7, gaps: [0, 0.011, 0.022, 0.033], b: 0.009, tail: 0.17, lp: 5000, top: 0 }, 909: { f: 1750, q: 1.1, gaps: [0, 0.009, 0.018, 0.028], b: 0.007, tail: 0.1, lp: 8500, top: 0.35 },
@@ -483,7 +483,11 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
     if (H.metal > 0.2 || kit === 'electro') metal(dec, v * hLev * Math.max(H.metal, 0.4), H.freq, dest);   // v42: hats were 0.2 and sat far under the kick and snare
     if (H.metal < 0.8) nz(dec, v * (open ? 0.24 : 0.32) * (kit === 'hand' && !world().legacy ? 0.75 : 1) * (1 - H.metal * 0.6), 'bandpass', H.freq, H.q, 0.001, t, dest);
   } else {
-    if (kit === 'acoustic') tone(fifth * 1.35, fifth, 0.1, 0.35, v * 0.6);
+    if (kit === 'acoustic' && D.perc !== 'skip') tone(fifth * 1.35, fifth, 0.1, 0.35, v * 0.6);
+    else if (D.perc === 'skip' && !LEG) {   // v84 (MAP.ukg): a rim, a woodblock and a shaker taking turns, by where the hit falls
+      const kd = Math.floor(hashFrac(MAP.n, ix, 0x5e76) * 3), bp = filt('bandpass', kd ? 1150 : 1900, 5);
+      if (kd === 2) nz(0.045, v * 0.3, 'bandpass', 7000, 1.4, 0.008); else { bp.connect(out); tone(kd ? 640 : 830, kd ? 610 : 830, 0.004, kd ? 0.045 : 0.03, v * 0.5, 'square', bp); }
+    }
     else if (D.perc === 'tom6' && !world().legacy) tone(fifth * 1.7, fifth * 1.05, 0.05, 0.16, v * 0.5);   // v72 (map 206): a short 606-like tom
     else if (kit === 'electro') { const cb = pcHz(rt + 7, 500), bp = filt('bandpass', cb * 1.25, 1.5); bp.connect(env(t, 0.001, v * 0.15, 0.14)).connect(out); /* v42: the cowbell was 0.3, too loud (map 971) */ for (const fr of [cb, cb * 1.5]) { const o = osc('square', fr); o.connect(bp); src.push(o); } end = t + 0.25; }
     else if (D.perc === 'shaker') nz(0.07, v * 0.13, 'bandpass', 6500, 1.6, 0.015);   // v51: the shaker was 0.2 (map 378)
@@ -536,6 +540,16 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.003); g.gain.setTargetAtTime(0, t + 0.003, d);
     lp.frequency.setValueAtTime(Math.min(hz * 10, 1500), t); lp.frequency.setTargetAtTime(hz * 1.5, t + 0.004, 0.065);
     for (const [ty, amp, dest] of [['sawtooth', 0.5, lp], ['square', 0.22, lp], ['sine', 0.9, g]]) { const o = osc(ty, hz); o.connect(gain(amp)).connect(dest); src.push(o); }
+    lp.connect(g).connect(out);
+  } else if (B.kind === 'sub' && B.reg && !world().legacy) {
+    // v84 (map 449, bass.reg): a deep reggae bass: a round finger-played note, all low end: a sine and a triangle, a little
+    // of the octave above so small speakers show it, a dark low-pass that shuts softly, a thud of the finger on the front
+    while (hz < 32) hz *= 2;
+    const g = gain(0), lp = filt('lowpass', 300, 0.8), peak = vel * 0.3;
+    end = t + dur + 0.35;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.009); g.gain.setTargetAtTime(peak * 0.6, t + 0.01, 0.28); g.gain.setTargetAtTime(0, t + dur, 0.05);
+    lp.frequency.setValueAtTime(Math.min(hz * 8, 620), t); lp.frequency.setTargetAtTime(Math.max(hz * 3, 170), t + 0.01, 0.09);
+    for (const [ty, mul, amp] of [['sine', 1, 0.75], ['triangle', 1, 0.5], ['triangle', 2, 0.22]]) { const o = osc(ty, hz * mul); o.connect(gain(amp)).connect(lp); src.push(o); }
     lp.connect(g).connect(out);
   } else if (B.kind === 'sub' && B.analog && !world().legacy) {
     // v76 (map 041, bass.analog): a deep analog bass: two saws a little apart and a square an octave down through a

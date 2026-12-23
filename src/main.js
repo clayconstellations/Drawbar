@@ -11,12 +11,10 @@ import { layout } from './core/layout.js';
 import { initMod } from './core/modui.js';
 import { playing, lastEnd, setLastEnd, sessionNow } from './core/transport.js';
 import { rearrange } from './sound/arranger.js';
-import { applySettings, dyeStep, switchWorld } from './core/settings.js';
+import { applySettings, dyeStep, pickHand, switchWorld } from './core/settings.js';
 import { tempoPool } from './sound/maps.js';
-import { prefs, savePrefs, snap, ui } from './core/state.js';
+import { prefs, savePrefs, snap } from './core/state.js';
 import { TABS, world } from './worlds/index.js';
-import { MATS } from './styles/index.js';
-import { pickAt } from './core/colorfield.js';
 import { schedule } from './sound/scheduler.js';
 import { frame } from './render/compose.js';
 
@@ -39,10 +37,8 @@ rearrange();
 if (!prefs.paint27) { prefs.paint27 = true; prefs.world = 'paint'; savePrefs(); }
 // v64: every visit opens in a style, with a brush and a colour, picked by chance (the dice's kind of randomness).
 // Never an effect brush: those only do something once there is a picture under them.
+pickHand(world());   // the style the page starts from; switchWorld does the same for every other style on its first visit
 switchWorld(TABS[Math.floor(Math.random() * TABS.length)].id);
-{ const w = world(), ok = w.matIdx.filter(i => !MATS[i].under);
-  if (ok.length) ui.color = ok[Math.floor(Math.random() * ok.length)];
-  if (w.colors) ui.tint = pickAt(Math.random(), 0.3 + 0.3 * Math.random()); }
 // A different map every visit (the dice's kind of randomness: it only picks which map)
 { const map = Math.floor(Math.random() * 1000), tp = tempoPool(map); applySettings({ ...snap().set, map, tempo: tp[Math.floor(Math.random() * tp.length)] }); }   // v52: and a tempo, 62 to 149 as the dice give
 applyView();

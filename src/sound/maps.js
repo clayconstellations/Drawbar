@@ -13,6 +13,15 @@ export const BREAKS = [
   { k: [0, 2, 10, 16, 19, 26], s: [4, 12, 20, 28], g: [6, 9, 15, 22, 25] },
   { k: [0, 6, 10, 16, 22, 27], s: [4, 12, 20, 30], g: [9, 15, 25] },
 ];
+// v84 (MAP.ukg): two-step garage beats: kick, main snare, ghosts and skipping percussion over two bars. The third beat never has a kick
+export const GARAGE = [
+  { k: [0, 10, 16, 23, 26], s: [4, 12, 20, 28], g: [7, 15, 25], p: [3, 9, 14, 19, 30] },
+  { k: [0, 7, 10, 16, 26], s: [4, 12, 20, 28], g: [9, 18, 31], p: [2, 11, 15, 21, 27] },
+  { k: [0, 10, 16, 19, 26, 30], s: [4, 12, 20, 28], g: [7, 14, 23], p: [6, 9, 17, 25] },
+  { k: [0, 3, 10, 16, 26], s: [4, 12, 20, 28], g: [7, 15, 22, 31], p: [5, 13, 19, 29] },
+  { k: [0, 10, 14, 16, 22, 26], s: [4, 12, 20, 28], g: [9, 25, 31], p: [3, 7, 11, 19, 27] },
+  { k: [0, 11, 16, 23, 26], s: [4, 12, 20, 28], g: [6, 15, 30], p: [2, 9, 18, 21] },
+];
 function gen(n) {
   const r = mulberry32(hash32(n, 0x9e37)), R = (a, b) => a + r() * (b - a);
   const pick = a => a[Math.floor(r() * a.length)];
@@ -43,7 +52,7 @@ function gen(n) {
   for (const f of FAMS2) tone[f] = { m: xpick(['env', 'lp', 'shelf']), e: X(0.5, 2.3), floor: X(0.06, 0.3), hz: X(1500, 5000), q: X(0.5, 1.3), tc: X(0.04, 0.35) };
   const hatBusy = x() < 0.35, ratchet = x() < 0.35, sync = x() < 0.3, roll = x() < 0.13;
   const dx = {
-    hatK: hatBusy ? xpick([8, 8, 10, 12, 16]) : 0, ratchet: hatBusy && ratchet ? xpick([2, 2, 2]) : 0, ratchetP: X(0.15, 0.35),
+    hatK: hatBusy ? xpick([8, 8, 10, 12, 16]) : 0, ratchet: hatBusy && ratchet ? xpick([2, 2, 3]) : 0, ratchetP: X(0.15, 0.35),
     kick316: sync ? xpick(K316) : null, snare316: sync ? xpick(S316) : null,
     roll: roll ? xpick([4, 6, 8, 8]) : 0, rollEvery: xpick([1, 2, 2]),
   };
@@ -439,7 +448,7 @@ function gen(n) {
   if ([443, 828, 587, 236, 237].includes(n)) out.hx = { ...out.hx, six: true, dcMod: true };
   if ([443, 828, 587].includes(n)) dl(1, 1, 1.41, 1);
   // Micro kits (931, 725, 483): hats always have some chance of ratchets (a hit split into two or three)
-  if (out.dr.micro) out.dx = { ...out.dx, hatK: out.dx.hatK || 8, ratchet: out.dx.ratchet || 2, ratchetP: Math.max(out.dx.ratchetP, 0.16) };
+  if (out.dr.micro) out.dx = { ...out.dx, hatK: out.dx.hatK || 8, ratchet: out.dx.ratchet || 2 + hash32(n, 0x5e5b) % 2, ratchetP: Math.max(out.dx.ratchetP, 0.16) };
   if (n === 931) dl(1, 1.41, 1.41, 1.41);   // its kit, all but the kick, another 3 dB up
   // 725: the soft-attack bell (its FM voice) goes through more of the vibe chain (phaser, a lossy stage) and is stuttered
   if (n === 725) out.vibe = { ...out.vibe, targets: ['fm'], phaser: Math.max(out.vibe.phaser, 0.6), lossy: 0.4, glitch: { p: 0.24, slice: 0.25, len: 1 } };
@@ -718,6 +727,31 @@ function gen(n) {
   if (n === 646) { dl(1, 1.41, 1.41, 1); gk(0.71); }
   if (n === 880) { vm('glass', { lvl: vl('glass') * 0.56 }); out.dlyAmt = 0.6; dl(1.41, 1.95, 1.41, 1.41); gk(0.6); sn({ nDec: 0.09, toneDec: 0.05, nFreq: 4400, nQ: 0.8, snap: 0.95, rim: 0.2, beef: 0.25, lp: 9000 }); }
   if (n === 286) { dl(1, 0.71, 1, 1); sn({ rim: 0.2, nQ: 0.6, tone: 0.25 }); }   // its ring was the rim tone in a narrow band
+  // ----- v84 (map numbers are the ones shown)
+  const sw = t => { if (out.swell) out.swell = { ...out.swell, lvl: out.swell.lvl * t }; if (out.swells) out.swells = out.swells.map(w => ({ ...w, lvl: w.lvl * t })); };
+  if (n === 933) { sw(0.71); sn({ tone: 0.35, semi: 7, toneDec: 0.035, nDec: 0.05, nFreq: 7000, nQ: 0.8, lp: 12000, snap: 0.9, rim: 0.05, beef: 0, dust: 0.05 }); out.dr = { ...out.dr, busLP: 12000 }; dl(1, 1.85, 1, 1); out.gk = 5; gk(0.5); }   // (levels here and below by measurement)
+  // 342: swells of three kinds; its electric piano always goes through the stutter (nothing else does) with wow and flutter
+  if (n === 342) { out.swells = [SW('rev', { lvl: 0.75 }), SW('synth', { lvl: 0.75, notes: 2, bend: 12 }), SW('dly', { lvl: 0.75 })]; out.swell = { ...out.swells[0], every: 2, count: 2 }; out.swAny = true; vm('piano', { wob: 0.75 }); out.vibe = { ...out.vibe, targets: ['piano'], glitch: { always: true, p: 1, slice: 0.25, len: 1 } }; }
+  if (n === 449) { out.bass = subB({ reg: true }); out.mute = ['pad']; sn({ nFreq: 1500, nQ: 0.7, lp: 2600, rim: 0.2, beef: 0.8, tone: 0.45 }); dl(1, 0.52, 1, 1); }
+  if (n === 247 || n === 793) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }
+  if ([709, 74, 977, 881].includes(n)) sw(0.5);
+  if (n === 816 || n === 527) tones(0.71);
+  if (n === 266) { sn({ rimSn: true }); out.dr = { ...out.dr, busLP: Math.max(out.dr.busLP, 4500) }; dl(1, 7, 1, 1); }
+  if (n === 74) dl(0.71, 1, 1, 1);
+  if (n === 259) bs(1.41);
+  // 009, 977, 507, 063: UK garage. Two-step beats (GARAGE, buildDrums), heavily swung; a short round kick, a crisp snare
+  // or clap on 2 and 4, rim-tap ghosts, bright shuffled hats, rims and shakers skipping round them
+  if ([9, 977, 507, 63].includes(n)) {
+    const clap = n === 9 || n === 63, u = i => (hash32(n, 0x5e75, i) & 255) / 255;
+    out.ukg = true; out.kit = 'electro'; out.swing = 0.62; out.tre = 0; out.form = null; out.hx = null; out.gk = 1;
+    out.snare = { g316: 0, gp: 0.8, adj: 0, brk: GARAGE[0], bi: 0 }; out.dx = { ...out.dx, hatK: 0, ratchet: 0, kick316: null, snare316: null, roll: 0 };
+    out.dr = { ...out.dr, busLP: 13000, drive: 0.1, perc: 'skip',
+      kick: { mul: 3 + u(1), sweep: 0.032, dec: 0.2 + 0.08 * u(2), click: 0.35, drive: 0.12, tri: false },
+      snare: { tone: 0.4, toneDec: 0.05, nDec: 0.09 + 0.03 * u(3), nFreq: 3200 + 1400 * u(4), nQ: 0.7, snap: 0.9, claps: 1, rim: 0.15, dust: 0.05, beef: 0.3, lp: 10000,
+        ...(clap ? { flam: '909', fl: { tight: 0.85, lvl: 0.8, under: { lvl: 0.8, tone: 0.4, beef: 0.3, nFreq: 3600, nDec: 0.08, lp: 9000 } } } : {}) },
+      hat: { metal: 0.45, freq: 9000 + 1500 * u(5), q: 0.9, dec: 0.032, open: 0.15, openProb: 0 } };
+    dl(1, { 9: 0.7, 63: 0.4, 977: 1.85, 507: 1.7 }[n], 2, 1.4);
+  }
   // every snare roll is an even one (583's, v81), and none has a fill on top of it. How often a roll comes is as it was
   if (out.dx.roll && !out.dx.sync) out.dx = { ...out.dx, even: true };
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its

@@ -21,6 +21,7 @@ import { canDissolve, disGone, dropDissolve } from '../render/dissolve.js';
 import { TOOL } from './tools.js';
 import { WORLD, world } from '../worlds/index.js';
 import { layout } from './layout.js';
+import { pickAt } from './colorfield.js';
 
 // The hidden-stroke test starts on the next frame and runs a few ms per frame (lazy: a moment later, used while erasing)
 export function rebuild(tc, lazy) { if (fb.width > 8) { ensureCanvases(); if (syncDraw) refreshHidden(); else checkHiddenSoon(lazy ? 250 : 0); } rearrange(); markGroupsDirty(); applyAudio(tc); }
@@ -137,6 +138,13 @@ export function setTempo(v, silent) {
 // Tabs: each world keeps its own drawing, sound knobs, undo history, tool and material while you are away from it.
 // A world you have not visited yet starts empty, from its own pattern settings, keeping the current map, key, tempo and timing.
 const worldStash = {};
+// v84: a brush and a colour picked by chance, for the first visit to each style since the app was opened (the dice's
+// kind of randomness). Never an effect brush: those only do something once there is a picture under them.
+export function pickHand(w) {
+  const ok = w.matIdx.filter(i => !MATS[i].under);
+  if (ok.length) ui.color = ok[Math.floor(Math.random() * ok.length)];
+  if (w.colors) ui.tint = pickAt(Math.random(), 0.3 + 0.3 * Math.random());
+}
 export function switchWorld(id) {
   if (id === score.world || !WORLD[id] || anim) return;
   if (preview) endPreview();
@@ -152,6 +160,7 @@ export function switchWorld(id) {
   } else {
     const { tool, color, ...set } = w.start;
     ui.tool = tool; ui.color = matIndex(color); if (w.colors) ui.tint = w.colors[0];   // each style keeps its own colour in hand
+    if (!w.legacy && !w.cut) pickHand(w);
     restore({ set: { ...snap().set, ...set, world: id }, strokes: [] });
   }
   prefs.world = id; savePrefs();
