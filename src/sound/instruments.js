@@ -2,7 +2,7 @@
 import { TAU, clamp, hashFrac, mod, mtof } from '../core/math.js';
 import { actx, adsr, driveCurve, env, filt, gain, noiseSrc, osc, panner, swellBus, thinIn, thinLate } from './graph.js';
 import { MAP, SND } from './maps.js';
-import { live } from '../core/state.js';
+import { live, score } from '../core/state.js';
 import { N } from './nodes.js';
 import { clapOld, clapUp, ghostUp, pieceTrim } from './trim.js';
 import { world } from '../worlds/index.js';
@@ -267,12 +267,13 @@ const GHOST = [
 ];
 export const GHOSTS = GHOST.length;
 export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
-  const tn = tw ? (piece === 1 && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, GH = tw && tw.g ? { ...GHOST[tw.g.kind], u: tw.g.u } : null, dc = tw ? tw.dc * (GH ? tw.g.len : 1) : 1;   // v43: tuning and length for this section (v78: settled as the section begins, drumTone in scheduler.js)
+  const tn = tw ? (piece === 1 && !world().legacy ? 1 : piece === 1 && MAP.tnMax ? Math.min(tw.tn, MAP.tnMax) : tw.tn) : 1, GH = tw && tw.g ? { ...GHOST[tw.g.kind], u: tw.g.u } : null, rl = tw && tw.rl, dc = rl ? Math.min(tw.dc, 60 / score.tempo / 8 * 0.9 / Math.max(MAP.dr.snare.nDec * (1 + 0.5 * MAP.dr.snare.beef), MAP.dr.snare.toneDec * (1 + MAP.dr.snare.beef))) : tw ? tw.dc * (GH ? tw.g.len : 1) : 1;   // v81, rl (an even roll): the hit is played at the roll's full strength, short enough to end before the next one, and only its level is set, after everything that would colour it
+  if (rl) v /= rl;   // v43: tuning and length for this section (v78: settled as the section begins, drumTone in scheduler.js)
   const now = actx.currentTime;
   drumEnds = drumEnds.filter(e => e > now);
   if (drumEnds.length > 40) return;
   const LEG = world().legacy, K2 = k2 != null && !LEG ? MAP.kit2 : null;   // v74: a hit of the map's second kit (k2: which of its lines)
-  const D = K2 && K2.kind === 'micro' ? { ...MAP.dr, micro: K2.micro } : (tw && tw.dr) || MAP.dr, kit = MAP.kit, DM = LEG ? null : MAP.dmix, out = gain(K2 ? K2.lvl || 1 : (((D.micro || D.r505) && !LEG) ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, LEG)) * (DM && DM.lvl ? DM.lvl[piece] : 1) * (GH ? ghostUp(MAP.dn ?? MAP.n, tw.g.kind) : 1));   // (the trims were measured for the kit a micro map had before)
+  const D = K2 && K2.kind === 'micro' ? { ...MAP.dr, micro: K2.micro } : (tw && tw.dr) || MAP.dr, kit = MAP.kit, DM = LEG ? null : MAP.dmix, out = gain(K2 ? K2.lvl || 1 : (((D.micro || D.r505) && !LEG) ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, LEG)) * (DM && DM.lvl ? DM.lvl[piece] : 1) * (GH ? ghostUp(MAP.dn ?? MAP.n, tw.g.kind) * (MAP.gkLvl || 1) : 1) * (rl || 1));   // (the trims were measured for the kit a micro map had before)
   const oz = GH && GH.f ? out.connect(filt(...GH.f(GH.u))) : out;
   if (DM && DM.sat && DM.sat[piece]) { const ws = softClip(DM.sat[piece][0]); oz.connect(ws).connect(gain(DM.sat[piece][1])).connect(N.fam.drums.inp); }   // v77 (747): saturation on one drum alone [amount, make-up]
   else if (DM && DM.lp && DM.lp[piece]) dzTo(oz.connect(filt('lowpass', DM.lp[piece], 0.6)), N.fam.drums.inp); else dzTo(oz, N.fam.drums.inp);   // v55, MAP.dmix: one map's own top and level per drum
@@ -302,7 +303,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
   const sc = MAP.scale, L = sc.length, rt = MAP.root;
   const pcHz = (pc, lo) => { let f = mtof(12 + mod(pc, 12)); while (f < lo) f *= 2; return f; };
   const kick = pcHz(rt, 40), fifth = pcHz(rt + sc[Math.min(4, L - 1)], 100), third = pcHz(rt + sc[2 % L], 380);
-  const K = { ...D.kick, dec: D.kick.dec * dc }, S0 = GH ? GH.set(D.snare, GH.u) : D.snare, Sn = { ...S0, nDec: S0.nDec * dc, toneDec: S0.toneDec * dc, nFreq: S0.nFreq * tn }, H = { ...D.hat, freq: D.hat.freq * tn, dec: D.hat.dec * dc, open: D.hat.open * dc, metal: clamp(D.hat.metal + ((tw && tw.mt) || 0), 0, 1) };
+  const K = { ...D.kick, dec: D.kick.dec * dc }, S0 = GH ? { ...GH.set(D.snare, GH.u), ...MAP.gkSet } : D.snare, Sn = { ...S0, nDec: S0.nDec * dc, toneDec: S0.toneDec * dc, nFreq: S0.nFreq * tn }, H = { ...D.hat, freq: D.hat.freq * tn, dec: D.hat.dec * dc, open: D.hat.open * dc, metal: clamp(D.hat.metal + ((tw && tw.mt) || 0), 0, 1) };
   // metal hats at a low pitch let far more through, and open ones ring long: both are turned down (map 577)
   const hLev = 0.32 * clamp(Math.pow(H.freq / 9000, 0.9), 0.5, 1) * (open ? 0.75 : 1) * (kit === 'hand' && !world().legacy ? 0.75 : 1) * (H.metal > 0.7 && !world().legacy ? 0.7 : 1);   /* v53 (map 348): very metallic hats 3 dB down */   // v51: the hand kit's hats 2.5 dB down (map 378; the kit is trimmed up as a whole)
   if (K2 && K2.kind === 'aux') {
@@ -449,7 +450,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
     nz(Sn.nDec * (1 + 0.5 * Sn.beef), nAmt * nUp, 'bandpass', Sn.nFreq, Sn.nQ, Sn.att || 0.001, t + (nClaps - 1) * gapT, dest);
     if (Sn.snap > 0.1) nz(0.005 + 0.008 * Sn.snap, v * 0.3 * Sn.snap, 'highpass', 4000, 0.7, 0.0005, t, dest);
     if (Sn.rim > 0.25) { const bp = filt('bandpass', 1900, hardRim ? 2.5 : 6); bp.connect(dest); tone(pcHz(rt + 7, 700), pcHz(rt + 7, 700), 0.001, 0.02 + 0.03 * Sn.rim, v * 0.5 * Sn.rim * (hardRim ? 0.45 : 1), 'square', bp); }
-    if (kit === 'lofi' && Sn.dust > 0.15) nz(0.12 + 0.1 * Sn.dust, v * 0.05 * Sn.dust, 'highpass', 5000, 0.7, 0.001, t, dest);
+    if (kit === 'lofi' && Sn.dust > 0.15 && !rl) nz(0.12 + 0.1 * Sn.dust, v * 0.05 * Sn.dust, 'highpass', 5000, 0.7, 0.001, t, dest);
   } else if (piece === 2) {
     let dest = out;
     if (kit === 'lofi') { const lp = filt('lowpass', Math.min(H.freq * 0.75, 7000), 0.7); lp.connect(out); dest = lp; }

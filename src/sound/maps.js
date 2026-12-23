@@ -651,14 +651,23 @@ function gen(n) {
   if (n === 841) dl(1, 0.84, 1, 1);
   // 818: lines and busy synth thinned, a stutter on all the line voices, the rim 3 dB up
   if (n === 818) { out.thin = 0.6; out.seq = { ...out.seq, k: 4, every: 2 }; out.vibe = { ...out.vibe, targets: out.voices.slice(), glitch: { p: 0.32, slice: 0.125, len: 1 } }; dl(1, 1.41, 1, 1); }
-  // Two maps for each way of playing ghost snares, held to that one way so the owner can compare them (each already had it among its three)
-  { const GK = { 686: 0, 820: 0, 304: 1, 552: 1, 151: 2, 583: 2, 50: 3, 617: 3, 135: 4, 437: 4, 46: 5, 89: 5 }; if (GK[n] != null) out.gk = GK[n]; }
+  // Some maps for each way of playing ghost snares, held to that one way so the owner can compare them (each already had it among its three)
+  { const GK = { 686: 0, 820: 0, 304: 1, 552: 1, 151: 2, 583: 2, 50: 3, 617: 3, 135: 4, 437: 4, 46: 0, 89: 5,   // v81: 046 was the brush
+      /* v81, more examples */ 48: 2, 241: 2, 665: 2, 861: 2, 969: 2, 195: 3, 534: 3, 581: 3, 802: 3, 913: 3, 174: 5, 343: 5, 357: 5, 466: 5, 803: 5 }; if (GK[n] != null) out.gk = GK[n]; }
   // ----- v80
-  // 181: a progression with borrowed chords, and the synths take turns note by note (hocket). As in 351 no chord part is played: the turns and the sub spell the chords out
-  if (n === 181) { out.chords = { ...chords, quiet: true, borrow: [0.25, 0.5] }; out.hocket = true; out.mono = true; out.phr = null; out.solo = null; }
-  if (n === 506) out.chords = { ...out.chords, borrow: [0.25, 0.5] };
+  // 181: the synths take turns note by note (hocket)
+  // (v81: its borrowed chords are gone again, and with them the progression that was only there to carry them; 506 has its own back)
+  if (n === 181) { out.hocket = true; out.mono = true; out.phr = null; out.solo = null; }
   if (n === 191) dl(0.71, 1, 1, 1);   // kick 3 dB down
   if (n === 841) dl(0.79, 1, 1, 1);   // kick 2 dB down
+  // ----- v81
+  // 723: every synth but the bass 3 dB down
+  if (n === 723) { for (const v of out.voices) vm(v, { lvl: (((out.vmix || {})[v] || {}).lvl || 1) * 0.71 }); out.swell = { ...out.swell, lvl: out.swell.lvl * 0.71 }; }
+  // 050: a narrow band near 7 kHz on its ghost snares and very metallic open hats at 4 kHz both rang: the ghosts' band
+  // is wide and they are 5 dB down; the hats are more noise than metal, open less often and for less long, 2 dB down
+  if (n === 50) { out.gkSet = { nQ: 0.6 }; out.gkLvl = 0.45; out.dr = { ...out.dr, hat: { ...out.dr.hat, metal: 0.35, q: 0.8, freq: 8000, open: 0.12, openProb: 0.08 } }; dl(1, 1, 0.8, 1); }
+  // 583: its snare roll comes every eight bars (was two), always at one rate, each hit the same but for its level; no fills
+  if (n === 583) out.dx = { ...out.dx, rollEvery: 4, even: true };
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
   // measured distance from the middle of 60 maps (-29.6 dB for one standard pattern). Only kits the owner has not
   // levelled by hand since: 483 and 886 (micro), 512 (shown 505: the 505 kit), 206 (the 606-like kit).

@@ -98,7 +98,7 @@ function drumTone(m, S) {
     if (DSEC.size > 8) DSEC.delete(DSEC.keys().next().value);
     DSEC.set(key, D);
   }
-  return { ...D.t[m.pc], dr: D.dr, hd: D.hd, g: m.ghost ? D.g : null };
+  return { ...D.t[m.pc], dr: D.dr, hd: D.hd, g: m.ghost ? D.g : null, rl: m.rl };
 }
 // v79: each Materials brush does something of its own to the melody notes read from it. The same in every map; how strongly
 // is the map's (salt 0x5e70). It never touches which instrument plays, nor bass, chords, busy synth or drums.
@@ -493,10 +493,13 @@ function sounds(lane, li, ev, c) {
   if (ev.not2 && mod(c, ev.not2[0]) === ev.not2[1]) return false;
   if (ev.sec) { const m = mod(c, ev.sec[0]); if (m < ev.sec[1] || m >= ev.sec[2]) return false; }
   if (ev.out && resting(ev, c)) return false;
+  if (ev.even) return rollOn(c);
   if (keepK < n && !euclid(keepK, n, ev.idx, 0)) return false;
   if (live.prob < 1 && hashFrac(ev.s.id, ev.idx, c, li, 913) >= live.prob) return false;
   return true;
 }
+// v81 (583): an even roll is kept or dropped whole by Density and Probability
+const rollOn = c => live.density >= 0.25 && (live.prob >= 1 || hashFrac(MAP.n, c, 0x5e72) < live.prob);
 export const LOOKAHEAD = 0.12;
 export function schedule() {
   if (!playing || paused || !audioReady || actx.state !== 'running' || !ARR) return;
@@ -535,8 +538,10 @@ export function schedule() {
         playEvent(lane, ev, beat ? secAt(tt + lane.origin) : tt + lane.origin); continue;
       }
       const ix = ev.idx;
-      if (keepK < n && !euclid(keepK, n, ix, 0)) continue;
-      if (live.prob < 1 && hashFrac(ev.s.id, ix, c, li, 913) >= live.prob) continue;
+      if (ev.even) { if (!rollOn(c)) continue; } else {
+        if (keepK < n && !euclid(keepK, n, ix, 0)) continue;
+        if (live.prob < 1 && hashFrac(ev.s.id, ix, c, li, 913) >= live.prob) continue;
+      }
       let Sev = beat ? secAt(tt + lane.origin) : tt + lane.origin;
       if (lane.gate && !lane.gate(Math.floor(beatAt(Sev) / bb() + 1e-6))) continue;
       // v57 (map 907, MAP.erratic): each line note sounds on only some turns, and up to three sixteenths late, a new roll every turn

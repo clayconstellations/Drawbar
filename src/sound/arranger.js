@@ -621,7 +621,10 @@ export function buildDrums(list, P0, solo) {
     // (v45) Density and Probability may drop single roll notes again: nothing else sounds inside the roll now
     const r0 = (T - X.roll / 2) / T - 1e-6, rE = X.rollEvery > 1 ? X.rollEvery : 1;
     for (const e of ev) if (e.piece === 1 && e.ph >= r0) e.not2 = [rE, rE - 1];
-    for (let q = 0; q < X.roll; q++) ev.push({ ph: (T - (X.roll - q) / 2) / T, piece: 1, w: pcs[1].v * (0.22 + 0.78 * (q + 1) / X.roll), s: list[0], open: false, cyc: X.rollEvery > 1 ? [X.rollEvery, X.rollEvery - 1] : undefined });
+    // v81 (583, dx.even): the hits grow by even steps of level (12 dB in all) and differ in nothing else (drumHit, tw.rl);
+    // the roll is played whole or not at all (rollOn in scheduler.js), and there are no fills to land on top of it
+    const rlv = q => Math.pow(4, (q + 1) / X.roll - 1);
+    for (let q = 0; q < X.roll; q++) ev.push({ ph: (T - (X.roll - q) / 2) / T, piece: 1, w: pcs[1].v * (X.even ? rlv(q) : 0.22 + 0.78 * (q + 1) / X.roll), s: list[0], open: false, ...(X.even ? { even: true, tw: { pc: 1, rl: rlv(q) } } : {}), cyc: X.rollEvery > 1 ? [X.rollEvery, X.rollEvery - 1] : undefined });
   }
   // Some maps (MAP.form): the turn before the end of the form loses its kick and snare
   const Fm = MAP.form;
@@ -640,7 +643,7 @@ export function buildDrums(list, P0, solo) {
         for (const e of base) if (e.ph >= 1 - dl / T - 1e-6 && who.includes(e.piece)) (e.out = e.out || []).push([2 * N, turn, turn + 1]);
         return;
       }
-      if (!fills) return;
+      if (!fills || X.even) return;
       if (X.sync && !legacy) {   // v76 (416): the fill is a syncopated snare figure; snares of the pattern in that half bar rest for it
         const fig = SYNC[Math.floor(H(20 + j) * 4) % 4];
         for (const e of base) if (e.piece === 1 && e.ph >= (T - 8) / T - 1e-6) (e.out = e.out || []).push([2 * N, turn, turn + 1]);
