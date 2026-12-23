@@ -72,7 +72,7 @@ export function eraseAt(p) {
         const t0 = run[0][2];
         const piece = { id: next.some(x => x.id === s.id) ? takeId() : s.id, tool: s.tool, color: s.color, size: s.size, fx: s.fx, tint: s.tint, tint2: s.tint2, pts: run.map(q => [q[0], q[1], q[2] - t0, q[3]]), start: s.start, startBeat: s.startBeat,
           // seeded details (Space) stay where they were: the piece keeps the first stroke's seed and its place along it
-          pt: s.pt, head: s.head, rel: s.rel, seed: s.seed == null ? s.id : s.seed, L0: (s.L0 || 0) + (s._L ? s._L[at] : 0) };
+          pt: s.pt, head: s.head, rel: s.rel, seed: s.seed == null ? s.id : s.seed, L0: (s.L0 || 0) + (s._L ? s._L[at] : 0), Lt: s.Lt || (s._L ? s._L[s._L.length - 1] : undefined) };   // Lt (v86): the whole stroke's length, so a piece keeps its stretch of a two-colour stroke
         if (!world().legacy) snapStroke(piece);
         prepare(piece); next.push(piece);
       }
@@ -148,7 +148,7 @@ export function initInput() {
     } else if (TOOL[ui.tool].stamp) {
       // Stamp: a tap places it at the size bar's size; dragging sets its size and turns it to point at the finger
       cur = { id: e.pointerId, stamp: TOOL[ui.tool].stamp, tool: ui.tool, color: ui.color, cx: p.x, cy: p.y, r: stampRadius(ui.brushV) / fs(), rot: -Math.PI / 2, moved: false, pts: [] };
-    } else cur = { id: e.pointerId, sid: takeId(), pt: optKind(MATS[ui.color]) ? { ...optsFor(optKind(MATS[ui.color])) } : undefined, tool: ui.tool, color: ui.color, tint: world().colors && !MATS[ui.color].noTint ? ui.tint : undefined, tint2: MATS[ui.color].two ? ui.tint2 : undefined, size: brushSize(MATS[ui.color].noSize ? 70.6 : ui.brushV) / fs(), pts: [[p.x, p.y, 0, pressureOf(e)]], t0: e.timeStamp / 1000, sx: p.x, sy: p.y };
+    } else cur = { id: e.pointerId, sid: takeId(), pt: optKind(MATS[ui.color]) ? { ...optsFor(optKind(MATS[ui.color])) } : undefined, tool: ui.tool, color: ui.color, tint: world().colors && !MATS[ui.color].noTint ? ui.tint : undefined, tint2: MATS[ui.color].two || (MATS[ui.color].grad && ui.two && world().two) ? ui.tint2 : undefined, size: brushSize(MATS[ui.color].noSize ? 70.6 : ui.brushV) / fs(), pts: [[p.x, p.y, 0, pressureOf(e)]], t0: e.timeStamp / 1000, sx: p.x, sy: p.y };
     e.preventDefault();
   });
   cv.addEventListener('pointermove', e => {

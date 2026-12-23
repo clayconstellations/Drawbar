@@ -761,6 +761,25 @@ function gen(n) {
   if (n === 25) { dl(1.78, 1.78, 1.78, 1.78); tn(1.78); }
   if (n === 25 || n === 91) { sn({ rimSn: true }); out.dr = { ...out.dr, busLP: Math.max(out.dr.busLP, 6000) }; dl(1, n === 25 ? 2.1 : 5.9, 1, 1); out.gk = n === 25 ? 4 : 0; }
   if (n === 97) { sw(2); out.swell = { ...out.swell, every: 2, long: 0.6 }; }   // its swells came once in eight bars, some a sixteenth long, 8 dB under the music
+  // ----- v86 (map numbers are the ones shown; levels by measurement)
+  { const id0 = placeOf(n);   // the number shown (the swell lists were measured by it)
+    if ([155, 324, 91, 849, 889, 109, 914, 25, 789, 786, 611, 722, 817].includes(id0)) sw(0.71);
+    else if ([378, 223, 841].includes(id0)) sw(0.84);
+    else if (SW_LOUD.includes(id0)) sw(0.79); }   // the other loud throws that were not among the 20 loudest: 2 dB down
+  if (n === 816) { sw(0.79); dl(1.26, 1.26, 1.26, 1.26); tones(0.79); }
+  if ([223, 789, 722, 74].includes(n)) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }   // too quiet: everything 3 dB up (a throw follows the synths, so the swell cuts above are against the music)
+  if (n === 223) dl(1, 1, 1, 0.5);   // its cowbell
+  // 135: a pulsing 80s bass with a run of its own (262's kind), busier hats
+  if (n === 135) { out.bass = { ...acid, pulse: true, run: true, oct: 0, cyc: 1, span: 4, lvl: 1 }; out.dx = { ...out.dx, hatK: 12 }; out.hx = busyHats; }
+  if (n === 91) { vm('piano', { lvl: vl('piano') * 0.71 }); vm('wood', { lvl: vl('wood') * 0.71 }); }   // the two voices that feed the grain texture
+  if (n === 155) sn({ nFreq: 2300, nQ: 1.1, lp: 3000, snap: 0.12 });   // darker
+  if (n === 957) { out.dx = { ...out.dx, ratchet: 0 }; out.hx = { dcMod: true, deep: true }; }   // no ratchets (they read as echoes); the hats' length jumps instead
+  // 788: a short, light kick and snare
+  if (n === 788) { out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 2.1, sweep: 0.045, dec: 0.26, drive: 0.15, click: 0.2 } }; sn({ claps: 1, nDec: 0.11, toneDec: 0.05, beef: 0.1, dust: 0.25 }); dl(1.5, 2.3, 1, 1); }
+  if (n === 889) out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 2.1, sweep: 0.05, dec: 0.2, drive: 0.08, click: 0.18 } }, dl(1.3, 1, 1, 1);   // lighter kick
+  // The swell that leads the drums back in after a dropout (buildSwells), in maps with no swell of their own: a synth
+  // swell, since a throw would keep one more reverb running for something that seldom happens
+  { const h = hash32(n, 0x5e77); out.dsw = SW('synth', { notes: 2 + h % 2, wave: ['sawtooth', 'sawtooth', 'triangle', 'square'][(h >> 3) % 4], bend: [0, 12, -12, 7, 0][(h >> 6) % 5], lvl: 0.75 }); }
   // every snare roll is an even one (583's, v81), and none has a fill on top of it. How often a roll comes is as it was
   if (out.dx.roll && !out.dx.sync) out.dx = { ...out.dx, even: true };
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
@@ -816,6 +835,8 @@ export function tempoPool(n, from) {
 const PLACE = {};
 for (const [a, b] of [[781, 780], [745, 740], [705, 704], [765, 777], [501, 500], [510, 540], [512, 505], [556, 555]]) { PLACE[a] = b; PLACE[b] = a; }
 export const placeOf = n => PLACE[n] ?? n;
+// v86: maps flagged for loud swells in v84 (throw level 1.6 or more) that were not among the 20 loudest measured in v85
+const SW_LOUD = [482, 271, 165, 388, 336, 708, 135, 478, 637, 891, 477, 518, 407, 675, 958, 162, 940, 429, 369, 590, 277, 689, 557, 182, 400, 302, 875, 625, 645, 615, 16, 460, 800, 325, 588, 143, 909, 761, 569, 533, 391, 668, 512, 128, 372, 112, 766, 161, 101, 785, 506, 283, 595, 698, 105, 293, 239, 912, 142, 212, 97, 329, 139, 890, 331, 847, 501, 454, 350, 619, 623, 210, 833, 953, 815, 814, 594, 104, 781, 119, 140, 321];
 export function makeMap(id) {
   const n = placeOf(id), out = gen(n), o = DRUM_SWAP[n];
   if (o != null) { const m = gen(o); for (const k of DRUM_KEYS) out[k] = m[k]; out.dn = o; out.dDens = m.density / out.density; }

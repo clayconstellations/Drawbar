@@ -285,7 +285,7 @@ export function arrange() {
     if (MAP.bass) lanes.push(HC ? handBass(HC, S, P, dl, MAP.bass) : buildBass(S, P, dl));
     if (MAP.bass2) lanes.push({ ...(HC ? handBass(HC, S, P, dl, MAP.bass2) : buildBass(S, P, dl, MAP.bass2)), b2: true });
     if (MAP.seq) lanes.push(HC ? handSeq(HC, S, P) : buildSeq(S, P));
-    if (MAP.swell && dl) { const sw = buildSwells(S, P, dl); if (sw) lanes.push(sw); }
+    if ((MAP.swell || (dl && dl.drops)) && dl) { const sw = buildSwells(S, P, dl); if (sw) lanes.push(sw); }
   }
   let prog = null;
   if (tonal && n && !world().legacy && MAP.chords) {
@@ -566,10 +566,12 @@ export function buildDrums(list, P0, solo) {
     // (the drawing picks); a busier bar loses its kick on beat 2 or 4.
     if (!legacy) for (let bar = 0; bar < 2; bar++) {
       const ks = [...kst].filter(([, st]) => st >> 4 === bar);
-      if (![0, 4, 8, 12].every(b => ks.some(([, st]) => st % 16 === b))) continue;
+      // v86: also when the four sit one, two or three sixteenths off the beat (788: a kick on every swung off-beat)
+      const r4 = [0, 1, 2, 3].find(r => [0, 4, 8, 12].every(b => ks.some(([, st]) => st % 16 === b + r)));
+      if (r4 == null) continue;
       const put = (j, st) => { kst.set(j, bar * 16 + st); ev[j].ph = (bar * 16 + st + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32; };
       if (ks.length === 4) { const to = [[0, 3, 6, 11], [0, 3, 8, 10], [0, 6, 10, 13], [0, 5, 8, 14]][Math.floor(hashFrac(tsig, salt, bar, 0x98) * 4)]; ks.sort((p, q) => p[1] - q[1]).forEach(([j], q) => put(j, to[q])); }
-      else { const b = hashFrac(tsig, salt, bar, 0x98) < 0.5 ? 4 : 12, j = ks.find(([, st]) => st % 16 === b)[0]; ev[j].drop = true; kst.delete(j); }
+      else { const b = r4 + (hashFrac(tsig, salt, bar, 0x98) < 0.5 ? 4 : 12), j = ks.find(([, st]) => st % 16 === b)[0]; ev[j].drop = true; kst.delete(j); }
     }
     // v63 (map 828, MAP.ksx): kick and snare never land on the same sixteenth: the kick gives way to a main snare (a ghost snare gives way to the kick, above)
     if (KSX && kst.size) return refit(ev.filter((e, j) => !e.drop && !(kst.has(j) && mainS.includes(kst.get(j)))));
@@ -639,12 +641,14 @@ export function buildDrums(list, P0, solo) {
   // v56: at some of those places (and, in maps with no fills, at some of the turns of the form) the drums
   // drop out instead: the last quarter, half or whole bar rests, all of the kit or part of it (kick and snare, hats
   // and percussion, or the kick alone). The drawing picks which places, how long and which drums.
+  let drops0 = null;
   if (ev.length) {
-    const fills = kind !== 'same' || (Fm && Fm.fill), ends = kind === 'same' ? [N - 1, 2 * N - 1] : [turns - 1, N - 1, N + turns - 1, 2 * N - 1], base = ev.slice();
+    const drops = [], fills = kind !== 'same' || (Fm && Fm.fill), ends = kind === 'same' ? [N - 1, 2 * N - 1] : [turns - 1, N - 1, N + turns - 1, 2 * N - 1], base = ev.slice();
     ends.forEach((turn, j) => {
       if (H(30 + j) < 0.1 + 0.1 * H(29)) {   // v57: a tenth to a fifth of those places, by the drawing (was a third)
         const dl = [4, 8, 8, 16][Math.floor(H(34 + j) * 4)], u = H(38 + j), who = u < 0.35 ? [0, 1, 2, 3] : u < 0.6 ? [0, 1] : u < 0.82 ? [2, 3] : [0];
         for (const e of base) if (e.ph >= 1 - dl / T - 1e-6 && who.includes(e.piece)) (e.out = e.out || []).push([2 * N, turn, turn + 1]);
+        drops.push({ turn, m: 2 * N, dl });   // v86: a swell leads the drums back in (buildSwells)
         return;
       }
       if (!fills || (X.even && X.roll && turn % (X.rollEvery > 1 ? X.rollEvery : 1) === (X.rollEvery > 1 ? X.rollEvery - 1 : 0))) return;
@@ -655,13 +659,38 @@ export function buildDrums(list, P0, solo) {
         return;
       }
       const len = 3 + Math.floor(H(20 + j) * (LT < 0.5 ? 2 : 6));   // 3 to 8 sixteenths (short while little is drawn)
-      for (let q = 0; q < len; q++) {
+      for (let q = 0, lastK = -9; q < len; q++) {
         if (q < len - 2 && hashFrac(sig, j, q, 0x52) > 0.68) continue;
-        const u = hashFrac(sig, j, q, 0x53), p0 = u < 0.55 ? 1 : u < 0.85 ? 3 : 0, stf = T - len + q;   // v74: counted back from the end of the pattern, so a fill keeps its place before the downbeat in any time signature
+        // v86: a fill's kick never lands within a sixteenth of one of the pattern's kicks or of the fill's last one (788:
+        // it sounded as a doubled kick); it becomes percussion
+        const u = hashFrac(sig, j, q, 0x53), stf = T - len + q, p1 = u < 0.55 ? 1 : u < 0.85 ? 3 : 0, p0 = p1 === 0 && !legacy && (stf - lastK < 2 || base.some(e => e.piece === 0 && Math.abs(e.ph * T - stf) < 1.6)) ? 3 : p1;
+        if (p0 === 0) lastK = stf;   // v74: counted back from the end of the pattern, so a fill keeps its place before the downbeat in any time signature
         const piece = KSX && p0 !== 3 && base.some(e => e.piece === 1 - p0 && Math.round(e.ph * T) === stf) ? 3 : p0;   // v63: a fill never puts kick and snare on one sixteenth
         ev.push({ ph: stf / T, piece, w: Math.max(pcs[1].v, 0.35) * (0.45 + 0.55 * (q + 1) / len), s: list[0], open: false, cyc: [2 * N, turn] });
       }
     });
+    if (drops.length) drops0 = drops;
+    // v86, odd time signatures (7/8, 5/4, 3/4): the ear loses the bar unless its first beat is marked. So: a kick on the
+    // first step of both bars, always (a snare of the pattern there gives way); a short fill into almost every bar
+    // line (two to four sixteenths of snare and percussion, growing louder; eight bars of them come round, each written
+    // by the drawing); and the pattern itself varies from bar to bar (hits off the first beat rest on one turn in four).
+    const M1 = meter();
+    if (M1 !== 16) {
+      const kv = Math.max(pcs[0].v, 0.4) * 1.15;
+      for (const b of [0, 1]) { const ph0 = b * M1 / T; ev = ev.filter(e => !(e.piece < 2 && !e.cyc && Math.abs(e.ph - ph0) * T < 0.4)); ev.push({ ph: ph0, piece: 0, w: kv, s: list[0], open: false, tw: { pc: 0 } }); }
+      for (const e of ev) { if (e.cyc || e.even) continue; const st = Math.round(e.ph * T); if (!(st % M1)) continue; const u = hashFrac(sig, st, e.piece, 0x54), pv = e.piece < 2 ? 0.2 : 0.34; if (u < pv) (e.out = e.out || []).push((t => [4, t, t + 1])(Math.floor(u / pv * 4))); }
+      const kicks = ev.filter(e => e.piece === 0 && !e.cyc).map(e => Math.round(e.ph * T));
+      for (let t = 0; t < 4; t++) for (const b of [0, 1]) {
+        if ((b === 1 && fills && t === 3) || hashFrac(sig, t, b, 0x55) < 0.14) continue;   // the section's own fill is there; and now and then a bar goes without
+        const len = 2 + Math.floor(hashFrac(sig, t, b, 0x56) * 3), end = (b + 1) * M1;
+        for (let q = 0; q < len; q++) {
+          if (q < len - 1 && hashFrac(sig, t * 2 + b, q, 0x57) > 0.78) continue;
+          const stf = end - len + q, piece = hashFrac(sig, t * 2 + b, q, 0x58) < 0.6 && !kicks.includes(stf) ? 1 : 3;
+          for (const e of ev) if (!e.cyc && e.piece === piece && Math.abs(e.ph * T - stf) < 0.6) (e.out = e.out || []).push([4, t, t + 1]);   // the pattern's own hit there rests for it (one drum never twice at once)
+          ev.push({ ph: stf / T, piece, w: Math.max(pcs[1].v, 0.35) * (0.5 + 0.5 * (q + 1) / len), s: list[0], open: false, cyc: [4, t] });
+        }
+      }
+    }
   }
   // v83: one drum never sounds twice at once. A fill used to land on top of the pattern's own snare (kick, percussion): of
   // two hits of one piece at the same place on the same turn, the louder stays.
@@ -683,7 +712,7 @@ export function buildDrums(list, P0, solo) {
       else gone.add(k);
     }
     if (gone.size) ev = ev.filter(e => !gone.has(e)); }
-  return { role: 'drums', base: 'beat', period: T / 4, origin: 0, events: ev, gateBeats: N * T / 2 };
+  return { role: 'drums', base: 'beat', period: T / 4, origin: 0, events: ev, gateBeats: N * T / 2, ...(drops0 ? { drops: drops0 } : {}) };
 }
 
 // v74, a second kit (MAP.kit2). Up to three lines of hits, each an even spread of its own count that starts where the
@@ -873,7 +902,7 @@ export function buildSwells(S, P, drums) {
   const W = MAP.swell, N = Math.max(1, Math.round((drums.gateBeats || 16) / 16)), sig = hash32(MAP.n, 0x5e, S.length, ...S.slice(0, 8).map(s => Math.round(s._len * 40) * 131 + Math.round(s._hm * 61) + Math.round(strokePhase(s) * 16) * 17));
   // v57: u16 is one sixteenth as a share of the drum lane's cycle, so swells also work on hand-timed drums (whose cycle is the drawing's own length)
   const hd = !!drums.hand, pSec = drums.base === 'beat' ? drums.period * 60 / score.tempo : drums.period, u16 = hd ? 15 / score.tempo / pSec : 1 / (drums.period * 4);
-  const H = (a, b) => hashFrac(sig, a, b, 0x5f), form = hd ? Math.max(1, Math.round(W.every * 8 * 60 / score.tempo / pSec)) : W.every, ev = [], RN = (MAP.swells ? 3 : 2) + Math.floor(H(0, 9) * (MAP.swells ? 2 : 3));
+  const H = (a, b) => hashFrac(sig, a, b, 0x5f), form = !W ? 1 : hd ? Math.max(1, Math.round(W.every * 8 * 60 / score.tempo / pSec)) : W.every, ev = [], RN = (MAP.swells ? 3 : 2) + Math.floor(H(0, 9) * (MAP.swells ? 2 : 3));
   const high = S.slice().sort((a, b) => b._hm - a._hm), C = contour(high[0]);
   const on = (e, c) => !(e.cyc && mod(c, e.cyc[0]) !== e.cyc[1]) && !(e.not && mod(c, e.not[0]) === e.not[1]) && !(e.sec && (mod(c, e.sec[0]) < e.sec[1] || mod(c, e.sec[0]) >= e.sec[2])) && !(e.out && resting(e, c));
   // What a swell may rise into: a strong hit that is there every time round; else any strong hit; else (v85) any kick or
@@ -882,7 +911,7 @@ export function buildSwells(S, P, drums) {
   // found it in 342 alone).
   const strong = drums.events.filter(e => e.piece < 2 && (hd || e.w >= 0.4) && e.pr == null), always = strong.filter(e => !e.cyc && !e.sec);
   const tiers = [always.length ? always : strong, drums.events.filter(e => e.piece < 2 && !(e.tw && e.tw.ghost)), drums.events];
-  for (let j = 0; j < W.count; j++) {
+  for (let j = 0; j < (W ? W.count : 0); j++) {
     // the turn it lands in: the last of the form, or one chosen by the drawing
     const turn = j === 0 ? form - 1 : Math.floor(H(j, 1) * form), want = SW_LEN[Math.min(7, Math.floor(Math.pow(H(j, 2), 1 - 0.6 * W.long) * 8))];
     // candidates: hits later in this turn, and the first hit of the next
@@ -909,7 +938,14 @@ export function buildSwells(S, P, drums) {
       ev.push({ ph: pick.at - l * u16, len: l * u16, w: 0.78, s: high[0], degs, ...(MAP.swells ? { sw } : {}), tgt: pick.e, next: pick.at >= 1, cyc: [form * RN, turn + form * v], idx: j });
     }
   }
-  return ev.length ? { role: 'swell', base: drums.base, period: drums.period, origin: drums.origin, events: ev, ...(hd ? {} : { gateBeats: drums.period * form * RN }) } : null;
+  // v86: where the drums drop out in place of a fill, a swell leads to the beat they come back on. As long as the
+  // dropout (a quarter, half or whole bar); one of the map's own kinds, or MAP.dsw where the map has none. It always
+  // sounds on those turns (drop: the scheduler does not ask whether a hit will).
+  if (drums.drops && !hd) for (const d of drums.drops) {
+    const list = MAP.swells || [W || MAP.dsw], sw = list[Math.floor(H(d.turn, 31) * list.length)], l = Math.min(d.dl, 16), d0 = Math.round(C(H(d.turn, 32)) * 4);
+    ev.push({ ph: 1 - l * u16, len: l * u16, w: 0.78, s: high[0], degs: Array.from({ length: sw.notes }, (_, q) => d0 + q * 2), sw, drop: true, next: true, cyc: [d.m, d.turn], idx: 100 + d.turn });
+  }
+  return ev.length ? { role: 'swell', base: drums.base, period: drums.period, origin: drums.origin, events: ev, ...(hd ? {} : { gateBeats: W ? drums.period * form * RN : drums.gateBeats }) } : null;
 }
 
 // ----- v57, hand timing (Loop timing: free): nothing is put on a grid and no preset rhythm is used. Drums, bass, busy

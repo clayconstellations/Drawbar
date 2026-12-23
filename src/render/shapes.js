@@ -80,6 +80,39 @@ export function dripsFor(pts, rnd) {
   return { caps, circ };
 }
 // Extra pieces for some materials, built once per stroke in the stroke's own space
+// v86, a stroke in two colours runs from the first to the second along its length, in GRAD_K steps of colour. gradSeg:
+// which step each point of the line is in (a piece left by the eraser keeps its place in the whole stroke: L0, Lt).
+export const GRAD_K = 40;
+// A quick stroke has few points, far fewer than steps of colour: the line with points put in between (straight
+// between neighbours), so that no two are further apart than half a step. A: arrays to carry along (widths, normals...)
+export function densify(s, L, n, A) {
+  const tot = s.Lt || L[n - 1] || 1e-6, max = tot / (GRAD_K * 2), idx = [], fr = [];
+  for (let i = 0; i < n; i++) { idx.push(i); fr.push(0); if (i < n - 1) { const m = Math.min(40, Math.ceil((L[i + 1] - L[i]) / max)); for (let q = 1; q < m; q++) { idx.push(i); fr.push(q / m); } } }
+  const N = idx.length, o = { n: N };
+  for (const k in A) { const a = A[k], b = o[k] = new Float32Array(N); for (let j = 0; j < N; j++) { const i = idx[j]; b[j] = fr[j] ? a[i] + (a[i + 1] - a[i]) * fr[j] : a[i]; } }
+  return o;
+}
+export function gradSeg(s, L, n) { const tot = s.Lt || L[n - 1] || 1e-6, g = new Uint8Array(n); for (let i = 0; i < n; i++) g[i] = Math.min(GRAD_K - 1, Math.max(0, Math.floor(((s.L0 || 0) + L[i]) / tot * GRAD_K))); return g; }
+// The flat brush's mark (v86: full and wet, no hairs): the edge of the brush, a short bar held at one angle, swept
+// along the line. fl: the four-cornered pieces between one print of the edge and the next (all wound one way, so
+// they fill as one); fm: the prints themselves, rounded, which give the mark its thickness where the line runs
+// along the edge. With G (gradSeg) one pair per step of colour: fl0, fm0, fl1...
+export function flatBody(out, xs, ys, n, w0, G) {
+  const F = flatOf(w0), ex = F.x * F.w, ey = F.y * F.w, step = Math.max(1, Math.floor(n / 220)), P = k => out[k] || (out[k] = new Path2D());
+  if (G) for (let j = 0; j < GRAD_K; j++) { P('fl' + j); P('fm' + j); }
+  let a = 0;
+  for (let b = Math.min(step, n - 1); ; b = Math.min(b + step, n - 1)) {
+    const j = G ? G[a] : '', fl = P('fl' + j), fm = P('fm' + j);
+    const q = [[xs[a] - ex, ys[a] - ey], [xs[a] + ex, ys[a] + ey], [xs[b] + ex, ys[b] + ey], [xs[b] - ex, ys[b] - ey]];
+    let ar = 0; for (let i = 0; i < 4; i++) { const u = q[i], v = q[(i + 1) % 4]; ar += u[0] * v[1] - v[0] * u[1]; }
+    if (ar < 0) q.reverse();
+    if (Math.abs(ar) > 1e-12) { fl.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) fl.lineTo(q[i][0], q[i][1]); fl.closePath(); }
+    addCap(fm, xs[a] - ex, ys[a] - ey, F.d, xs[a] + ex, ys[a] + ey, F.d); addCap(fm, xs[b] - ex, ys[b] - ey, F.d, xs[b] + ex, ys[b] + ey, F.d);
+    addCap(fm, xs[a] - ex, ys[a] - ey, F.d, xs[b] - ex, ys[b] - ey, F.d); addCap(fm, xs[a] + ex, ys[a] + ey, F.d, xs[b] + ex, ys[b] + ey, F.d);
+    if (b >= n - 1) break;
+    a = b;
+  }
+}
 export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0, hair = {}) {
   const rnd = mulberry32(hash32(s.id, 404)), out = {};
   if (kind === 'slime') {
@@ -170,11 +203,15 @@ export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0, hair = {}) {
     // the hairs sit along that edge whatever way the line runs, and the mark goes from broad to thin as it turns; two: each
     // hair carries one of two colours, one at either edge, mixed streak by streak between them (br, br2)
     const dry = hair.dry || 0, FL = hair.flat ? flatOf(w0) : null;
-    let B = out.br = new Path2D(); const B1 = B, B2 = hair.two ? out.br2 = new Path2D() : null, nb = Math.round(Math.min(72, Math.max(6, w0 * (FL ? 1.2 : 1) / 0.00115))), len = L[n - 1] || 1e-6, step = Math.max(1, Math.floor(n / 160)), sp = s._sp, seed = hash32(s.id, 5);
+    let B = out.br = new Path2D(); const B1 = B, B2 = hair.two ? out.br2 = new Path2D() : null, nb = Math.round(Math.min(72, Math.max(6, w0 * (FL ? 1.2 : 1) / 0.00115))), len = L[n - 1] || 1e-6, step = Math.max(1, Math.floor(n / (hair.grad ? 240 : 160))), sp = hair.sp || s._sp, seed = hash32(s.id, 5);
     const vn = (x, k) => { const q = Math.floor(x), f = x - q, t = f * f * (3 - 2 * f), a = hash32(seed, k, q) % 1024 / 1024, b = hash32(seed, k, q + 1) % 1024 / 1024; return a + (b - a) * t; };
     const grain = Math.max(w0 * 2.5, 0.022);   // how long the wet and dry runs are; never shorter than this on thin brushes
+    // v86 (hair.grad): one path per step of colour; each hair changes step a little before or after its neighbours, so no line crosses the mark
+    const G = hair.grad, GB = G ? Array.from({ length: GRAD_K }, (_, j) => out['br' + j] = new Path2D()) : null;
     for (let b = 0; b < nb; b++) {
       const lat = ((b + 0.5) / nb) * 2 - 1 + (rnd() - 0.5) * 0.05, edge = Math.abs(lat);
+      const jb = G ? Math.round((hashFrac(seed, b, 0x6a) - 0.5) * n / GRAD_K) : 0, segAt = e => GB[G[Math.min(n - 1, Math.max(0, e + jb))]];
+      if (G) B = segAt(0);
       const load = 0.7 + 2.2 * rnd() * rnd() + (rnd() < 0.2 ? 2 : 0), split = rnd() < 0.12 ? 0.3 : 0, wide = (1.25 + 0.5 * rnd()) / nb, run = grain * (0.6 + 1.2 * rnd());
       if (B2) B = hashFrac(seed, b, 0x5e) * 0.7 - 0.35 < lat ? B1 : B2;
       const dep = FL ? (hashFrac(seed, b, 0xf1) * 2 - 1) * FL.d : 0;
@@ -200,13 +237,15 @@ export function extraPieces(s, kind, xs, ys, nx, ny, w, L, n, w0, hair = {}) {
           if (!lx.length && e > 0 && k > 0 && !FL) { const a = Math.max(0, e - step), la = lat * w[a] * 0.96; lx.push(xs[a] + nx[a] * la); ly.push(ys[a] + ny[a] * la); rx.push(lx[0]); ry.push(ly[0]); }   // starts from a point
           const l = lat * w[e] * 0.96, h = (FL ? FL.w * Math.max(0.35, Math.abs(FL.x * nx[e] + FL.y * ny[e])) : w[e]) * wide * k, cx = xs[e] + (FL ? FL.x * lat * FL.w - FL.y * dep : nx[e] * l), cy = ys[e] + (FL ? FL.y * lat * FL.w + FL.x * dep : ny[e] * l);
           lx.push(cx + nx[e] * h); ly.push(cy + ny[e] * h); rx.push(cx - nx[e] * h); ry.push(cy - ny[e] * h);
-        }
+          if (G && segAt(e) !== B) { const q = lx.length - 1, X = [lx[q], ly[q], rx[q], ry[q]]; close(); B = segAt(e); if (k > 0) { lx.push(X[0]); ly.push(X[1]); rx.push(X[2]); ry.push(X[3]); } }   // the ribbon goes on in the next colour
+        } else if (G) B = segAt(e);
         if (k <= 0) close();
         prev = k;
         if (e === n - 1) break;
       }
       close();
     }
+    if (G) { out.brAll = new Path2D(); for (const q of GB) out.brAll.addPath(q); }
   }
   if (kind === 'vine') {
     // Leaves on alternating sides, leaning forward; flowers clustered along the stem

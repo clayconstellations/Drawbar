@@ -158,20 +158,24 @@ export function syncUI() {
   $('fxSwatches').hidden = !w.matIdx.some(i => MATS[i].under);
   // A style whose brushes are plain colours (Geometric) shows them in the same 3 x 3 grid as the colour picker
   $('swatches').classList.toggle('grid9', !!(w.options && w.options.gridMats));
+  let two = false;
+  $('twoBtn').hidden = !w.two; $('colorGroup').classList.toggle('hastwo', !!w.two);
   if (w.colors) {
     if (!/^#[0-9a-f]{6}$/i.test(ui.tint || '')) ui.tint = w.colors[0];   // v48: any colour may be in hand, not only the style's nine
     // v49: one rectangle of every colour, in the row itself (the nine set colours and the pop-up wheel are gone)
     if (!field) field = colorField(cg, c => { ui.tint = c; if (ui.tool === 'erase') ui.tool = world().tools[0]; syncUI(); });
     field.set(ui.tint);
-    // v85: Paint's Two-color brush has a colour for each side of the brush: the rectangle becomes two of half the width
-    const two = ui.tool !== 'erase' && !!MATS[ui.color].two; if (!/^#[0-9a-f]{6}$/i.test(ui.tint2 || '')) ui.tint2 = '#4d74e6';
+    // v85: with two colours the rectangle becomes two of half the width. v86: two colours is a key of its own beside the
+    // rectangle (Paint: w.two), for whichever brush is in hand: the stroke runs from the first colour to the second
+    two = ui.tool !== 'erase' && (!!MATS[ui.color].two || (!!w.two && ui.two && !!MATS[ui.color].grad)); if (!/^#[0-9a-f]{6}$/i.test(ui.tint2 || '')) ui.tint2 = '#4d74e6';
     if (!field2) field2 = colorField($('colors2'), c => { ui.tint2 = c; syncUI(); }, 'Second color');
     $('colors2').hidden = !two; $('colorGroup').classList.toggle('two', two); field2.set(ui.tint2); cg.setAttribute('aria-label', two ? 'First color' : 'Color');
+    { const tb = $('twoBtn'); tb.setAttribute('aria-pressed', String(!!ui.two)); tb.style.setProperty('--c1', ui.tint); tb.style.setProperty('--c2', ui.tint2); }
   }
   // Brushes show in the tab's own order (w.mats), whatever their place in MATS
   // (v80: with the eraser in hand none of them shows as chosen)
   const inHand = i => ui.tool !== 'erase' && ui.color === i;
-  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(inHand(i))); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(w.id === 'glitch' && !inHand(i) ? '#8c91a8' /* v73: a Glitch brush not in hand is a plain grey key, like a tool not in hand */ : M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined, ui.tint2) : M.swatch); if (M.barFor) b.style.setProperty('--bar', M.barFor(ui.tint, optsFor('tube'))); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
+  MATS.forEach((M, i) => { const b = $('sw-' + i); b.setAttribute('aria-pressed', String(inHand(i))); if (!b.hidden) { b.style.order = w.matIdx.indexOf(i); b.style.setProperty('--c', w.colors && M.swatchFor ? M.swatchFor(w.id === 'glitch' && !inHand(i) ? '#8c91a8' /* v73: a Glitch brush not in hand is a plain grey key, like a tool not in hand */ : M.under ? '#aeb6d6' : ui.tint, M.tube ? optsFor('tube') : undefined, M.two ? ui.tint2 : two && M.grad ? ui.tint2 : undefined) : M.swatch); if (M.barFor) b.style.setProperty('--bar', M.barFor(ui.tint, optsFor('tube'))); b.title = M.label && w.colors ? M.label : M.name; b.setAttribute('aria-label', b.title); } });
   // The accent follows the colour in hand, unless that is too dark to see on the dark panel
   document.documentElement.style.setProperty('--ink', accent());
   if (!anim) mapInput.value = String(score.map).padStart(3, '0');
@@ -246,6 +250,7 @@ export function initControls() {
     for (const s of score.strokes) { delete s.rel; dropDissolve(s); }
   };
   $('modeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (!v || (v === 'free' && score.mode === 'free' && !score.dissolve)) return; change(() => { score.mode = v === score.mode ? 'free' : v; setDis(false); }); });
+  $('twoBtn').addEventListener('click', () => { ui.two = !ui.two; if (ui.tool === 'erase') ui.tool = world().tools[0]; syncUI(); });
   $('disBtn').addEventListener('click', () => change(() => { const on = !dissolving(); score.mode = 'free'; setDis(on); }));
   $('fxSeg').addEventListener('click', e => { let v = e.target.closest('button')?.dataset.v; if (!v) return; if (v === score.fx) v = v === 'smear' ? 'jitter' : 'smear'; score.fx = v; syncUI(); });   // tapping the one in hand switches (on a phone only that one shows)   // applies to the strokes drawn next
   $('timeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v && v !== score.timing) change(() => score.timing = v); });

@@ -845,3 +845,15 @@ html.pale:not(.neu) .kn svg > g:not(.ka){fill:var(--groove)}
 html.neu.pale button[aria-pressed="true"], html.neu.pale .worlds button[aria-selected="true"], html.neu.pale .menu button[aria-selected="true"], html.neu.pale .trkrow .ms button[aria-pressed="true"], html.neu.pale .opts button[aria-pressed="true"], html.neu.pale .dialog .go{color:var(--ink); text-shadow:none}
 html.pale .kn .ka{filter:drop-shadow(0 0 .7px rgba(20,20,30,.85))}
 html.pale #swatches .sw::after, html.neu.pale .brushbox.roomy #swatches:not(.grid9) .sw:not([aria-pressed="true"])::after{filter:drop-shadow(0 0 1px rgba(20,20,30,.75))}
+
+/* v86. Paint's Two colors key, at the right of the colour row: a bar running from the first colour to the second.
+   The rectangle (or the two halves) gives up its width, so the row is as wide as before */
+.twokey{flex:none; width:46px; height:46px; padding:0; display:grid; place-items:center} .twokey[hidden]{display:none}
+.twokey i{display:block; width:26px; height:12px; border-radius:6px; background:linear-gradient(90deg, var(--c1, #e2681c), var(--c2, #4d74e6)); box-shadow:0 0 0 1px rgba(10,12,24,.55)}
+#colorGroup.hastwo #colors{width:calc(min(100%, 360px) - 54px)}
+#colorGroup.hastwo.two #colors, #colorGroup.hastwo.two #colors2{width:calc((min(100%, 360px) - 62px) / 2)}
+.app.wide .twokey{height:92px; width:40px}
+.app.wide #colorGroup.hastwo #colors{width:calc(100% - 48px)}
+.app.wide #colorGroup.hastwo.two #colors, .app.wide #colorGroup.hastwo.two #colors2{width:calc((100% - 56px) / 2)}
+@media (max-height:460px){ .twokey{height:28px} .app.wide .twokey{height:40px} }
+html:not(.neu) .twokey[aria-pressed="true"]{border-color:var(--ink)}

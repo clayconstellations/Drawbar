@@ -3,7 +3,7 @@
 // Keyed layers (string k) are extra pieces made for a material: bubbles, leaves, flowers (see extraPieces in render/shapes.js).
 import { tint, toRgb } from '../core/color.js';
 import { liquidMetal, creams, softCloud, slimeMat } from './realistic.js';
-import { comics, comicCloud, inkHatch, drips, flowerVine } from './comic.js';
+import { gradCols, comics, comicCloud, inkHatch, drips, flowerVine } from './comic.js';
 import { pixels, shapes, neons } from './retired.js';
 import { sprays } from './graffiti.js';
 import { flats } from './flat.js';
@@ -44,6 +44,11 @@ export function opsOf(s) {
     // Tube (v42): the look comes from the stroke's own knob settings; one op list per colour and setting, kept
     const key = (s.tint || M.accent) + '|' + s.pt.shade + '|' + s.pt.gloss + '|' + s.pt.depth + '|' + s.pt.sheen, cache = M._params || (M._params = new Map());
     if (!cache.has(key)) { if (cache.size > 300) cache.clear(); cache.set(key, M.paramOps(s.tint || M.accent, s.pt)); }
+    return cache.get(key);
+  }
+  if (M.grad && s.tint2 && s.tint && s._grad) {   // v86: a Paint stroke that runs from one colour to another
+    const key = s.tint + s.tint2, cache = M._grads || (M._grads = new Map());
+    if (!cache.has(key)) { if (cache.size > 200) cache.clear(); cache.set(key, M.gradOps(gradCols(s.tint, s.tint2))); }
     return cache.get(key);
   }
   if (M.two && s.tint) {   // v85, Paint's Two-color: one op list per pair of colours

@@ -1,6 +1,6 @@
 // Stroke geometry: smoothing, and all per-stroke derived data (the _ prefixed fields) made by prepare(s)
 import { TAU, clamp, hash32, mod, mulberry32 } from './math.js';
-import { buildShape, capsAlong, cloudPuffs, dabPath, dripsFor, extraPieces, flatDab, flatOf, geoChain, hiPath, selfCross } from '../render/shapes.js';
+import { GRAD_K, addCap, densify, buildShape, capsAlong, cloudPuffs, dabPath, dripsFor, extraPieces, flatBody, flatDab, flatOf, geoChain, gradSeg, hiPath, selfCross } from '../render/shapes.js';
 import { MATS } from '../styles/index.js';
 import { TOOL } from './tools.js';
 import { glyphCells, glyphShape, lineSamples } from '../render/glyphs.js';
@@ -93,12 +93,12 @@ export function prepare(s) {
   for (let i = 1; i < n - 1; i++) path.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
   path.lineTo(p[n - 1][0], p[n - 1][1]);
   s._path = path;
-  s._dot = s._len < 0.02;
+  s._dot = s._len < 0.02; s._grad = false;
   // Stamps (Geometric): the points are the outline; draw it filled
   const stamp = TOOL[s.tool] && TOOL[s.tool].stamp;
   if (stamp) { s._shape = stampShape(stamp, p); return; }
   const tl = Math.max(Math.min(0.03 * Math.sqrt(sz), s._len / 2.2), 1e-4);
-  const taper = i => 0.3 + 0.7 * Math.sqrt(clamp(Math.min(L[i] / tl, (s._len - L[i]) / tl), 0, 1));
+  const taperAt = l => 0.3 + 0.7 * Math.sqrt(clamp(Math.min(l / tl, (s._len - l) / tl), 0, 1)), taper = i => taperAt(L[i]);
   if (s.tool !== 'beads') {
     // Faster strokes come out thinner
     const w = new Float32Array(n), w0 = NEON_W * sz;
@@ -142,10 +142,10 @@ export function prepare(s) {
         for (let i = 3; i < n - 3; i++) if (slow(i) > 0.72 && sp[i] <= sp[i - 2] && sp[i] <= sp[i + 2] && L[i] - lastL > w0 * 7) { pools.push([xs[i], ys[i], ws[i] * 1.3]); lastL = L[i]; }
       }
       if (M.extra === 'wet') {
-        // Paint, wet (v85): a full, smooth mark that swells where the hand slowed
+        // Paint, wet (v85): a full, smooth mark. v86: one even width whatever the hand's speed (it swelled where the hand
+        // slowed, and a hand slows at every sharp turn: each corner grew a round blob)
         const ws = new Float32Array(n);
-        for (let i = 0; i < n; i++) { const q = 1 - speedN(sp[i]); ws[i] = w[i] * (0.92 + 0.35 * q * q); }
-        for (let pass = 0; pass < 4; pass++) for (let i = 1; i < n - 1; i++) ws[i] = (ws[i - 1] + ws[i] * 2 + ws[i + 1]) / 4;
+        for (let i = 0; i < n; i++) ws[i] = w0 * 1.02 * taper(i);
         caps = capsAlong(xs, ys, ws, 0, n - 1, 2);
       }
       if (M.hair && M.hair.flat) { const F = flatOf(w0); caps = capsAlong(xs, ys, w.map((v, i) => F.d + (F.w - F.d) * Math.abs(F.x * nx[i] + F.y * ny[i])), 0, n - 1, 2); }
@@ -168,7 +168,17 @@ export function prepare(s) {
         if (inkCaps) inkCaps = inkCaps.concat(d.caps.map(c => [c[0], c[1], c[2] + inkT, c[3], c[4], c[5] + inkT]));
       }
       s._shape = buildShape(caps, circ, M.ks, w0 * 0.9, inkT, inkCaps);
-      if (M.extra) Object.assign(s._shape.paths, extraPieces(s, M.extra, xs, ys, nx, ny, w, L, n, w0, M.hair));
+      // v86: two colours (s.tint2 on one of Paint's brushes): which step of colour each point is in
+      // (on a copy of the line with points put in between, so a quick stroke of few points still changes colour smoothly)
+      const D = s.tint2 && M.grad ? densify(s, L, n, { xs, ys, nx, ny, w, L, sp }) : null, G = D ? gradSeg(s, D.L, D.n) : null;
+      if (M.extra) Object.assign(s._shape.paths, D ? extraPieces(s, M.extra, D.xs, D.ys, D.nx, D.ny, D.w, D.L, D.n, w0, { ...M.hair, grad: G, sp: D.sp }) : extraPieces(s, M.extra, xs, ys, nx, ny, w, L, n, w0, M.hair));
+      if (M.hair && M.hair.flat) D ? flatBody(s._shape.paths, D.xs, D.ys, D.n, w0, G) : flatBody(s._shape.paths, xs, ys, n, w0, null);
+      if (G && M.grad === 'band') {   // Wet: its rim and its body, a path of each per step of colour (ga, gb)
+        const P = s._shape.paths, wd = new Float32Array(D.n); for (let i = 0; i < D.n; i++) wd[i] = w0 * 1.02 * taperAt(D.L[i]);
+        for (let j = 0; j < GRAD_K; j++) { P['ga' + j] = new Path2D(); P['gb' + j] = new Path2D(); }
+        capsAlong(D.xs, D.ys, wd, 0, D.n - 1, 1).forEach((c, ci) => { const j = G[ci]; addCap(P['ga' + j], c[0], c[1], c[2], c[3], c[4], c[5]); addCap(P['gb' + j], c[0], c[1], c[2] * 0.84, c[3], c[4], c[5] * 0.84); });
+      }
+      if (G) s._grad = true;
       if (M.puffs) s._shape.w0 = w0 * 0.75;
       if (M.clear) s._shape.noHide = true;   // see-through: covers nothing
       s._shape.bb = s._bb;
@@ -241,6 +251,8 @@ export function prepare(s) {
   if (s._dot) { const rr = (s.tool === 'beads' ? BEAD_R * 2.2 : NEON_W * 1.4) * sz; s._shape = buildShape([], [M.geo ? [p[0][0], p[0][1], rr * M.geo.bead, M.geo.sides, M.geo.spin] : [p[0][0], p[0][1], rr]], M.ks, rr, M.comic ? 0.26 * rr : (M.ink || 0) * rr); }
   // v52: a tapped Fur dot is furry too (hairs all round: extraPieces), and a Mochi dot gets its powder
   if (s._dot && (M.extra === 'fur' || M.extra === 'mochi')) { const rr = NEON_W * 1.4 * sz; Object.assign(s._shape.paths, extraPieces(s, M.extra, [p[0][0]], [p[0][1]], [0], [1], [rr], [0], 1, rr)); }
+  if (s._dot) s._grad = false;   // a tap is one colour, the first
+  if (s._dot && M.hair && M.hair.flat && !M.extra) { const F = flatOf(NEON_W * 1.3 * sz), P = s._shape.paths, x = p[0][0], y = p[0][1]; P.fl = new Path2D(); P.fm = new Path2D(); addCap(P.fm, x - F.x * F.w, y - F.y * F.w, F.d * 1.6, x + F.x * F.w, y + F.y * F.w, F.d * 1.6); }   // v86: a tap of the flat brush is the print of its edge
   if (s._dot && M.extra === 'bristle') { const H = M.hair || {}, P = s._shape.paths; if (H.two) P.br2 = new Path2D(); P.br = H.flat ? flatDab(p[0][0], p[0][1], NEON_W * 1.3 * sz, hash32(s.id, 6)) : dabPath(p[0][0], p[0][1], NEON_W * 1.4 * sz, hash32(s.id, 6), H, P.br2); s._shape.noHide = true; }   // a dab of the brush
 }
 // Code cells or garden blooms at points (Beads, and single dots)

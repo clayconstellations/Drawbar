@@ -559,7 +559,7 @@ export function schedule() {
       if (lane.role === 'swell') {
         // a swell sounds only if the hit it rises into will (same tests, on the drum lane, for the hit's own turn)
         const di = LANES.findIndex(l => l.role === 'drums'), dl = LANES[di], h = ev.tgt, hc = c + (ev.next ? 1 : 0);
-        if (!dl || !dl.events.includes(h) || !sounds(dl, di, h, hc)) continue;
+        if (!ev.drop && (!dl || !dl.events.includes(h) || !sounds(dl, di, h, hc))) continue;
         playEvent(lane, ev, beat ? secAt(tt + lane.origin) : tt + lane.origin); continue;
       }
       const ix = ev.idx;
