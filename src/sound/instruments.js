@@ -45,7 +45,7 @@ export function releaseNotes() {
   } catch (e) {}
   sounding = [];
 }
-export const resetVoices = () => { voiceEnds = []; drumEnds = []; lowEnds = []; seqEnds = []; swEnds = []; waves.clear(); pWaves.clear(); };
+export const resetVoices = () => { voiceEnds = []; drumEnds = []; lowEnds = []; snHits = []; seqEnds = []; swEnds = []; waves.clear(); pWaves.clear(); };
 // Wavetable: two seeded spectra per map, as periodic waves (made once per map)
 const waves = new Map();
 function mapWaves() {
@@ -275,6 +275,14 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
   if (drumEnds.length > 40) return;
   const LEG = world().legacy, K2 = k2 != null && !LEG ? MAP.kit2 : null;   // v74: a hit of the map's second kit (k2: which of its lines)
   const D = K2 && K2.kind === 'micro' ? { ...MAP.dr, micro: K2.micro } : (tw && tw.dr) || MAP.dr, kit = MAP.kit, DM = LEG ? null : MAP.dmix, out = gain(K2 ? K2.lvl || 1 : (((D.micro || D.r505) && !LEG) ? 1 : pieceTrim(piece, MAP.dn ?? MAP.n, LEG)) * (DM && DM.lvl ? DM.lvl[piece] : 1) * (GH ? ghostUp(MAP.dn ?? MAP.n, tw.g.kind) * (MAP.gkLvl || 1) : 1) * (rl || 1));   // (the trims were measured for the kit a micro map had before)
+  // v83: the snare is one drum: a new hit cuts off what is left of the last one, and never rings over it
+  if (piece === 1 && !LEG && !K2) {
+    const cut = (o, at) => { o.gain.cancelScheduledValues(at); o.gain.setValueAtTime(o.gain.value, at); o.gain.setTargetAtTime(0, at, 0.003); };
+    snHits = snHits.filter(x => x.t > now - 1.5 && x.t <= now + 3);
+    for (const x of snHits) if (x.t <= t && !x.cut) { x.cut = true; cut(x.out, t); }
+    const nx = snHits.filter(x => x.t > t).sort((a, b) => a.t - b.t)[0]; if (nx) cut(out, nx.t);
+    snHits.push({ t, out, cut: !!nx });
+  }
   const oz = GH && GH.f ? out.connect(filt(...GH.f(GH.u))) : out;
   if (K2 && K2.clear) out.connect(N.k2In); else   // v82 (056): a second kit that skips the first one's dark top and drive
   if (DM && DM.sat && DM.sat[piece]) { const ws = softClip(DM.sat[piece][0]); oz.connect(ws).connect(gain(DM.sat[piece][1])).connect(N.fam.drums.inp); }   // v77 (747): saturation on one drum alone [amount, make-up]
@@ -482,13 +490,19 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
     else if (D.perc === 'rim') { const bp = filt('bandpass', 1800, 5); bp.connect(out); tone(pcHz(rt + 7, 700), pcHz(rt + 7, 700), 0.001, 0.035, v * 0.45, 'square', bp); }
     else tone(fifth * 1.3, fifth, 0.08, 0.3, v * 0.55);
   }
+  if (D.punch && !LEG && !K2 && !GH && !rl && piece < 2) {
+    // v83 (map 259, dr.punch): a punchier kit under the map's own: a hard short kick, a tight snare and clap together
+    const a = v * D.punch;
+    if (piece === 0) { tone(190, 52, 0.035, 0.17, a * 0.9); nz(0.005, a * 0.5, 'highpass', 2200, 0.7, 0.0004); }
+    else { tone(330, 190, 0.014, 0.075, a * 0.7, 'triangle'); nz(0.1, a * 0.75, 'highpass', 2000, 0.7, 0.0006); [0, 0.009, 0.019].forEach((d, i) => nz(i === 2 ? 0.12 : 0.008, a * 1.5, 'bandpass', 1500, 1.1, 0.0008, t + d)); }
+  }
   src.forEach(o => { o.start(t); o.stop(end); });
   drumEnds.push(end);
   setTimeout(() => { try { out.disconnect(); } catch (e) {} }, (end - now + 0.5) * 1000);
 }
 
 // ----- v42: bass and the busy synth
-let lowEnds = [];
+let lowEnds = [], snHits = [];
 const softClip = a => { const ws = actx.createWaveShaper(); ws.curve = driveCurve(a); ws.oversample = '2x'; return ws; };
 // sub:  a sine that drops onto its note (the punch), held, then let go slowly; a little drive and a quiet layer an
 //       octave up give it harmonics, so it can still be heard on small speakers that cannot play the low note itself
@@ -595,11 +609,11 @@ export function bassVoice(B, hz, hz2, t, vel, dur, acc, mv) {   // mv (v53): { c
   } else if (B.pulse && !world().legacy) {
     // v82 (map 262, bass.pulse): an 80s synth bass: two saws apart and a square an octave down through a four-pole low-pass
     // with a small pluck to it, each note alike and shut before the next, so a run of them pulses (buildBass writes the run)
-    const g = gain(0), l1 = filt('lowpass', 300, 1.6), l2 = filt('lowpass', 300, 0.8), peak = vel * 0.15, on = Math.max(0.05, dur * 0.8), rest = clamp(hz * 5 * (0.6 + 0.9 * live.tone) * Math.pow(2, mv ? mv.c * 0.7 : 0), 180, 2400);
+    const g = gain(0), l1 = filt('lowpass', 300, 1.6), l2 = filt('lowpass', 300, 0.8), peak = vel * 0.15 * (B.run || !acc ? 1 : 1.2), pl = B.pluckier ? 0.55 : 1, on = Math.max(0.05, B.run ? dur * 0.8 : Math.min(dur * 0.8, 0.45 * pl)), rest = clamp(hz * 5 * (0.6 + 0.9 * live.tone) * Math.pow(2, mv ? mv.c * 0.7 : 0), 180, 2400);
     end = t + on + 0.25;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.setTargetAtTime(peak * 0.7, t + 0.004, 0.09); g.gain.setTargetAtTime(0, t + on, 0.02);
-    for (const l of [l1, l2]) { l.frequency.setValueAtTime(Math.min(rest * 2.6, 6000), t); l.frequency.setTargetAtTime(rest, t + 0.004, 0.06); }
-    for (const [ty, mul, c, amp, dest] of [['sawtooth', 1, -9, 0.42, l1], ['sawtooth', 1, 9, 0.42, l1], ['square', 0.5, 0, 0.26, l1], ['sine', 1, 0, 0.35, g]]) { const o = osc(ty, hz * mul); o.detune.value = c; o.connect(gain(amp)).connect(dest); src.push(o); }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.setTargetAtTime(peak * (B.pluckier ? 0.25 : 0.7), t + 0.004, 0.09); g.gain.setTargetAtTime(0, t + on, 0.02);
+    for (const l of [l1, l2]) { l.frequency.setValueAtTime(Math.min(rest * (B.pluckier ? 5 : 2.6), 7000), t); l.frequency.setTargetAtTime(rest * pl, t + 0.004, 0.06); }
+    for (const [ty, mul, c, amp, dest] of [['sawtooth', 1, -9, 0.42, l1], ['sawtooth', 1, 9, 0.42, l1], ['square', 0.5, 0, 0.26, l1], ['sine', 1, 0, 0.35, g]]) { const o = osc(ty, hz * mul); o.detune.value = c; if (hz2 && !B.run) { o.frequency.setValueAtTime(hz * mul, t); o.frequency.setTargetAtTime(hz2 * mul, t + on * 0.6, 0.02); } o.connect(gain(amp)).connect(dest); src.push(o); }
     l1.connect(l2).connect(g).connect(out);
   } else if (B.beep && !world().legacy) {
     // v74 (map 742, bass.beep): a soft beep on the acid's line: a gently folded triangle through a low-pass, a plain

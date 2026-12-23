@@ -189,7 +189,7 @@ export function arrange() {
   // v68: a pattern that holds still keeps its notes and drops the motion-shaped parts: the kit, the bass and the busy
   // synth thin as for a small drawing (lite at 0.4), no ratchets, rolls or preset rhythms, and line notes ring longer (P.still)
   const still = !world().legacy && ((score.mode === 'kaleido' && score.krot === false) || (score.mode === 'tiles' && !score.trot && score.tslide === false)), sf = still ? 0.4 : 1;
-  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, ink) * zf, swing: clocked ? MAP.swing * th(g[4]) : 0, ...(world().legacy ? {} : { lite: sf * clamp((busy(n, ink) * zf - 0.08) / 0.4, 0, 1), ...(still ? { still: true } : {}), ...(MAP.dslow ? { dlite: sf * clamp((busy(n, ink) * zf - 0.08) / 0.85, 0, 1) } : {}) }) };
+  const P = { wet: 0.24 + 0.34 * th(g[1]), bright: Math.pow(2, 1.1 * Math.tanh(g[2])), dens: (0.6 + 0.6 * th(g[0])) * MAP.density * busyDens(n, ink) * zf, swing: clocked ? MAP.swing * th(g[4]) : 0, ...(MAP.lslow && !world().legacy ? { ls: 0.3 + 0.7 * Math.pow(clamp(busy(n, ink), 0, 1), 2) } : {}),   /* v83 (962, MAP.lslow): the lines stay sparse until the canvas is quite full */ ...(world().legacy ? {} : { lite: sf * clamp((busy(n, ink) * zf - 0.08) / 0.4, 0, 1), ...(still ? { still: true } : {}), ...(MAP.dslow ? { dlite: sf * clamp((busy(n, ink) * zf - 0.08) / 0.85, 0, 1) } : {}) }) };
   // v57: where the drums feed the delay, the drawing sets how much (one aspect of the canvas and a direction, per map)
   if (!world().legacy && MAP.dfx && MAP.dfx.delay) { const h = hash32(MAP.n, 0x5e4d), x = clamp(f[[2, 1, 0, 8, 7][h % 5]], 0, 1); P.ddly = 0.3 + 1.4 * ((h >>> 8) & 1 ? x : 1 - x); }
   // v77 (MAP.dark): the drawing sets how much treble feeds the reverb and the delay: one aspect of the canvas per map and
@@ -265,7 +265,7 @@ export function arrange() {
     const bars = base === 'beat' ? period / bb() : period * score.tempo / (60 * bb());
     seenPass(cands); effectPass(cands, steps);
     if (hand) HC = { cands: cands.map(c => ({ ...c })), period, base, origin, steps, bars };
-    const r = tonal ? select(cands, BUDGET.lines * (MAP.dcap && !world().legacy ? Math.min(P.dens, MAP.dcap) : P.dens) * bars * (MAP.thin && !world().legacy ? MAP.thin : 1), steps, true, clocked, P.swing, !world().legacy && clocked && base === 'beat' ? Math.round(origin * 4) & 1 : 0) : { keep: [], kw: 0, dw: 0 };
+    const r = tonal ? select(cands, BUDGET.lines * (MAP.dcap && !world().legacy ? Math.min(P.dens, MAP.dcap) : P.dens) * (P.ls || 1) * bars * (MAP.thin && !world().legacy ? MAP.thin : 1), steps, true, clocked, P.swing, !world().legacy && clocked && base === 'beat' ? Math.round(origin * 4) & 1 : 0) : { keep: [], kw: 0, dw: 0 };
     kept += r.kw; dropped += r.dw;
     if (tonal) lanes.push({ role: 'lines', base, period, origin, events: r.keep, free: score.mode === 'free', ...(MAP.harm && !world().legacy ? { gateBeats: bb() * MAP.harm.bars * MAP.harm.steps.length } : {}) });
   }
@@ -308,7 +308,7 @@ export function arrange() {
       return { sx: pt[0], sy: pt[1], ph: pt[2] / s._dur, h: relH(rawH(pt[0], pt[1])), w: 0.4 + 0.5 * (1 - sn), s, rec, m: false, pan: clamp(pt[0] * zoom, -1, 1) * 0.6 };
     });
     seenPass(cands); effectPass(cands, steps);
-    const r = select(cands, Math.max(3, 8 * (MAP.dcap && !world().legacy ? Math.min(P.dens, MAP.dcap) : P.dens) * (MAP.thin && !world().legacy ? MAP.thin : 1)), steps, true, clocked, P.swing);
+    const r = select(cands, Math.max(3, 8 * (MAP.dcap && !world().legacy ? Math.min(P.dens, MAP.dcap) : P.dens) * (P.ls || 1) * (MAP.thin && !world().legacy ? MAP.thin : 1)), steps, true, clocked, P.swing);
     kept += r.kw; dropped += r.dw;
     if (kale && C > 1 && C <= 7 && score.spiral < 0.3) {
       // Canon: fainter echoes a fold later, transposed or mirrored
@@ -510,7 +510,7 @@ export function buildDrums(list, P0, solo) {
   // v59 (maps 560, 496: hx.more): more hat rhythms to pick from
   const HAT_R2 = [...HAT_R, st => st % 2 === 1, st => st % 4 === 2, st => st % 4 === 0 || st % 4 === 3, st => st % 8 < 3 || st % 8 === 5, st => [0, 3, 6, 8, 11, 14].includes(st), st => st % 6 < 4, st => ![3, 5, 9, 11, 15].includes(st), (st, rot) => mod(st - rot, 5) === 0 || st % 4 === 2];
   // v67 (hx.six: 443, 828, 587, 236, 237): hat rhythms that are mostly sixteenths; the drawing picks one per section
-  const HAT_S = [() => true, st => st % 4 !== 1, st => st % 4 !== 3, (st, rot, sg) => hashFrac(sg, st, 0x92) < 0.82, st => ![3, 5, 9, 11, 15].includes(st), st => st % 8 !== 6, (st, rot) => mod(st - rot, 5) !== 0, st => st % 8 !== 1 && st !== 14];
+  const HAT_S = [() => true, st => st % 4 !== 1, st => st % 4 !== 3, (st, rot, sg) => hashFrac(sg, st, 0x92) < 0.82, st => ![3, 5, 9, 11, 15].includes(st), st => st % 8 !== 6, (st, rot) => mod(st - rot, 5) !== 0, st => st % 8 !== 1 && st !== 14, (st, rot) => mod(st - rot, 7) !== 3, st => st % 8 < 5 || st === 14, st => st % 2 === 0 || st % 8 > 4, (st, rot, sg) => st % 2 === 0 || hashFrac(sg, st, 0x93) < 0.55, st => ![4, 12].includes(st), (st, rot) => mod(st - rot, 6) < 4].slice(0, HX && HX.wide ? 14 : 8);   // v83 (174, hx.wide): six more
   // v53, tre maps: kick and snare always on a 3/16 pattern (in place of a breakbeat or the even spread), hats accented on the pulse
   const TRE = legacy || hand || LT < 0.4 ? 0 : MAP.tre;
   if (TRE && !X.kick316) { const h = hash32(DN, 0x5e49, 7); X.kick316 = K316[(h + cnt[0] + cvn) % K316.length]; X.snare316 = S316[((h >>> 8) + cnt[1] + cvn) % S316.length]; pcs[0].k = Math.max(pcs[0].k, 1); pcs[1].k = Math.max(pcs[1].k, 1); }
@@ -605,8 +605,7 @@ export function buildDrums(list, P0, solo) {
     const evB = pattern(B, 1); for (const e of evB) e.sec = [2 * own(e), own(e), 2 * own(e)];
     ev = ev.concat(evB);
   }
-  // (v82, sync: 'tri', map 191: triplets against the beat, with gaps, in place of 416's sixteenths)
-  const SYNC = X.sync === 'tri' ? [[8, 20 / 3, 16 / 3, 8 / 3], [16 / 3, 4, 8 / 3, 4 / 3], [8, 16 / 3, 4 / 3], [20 / 3, 4, 8 / 3, 4 / 3]] : [[7, 4, 1], [6, 3, 1], [7, 5, 2], [6, 4, 3, 1]];
+  const SYNC = [[7, 4, 1], [6, 3, 1], [7, 5, 2], [6, 4, 3, 1]];
   if (X.sync && !legacy) {
     // v76 (416, dx.sync): no roll. Its fills (below) are a few snare hits off the beat, growing louder, one of four
     // figures picked by the drawing. Where the drawing gives no fills (the pattern never changes), the figure comes
@@ -660,6 +659,15 @@ export function buildDrums(list, P0, solo) {
       }
     });
   }
+  // v83: one drum never sounds twice at once. A fill used to land on top of the pattern's own snare (kick, percussion): of
+  // two hits of one piece at the same place on the same turn, the louder stays.
+  { const at = (e, c) => !(e.cyc && mod(c, e.cyc[0]) !== e.cyc[1]) && !(e.not && mod(c, e.not[0]) === e.not[1]) && !(e.not2 && mod(c, e.not2[0]) === e.not2[1]) && !(e.sec && (mod(c, e.sec[0]) < e.sec[1] || mod(c, e.sec[0]) >= e.sec[2])) && !(e.out && resting(e, c)), gone = new Set();
+    if (!legacy) for (const q of ev) if (q.cyc && !q.even && q.piece !== 2) for (const e of ev) {
+      if (e === q || e.piece !== q.piece || gone.has(e) || Math.abs(e.ph - q.ph) * T > 0.6 || !at(e, q.cyc[1])) continue;
+      if (e.w >= q.w || (e.cyc && !e.even)) { gone.add(q); break; }
+      (e.out = e.out || []).push([q.cyc[0], q.cyc[1], q.cyc[1] + 1]);
+    }
+    if (gone.size) ev = ev.filter(e => !gone.has(e)); }
   // v64: a kick and a snare never at the same moment, in any map. The pattern and the fills already see to it; what is
   // left is the roll and hits from different sections: the kick rests on the turns the other sounds, or goes.
   { const gone = new Set(), sn = ev.filter(e => e.piece === 1);
@@ -744,7 +752,7 @@ export function buildBass(S, P, drums, B = MAP.bass) {
     // v61: acid lines lean off the beat. A note count that divides the bar evenly (2, 4, 8, 12, 16 give straight quarters,
     // eighths or sixteenths) moves to the odd count beside it (3, 5, 7, 9, 11, 13), which spreads unevenly; B.tre (924, 179,
     // 727, 922) puts the line on a 3/16 pulse as the tre maps do
-    if (B.pulse) {
+    if (B.run) {
       // v82 (map 262): the run of a pulsing 80s bass: every eighth, or every sixteenth once the drawing is busy. The note
       // holds for half a bar at a time, read from the lowest strokes' rise and fall; the drawing picks one of four ways to
       // bounce the octave. Notes on the beat are the quieter ones, as if ducking under the kick

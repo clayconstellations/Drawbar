@@ -24,7 +24,7 @@ import { GCELL, glyphCells, glyphShape, lineSamples } from './glyphs.js';
 import { stampPts, stampShape } from './stamps.js';
 import { drawLive, liveFrame } from './glitchfx.js';
 import { pulseFrame } from '../sound/pulse.js';
-import { drawBgStars, drawFilm, drawSpaceBg, drawTwinkles } from './space.js';
+import { crowd, drawBgStars, drawFilm, drawSpaceBg, drawTwinkles } from './space.js';
 import { drawMicroBg, drawPaperBg } from './micro.js';
 
 export const cv = $('cv'), ctx = cv.getContext('2d');
@@ -174,13 +174,11 @@ export function refreshHidden() { HIDDEN = computeHidden(); hiddenAt = 0; hidden
 export const maskC = document.createElement('canvas'), maskX = maskC.getContext('2d', { willReadFrequently: true });
 const inky = s => MATS[s.color].extra === 'bristle' && useSprite(s), MSPR = { c: document.createElement('canvas'), owner: null, w: 0, h: 0 };
 MSPR.x = MSPR.c.getContext('2d', { willReadFrequently: true });   // kept beside the mask, so reading it back never waits for the graphics chip
-// Strokes that are wholly painted over in a style whose strokes have gaps: not drawn, still heard
-export let OFF = new Set();
 // The work is cut into steps (one stroke each) so it can also run a little per frame: see checkHiddenSoon.
 function hiddenStart() {
   const S = score.strokes.slice(), sc = Math.min(1, 200 / Math.max(fb.width, fb.height)), W = Math.max(8, Math.round(fb.width * sc)), H = Math.max(8, Math.round(fb.height * sc));
   if (maskC.width !== W || maskC.height !== H) { maskC.width = W; maskC.height = H; }
-  return { S, i: S.length < 2 ? -1 : S.length - 1, hid: new Set(), off: new Set(), thru: null, cov: new Uint8Array(W * H), any: false, W, H };
+  return { S, i: S.length < 2 ? -1 : S.length - 1, hid: new Set(), thru: null, cov: new Uint8Array(W * H), any: false, W, H };
 }
 // Runs for about ms milliseconds; true when finished
 function hiddenStep(J, ms) {
@@ -192,12 +190,12 @@ function hiddenStep(J, ms) {
     if (inky(s)) {
       // v82, Paint: a dry brush has gaps, so it never counted as covering or covered. Here each stroke's own picture is
       // made small, copies and all, and how much of it still shows through the ink of the newer ones is added up. Under
-      // about a hundredth, and nowhere more than a hint: it is left out of the drawing (OFF). The music is not touched.
+      // about a hundredth, and nowhere more than a hint: it counts as covered, so it is neither drawn nor heard (v83).
       if (!J.thru) J.thru = new Float32Array(W * H).fill(1);
       maskX.setTransform(1, 0, 0, 1, 0, 0); maskX.clearRect(0, 0, W, H); frameNorm(maskX, maskC); drawCopies(maskX, s, 0, Infinity, MSPR);
       const d = maskX.getImageData(0, 0, W, H).data, T = J.thru; let sum = 0, seen = 0, top = 0;
       for (let p = 0, q = 3; p < W * H; p++, q += 4) if (d[q]) { const a = d[q] / 255, v = a * T[p]; sum += a; seen += v; if (v > top) top = v; }
-      if (sum && top < 0.3 && seen < sum * 0.012) J.off.add(s);
+      if (sum && top < 0.3 && seen < sum * 0.012) hid.add(s);
       else for (let p = 0, q = 3; p < W * H; p++, q += 4) if (d[q]) T[p] *= 1 - d[q] / 255;
       J.i--; if (performance.now() - t0 > ms) break; continue;
     }
@@ -236,9 +234,6 @@ function stepHiddenCheck(now) {
   if (!hiddenJob) hiddenJob = hiddenStart();
   if (!hiddenStep(hiddenJob, testFirst ? 9 : 3)) return;
   const first = testFirst; testFirst = false;
-  // (a stroke newly painted over needs no redraw: it is already covered. One that shows again does.)
-  const off = hiddenJob.off; for (const s of OFF) if (!off.has(s) && score.strokes.includes(s)) softWanted = true;
-  OFF = off;
   const hid = hiddenJob.hid, live = new Set(score.strokes);
   hiddenAt = 0; hiddenJob = null;
   let same = true;
@@ -252,7 +247,7 @@ function stepHiddenCheck(now) {
 export function unitsOf(strokes) {
   const out = [];
   for (const s of strokes) {
-    if (HIDDEN.has(s) || OFF.has(s)) continue;
+    if (HIDDEN.has(s)) continue;
     if (!isStill(s)) { out.push({ s }); continue; }
     const bb = s._bb.slice();
     out.push({ list: [s], color: s.color, tool: s.tool, bb, _bb: bb, shape: s._shape });
@@ -286,16 +281,17 @@ export function stepRelight(now) {
         R.cur = { canvas: c, x }; R.items.push(R.cur);
       }
       const ops = MATS[it.color].cost + (it.shape.stamps ? it.shape.stamps.length / 6 : 0);
-      cost += drawCopies(R.cur.x, it.list[0]) * (useSprite(it.list[0]) ? 2 : ops);
+      crowd.on = score.mode !== 'free';
+      const drawn = drawCopies(R.cur.x, it.list[0]); crowd.on = false;
+      cost += drawn * (useSprite(it.list[0]) ? 2 : ops);
       if (R.build) for (const s of it.list) glowOf(R.g, s);
     } else { R.cur = null; R.items.push({ s: it.s }); }
   }
   setComposeRot(saved);
   if (R.i >= S.length) {
     relight = null; pending.length = 0;
-    // A redraw that took a single frame just appears; a longer one fades in
-    if (!(R.build && R.frames === 1) && !hold) fade = { old: ITEMS, t0: now, both: R.build };
-    if (hold) hold.t0 = now;
+    // v83: a redraw appears whole, in one frame, as soon as it is ready (no fade). Only a change of light is cross-faded
+    if (!R.build) fade = { old: ITEMS, t0: now }; else if (hold) dropHold();
     ITEMS = R.items; [pool, poolB] = [poolB, pool]; litRot = R.rot;
     if (R.build) { [glowS, glowT] = [glowT, glowS]; [gsctx, gtctx] = [gtctx, gsctx]; trimPool(pool, R.gi); }
   }
@@ -311,7 +307,7 @@ function glowOf(g, s) {
 }
 // A full redraw (pattern or knob change, undo, clip load) is spread over frames, about 8 ms each, so the animation never
 // stops for it (v25; it used to be one long pause, growing with strokes x copies). With something on screen, the new
-// picture is drawn out of sight and faded in (v82: always; with nothing on screen yet strokes used to appear one by one).
+// picture is drawn out of sight and put up in one piece when it is whole (v83; no fade).
 let buildBudget = 150, frameDt = 16, trimAt = 0;
 // A stroke went over the style's limit: redraw without the oldest once drawing has paused (v58)
 export const trimLater = () => { trimAt = performance.now() + 450; };
@@ -322,6 +318,7 @@ function startBuild(rot) {
   const g = gtctx;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height);
   relight = { rot, i: 0, gi: 0, items: [], cur: null, build: true, g };
+  crowd.reset();
 }
 // Layers no longer used give their memory back at once (setting a canvas to 0 x 0 frees it; phones have little canvas memory)
 function trimPool(list, used) {
@@ -331,7 +328,7 @@ function trimPool(list, used) {
 // Leaving a tab: drop its cached layers and any re-lighting in progress, and let the next tab measure its own speed
 export function releaseCanvases() {
   trimPool(pool, 0); trimPool(poolB, 0);
-  ITEMS = []; relight = null; fade = null; groupsDirty = true; pending.length = 0; dropHold(); OFF = new Set();
+  ITEMS = []; relight = null; fade = null; groupsDirty = true; pending.length = 0; dropHold(); crowd.reset();
   starC.width = starC.height = 0; starKey = '';
   if (quality !== 1) { quality = 1; relayout(); }
   slowFor = fastFor = 0; frameEma = 16; buildBudget = 150;
@@ -371,7 +368,7 @@ function stepAppend(first) {
   const saved = composeRot;
   setComposeRot(litRot);
   frameNorm(p.top.x, p.top.canvas);
-  const n = syncDraw ? 1e9 : p.n, total = drawCopies(p.top.x, s, p.next, p.next + n);
+  const n = syncDraw ? 1e9 : p.n, total = (crowd.on = score.mode !== 'free', drawCopies(p.top.x, s, p.next, p.next + n)); crowd.on = false;
   p.next += n;
   setComposeRot(saved);
   if (p.next >= total) { pending.shift(); if (pending.length) pending[0].n = 1; }
@@ -562,11 +559,11 @@ export function frame(now) {
   if (pending.length && !groupsDirty) stepAppend();
   else if (relight) stepRelight(now);
   else if (!fade && lightNeeded && !world().render.fixedLight && rot !== litRot && Math.abs(mod(rot - litRot + Math.PI, TAU) - Math.PI) > 0.1) relight = { rot: rot + 0.03, i: 0, gi: 0, items: [], cur: null };
-  if (fade && now - fade.t0 > (fade.both ? 120 : 160)) fade = null;
+  if (fade && now - fade.t0 > 160) fade = null;
   setComposeRot(rot);
   fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.clearRect(0, 0, fb.width, fb.height);
   gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.clearRect(0, 0, glowC.width, glowC.height); gctx.drawImage(glowS, 0, 0);
-  const fa = fade ? clamp((now - fade.t0) / (fade.both ? 120 : 160), 0, 1) : 1;
+  const fa = fade ? clamp((now - fade.t0) / 160, 0, 1) : 1;
   let pulses = null;
   liveFrame();
   const still = reduceMotion.matches;   // reduced motion: live strokes hold still
@@ -574,8 +571,8 @@ export function frame(now) {
     const it = ITEMS[j];
     if (it.canvas) {
       fctx.setTransform(1, 0, 0, 1, 0, 0);
-      // Re-light: new over old. Redraw: the new picture comes in first, then the old one leaves (parts in both never dip)
-      if (fade && fade.old[j] && fade.old[j].canvas) { fctx.globalAlpha = fade.both ? Math.min(1, 2 - 2 * fa) : 1; fctx.drawImage(fade.old[j].canvas, 0, 0); fctx.globalAlpha = fade.both ? Math.min(1, 2 * fa) : fa; }
+      // Re-light: new over old
+      if (fade && fade.old[j] && fade.old[j].canvas) { fctx.globalAlpha = 1; fctx.drawImage(fade.old[j].canvas, 0, 0); fctx.globalAlpha = fa; }
       fctx.drawImage(it.canvas, 0, 0); fctx.globalAlpha = 1;
       continue;
     }
@@ -610,11 +607,8 @@ export function frame(now) {
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (world().render.space && fb.width > 8) blitLayer(ctx, starLayer(), W, H, B, rot, cd);
-  const hA = hold ? (hold.t0 ? 1 - (now - hold.t0) / 160 : 1) : 0;
-  if (hold && hA <= 0) dropHold();
-  if (hold && !hold.t0) blitHold(ctx, W, H, B, rot, 1);
+  if (hold) blitHold(ctx, W, H, B, rot, 1);
   blitPicture(ctx, W, H, B, rot, cd, true); shownCd = cd; shownRot = rot;
-  if (hold && hold.t0) blitHold(ctx, W, H, B, rot, hA);
   if (world().render.film) drawFilm(ctx, W, H, now, reduceMotion.matches);
   ctx.restore();
   setNorm(ctx);

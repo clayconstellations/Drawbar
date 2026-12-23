@@ -72,9 +72,21 @@ const hocketDur = (t, d) => { const x = Math.min(d, 30 / score.tempo); hkS.until
 // v57, the low register (under G3): two notes that sound together there are the same note or at least a minor third
 // apart. A new low note that would sit closer to one still sounding tries the steps around it; if none is clear it rests.
 const lows = [];
+// v83: no note may complete a diminished triad (two minor thirds stacked, in any order) with what is sounding or has only just
+// stopped, whichever parts the three notes come from. RING: every pitched note played, held half a beat past its end.
+let RING = [], ringN = -1;
+const ring = (m, t, dur) => { RING.push({ p: mod(Math.round(m), 12), on: t, end: t + dur + 30 / score.tempo }); };
+function dims(m, t, dur) {
+  if (ringN !== MAP.id) { ringN = MAP.id; RING = []; }
+  RING = RING.filter(x => x.end > t - 0.5);
+  const on = new Set(), p = mod(Math.round(m), 12); for (const x of RING) if (x.end > t && x.on < t + dur) on.add(mod(x.p - p, 12));
+  return (on.has(3) && on.has(6)) || (on.has(3) && on.has(9)) || (on.has(6) && on.has(9));
+}
+// The nearest scale step that is clear (null: the note rests)
+function noDim(mk, t, dur) { for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { const m = mk(k); if (m != null && !dims(m, t, dur)) return m; } return null; }
 function lowClear(mk, t, dur) {
   for (let i = lows.length - 1; i >= 0; i--) if (lows[i].end <= t) lows.splice(i, 1);
-  for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { const m = mk(k); if (lows.every(n => n.m === m || Math.abs(n.m - m) >= 3)) { if (m < LOW + 3) lows.push({ m, end: t + dur }); return m; } }
+  for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { const m = mk(k); if (lows.every(n => n.m === m || Math.abs(n.m - m) >= 3) && !dims(m, t, dur)) { if (m < LOW + 3) lows.push({ m, end: t + dur }); return m; } }
   return null;
 }
 // v58: the Play pane's track levels (prefs.trk; the bass has its own bus, see applyVolumes)
@@ -121,7 +133,7 @@ export function brushNote(act, o) {
     return void put(hz, t, w, Math.max(dur, 0.25), bright, Math.abs(p) > 1 ? { from: clamp(p, -1200, 1200), slide: 0.1 + 0.14 * a } : null);
   }
   if (act === 2 || act === 3) {
-    const at = act === 2 ? [1, 2, 3].slice(0, a > 0.75 ? 3 : 2).map(k => k * (bs / 8 > 0.085 ? 1 / 12 : 1 / 8)) : [0.38, 0.66, 0.85, 0.97].map(x => x * (short ? 0.42 : 0.7 + 0.5 * a)), lv = act === 2 ? [0.55, 0.38, 0.25] : [0.58, 0.4, 0.27, 0.17];
+    const at = act === 2 ? [1, 2, 3].slice(0, a > 0.75 ? 3 : 2).map(k => k / 8) : [0.38, 0.66, 0.85, 0.97].map(x => x * (short ? 0.42 : 0.7 + 0.5 * a)), lv = act === 2 ? [0.55, 0.38, 0.25] : [0.58, 0.4, 0.27, 0.17];
     const slow = inst === 'pad' ? 0.45 : (inst === 'fm' || inst === 'add') && MAP.syn.att > 0.06 ? MAP.syn.att : 0;
     if (slow) { const l = at[at.length - 1] * bs; return void put(hz, t, w * 1.5, slow + l + 0.1, bright, { pulse: at.map((x, i) => [t + slow + x * bs, Math.min(1, lv[i] * 1.3)]) }); }   // a voice that speaks slowly cannot repeat fast: its one held note pulses
     put(hz, t, w * 1.1, Math.min(dur, at[0] * bs * 1.5), bright, { dec: 0.6 });
@@ -133,7 +145,8 @@ export function brushNote(act, o) {
   if (act === 5) { put(hz, t, w * 1.25, dur, bright * 1.35); if (hz < 1300) more(midi + 12, t, w * (0.3 + 0.25 * a), Math.min(dur, 0.25), bright * 1.6, { dec: 0.5 }); return; }
   if (act === 6) return void put(hz, t, w * 1.2, Math.min(dur, 0.12), bright * 0.7, { dec: 0.5 - 0.22 * a, lp: clamp(hz * 3, 350, 2600), dry: true });
   // Pearl: the nearest scale note above that makes a third, fourth, fifth or sixth (a fifth or more down low)
-  const ks = [[2, 4, 3, 5], [4, 2, 5, 3], [5, 2, 4, 3]][hash32(MAP.n, 0x5e70, 9) % 3], m2 = ks.map(k => noteAt(k)).find(m => m != null && (midi < LOW + 5 ? [7, 8, 9] : [3, 4, 5, 7, 8, 9]).includes(Math.round(m - midi)));
+  const ks = [[2, 4, 3, 5], [4, 2, 5, 3], [5, 2, 4, 3]][hash32(MAP.n, 0x5e70, 9) % 3], m2 = ks.map(k => noteAt(k)).find(m => m != null && (midi < LOW + 5 ? [7, 8, 9] : [3, 4, 5, 7, 8, 9]).includes(Math.round(m - midi)) && !dims(m, t, dur));
+  if (m2 != null) ring(m2, t, dur);
   put(hz, t, w * 0.9, dur, bright);
   if (m2 != null) more(m2, t + 0.012, w * (0.45 + 0.25 * a), dur, bright, null, clamp(-(ev.pan || 0) + 0.15, -1, 1));
 }
@@ -162,7 +175,7 @@ const ksLast = [-9, -9];
 export function playEvent(lane, ev, S) {
   if (world().legacy) return play(lane, ev, S);
   if (lane.role === 'drums') {
-    if (ev.piece < 2) { const at = S + pausedTotal - audioOffset; if (Math.abs(at - ksLast[1 - ev.piece]) < 0.03) return; ksLast[ev.piece] = at; }
+    if (ev.piece < 2) { const at = S + pausedTotal - audioOffset; if (Math.abs(at - ksLast[1 - ev.piece]) < 0.03 || Math.abs(at - ksLast[ev.piece]) < 0.03) return;   /* v83: nor the same drum twice at once */ ksLast[ev.piece] = at; }
     return play(lane, ev, S);
   }
   const bt = beatAt(S), nb = lane.role === 'swell' ? null : scaleTurn(bt);
@@ -221,7 +234,9 @@ function play(lane, ev, S) {
     const W = ev.sw || MAP.swell, L = MAP.scale.length, beat = beatAt(S + ev.len * pSec);   // the notes in play where it lands
     useBeat(beat + 0.02);
     // v58: no note a tritone from one already in the swell (stacked thirds on some degrees made a diminished chord: map 609)
-    const sm = []; for (const d of ev.degs) { const m = scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct); if (!sm.some(o => mod(m - o, 12) === 6)) sm.push(m); }
+    const sm = []; for (const d of ev.degs) { const m = scaleMidi(activeDeg(d, beat), MAP.low + 12 * W.oct); if (!sm.some(o => mod(m - o, 12) === 6) && (world().legacy || !dims(m, t, ev.len * pSec))) sm.push(m); }
+    if (!sm.length) return;
+    if (!world().legacy) sm.forEach(m => ring(m, t, ev.len * pSec));
     swellVoice(W, sm.map(mtof), t, ev.len * pSec, ev.w * trk('swell'), 60 / score.tempo);
     return;
   }
@@ -235,6 +250,7 @@ function play(lane, ev, S) {
     const cm = degs.map(d => scaleMidi(d, base)), cm2 = world().legacy ? cm : cm.map((m, i) => m < LOW && cm.some((o, j) => j !== i && Math.abs(o - m) > 0 && Math.abs(o - m) < 3) ? m + 12 : m);
     degs.forEach((d, i) => {
       const hz = mtof(cm2[i]), tn = t + (ev.strum || 0) * i;
+      if (!world().legacy) { if (i && dims(cm2[i], tn, dur)) return; ring(cm2[i], tn, dur); }
       midiNote(7, 69 + 12 * Math.log2(hz / 440), ev.w, tn, dur);
       voice(C.inst, hz, tn, vel, dur, degs.length > 1 ? (i / (degs.length - 1) - 0.5) * 2 * C.spread : 0, bright, ev.s);
     });
@@ -247,9 +263,10 @@ function play(lane, ev, S) {
     // v57: over a chord, a sub or dark pad keeps to the root and fifth, one note in four to the third
     const q7 = x => Math.round(x * L / 7), lowB = bass && B.kind !== 'acid', dOf = d => cr && lowB && d !== 0 ? (hashFrac(MAP.n, ev.idx, 0x1b) < 0.25 ? q7(2) : q7(4)) : d;
     const mOf = (d, k = 0) => scaleMidi(activeDeg(dOf(d) + k + (cr ? cr.root : 0) + (ev.shift || 0) + (ev.oct || 0) * L, beat), base); let d2 = clamp(ev.len * pSec, 0.03, bass && B.kind === 'pad' ? 10 : 4);
-    const m0 = lowB && !world().legacy ? lowClear(k => mOf(ev.deg, k), t, B.kind === 'pad' ? d2 + 0.4 : Math.min(d2, 1.2)) : mOf(ev.deg);
+    const m0 = lowB && !world().legacy ? lowClear(k => mOf(ev.deg, k), t, B.kind === 'pad' ? d2 + 0.4 : Math.min(d2, 1.2)) : world().legacy ? mOf(ev.deg) : noDim(k => mOf(ev.deg, k), t, d2);
     if (m0 == null) return;
     if (MAP.hocket && !lane.b2 && (!bass || B.kind === 'acid')) { if (!hocket(lane, ev, t)) return; d2 = hocketDur(t, d2); }
+    if (!world().legacy) ring(m0, t, d2);
     if (!bass && MAP.norep) { const m1 = noRep('seq', m0, k => mOf(ev.deg, k), ev.idx); if (m1 == null) return; return void (midiNote(6, m1, ev.w, t, d2), seqVoice(B, mtof(m1), t, ev.w * trk('seq'), d2, ev.pan || 0)); }
     const hzOf = d => mtof(mOf(d)), hz = mtof(m0);
     midiNote(bass ? 5 : 6, 69 + 12 * Math.log2(hz / 440), ev.w, t, d2);
@@ -279,6 +296,7 @@ function play(lane, ev, S) {
   if (!world().legacy && midi < LOW) { midi = lowClear(k => lineNote(ev, inst, bt, k, lowU), t, sus); if (midi == null) return; }
   if (MAP.norep && !world().legacy) { midi = noRep(inst, midi, k => lineNote(ev, inst, bt, k, midi < LOW ? lowU : null), ev.idx); if (midi == null) return; }
   let hd = tdur; if (MAP.hocket && !world().legacy) { if (!hocket(lane, ev, t)) return; hd = hocketDur(t, tdur); }
+  if (!world().legacy) { if (dims(midi, t, hd)) { midi = noDim(k => lineNote(ev, inst, bt, k, midi < LOW ? lowU : null), t, hd); if (midi == null) return; } ring(midi, t, hd); }
   const hz = fold(mtof(midi));
   midiNote(ev.vi || 0, 69 + 12 * Math.log2(hz / 440), ev.w, t, hd);   // the same pitch the built-in voice plays, on that voice's channel
   // v63 (MAP.strict): a note that is not in the next chord is let go as that chord arrives (long bell and glass notes rang on over it)
@@ -370,7 +388,7 @@ export function scheduleTexture(S0, S1) {
   const rate = 30;
   for (let i = Math.ceil(S0 * rate); i / rate < S1; i++) {
     const r = mulberry32(hash32(MAP.n, i, 47)), tap = N.texTaps[mod(i, 4)], t = i / rate + pausedTotal - audioOffset + r() * 0.02;
-    if (t < actx.currentTime) continue;
+    if (t < actx.currentTime || (V.glitch && V.glitch.sec && !stutOn(beatAt(i / rate)))) continue;
     const g = 0.02 + 0.05 * r(), slope = [0.5, -1, -0.5, 2][Math.floor(r() * 4)];
     let d0 = 0.03 + r() * 0.35;
     if (slope < 0) d0 = Math.max(d0, -slope * g + 0.01);
@@ -383,7 +401,9 @@ export function scheduleTexture(S0, S1) {
 // v80: silences a stutter over the join of its loop. The browser's extra block (N.loopLag) puts a jump at one or both ends of
 // the lag before tb, depending on the order it works in, so the dip stays shut from one to the other.
 function dipOver(g, lv, tb, dip) { const a = tb - N.loopLag; g.setValueAtTime(lv, a - dip); g.linearRampToValueAtTime(0, a); g.setValueAtTime(0, tb); g.linearRampToValueAtTime(lv, tb + dip); }
-let glDone = -1, glLast = 0;
+let glDone = -1, glLast = 0, glOn = false;
+// v83 (vibe.glitch.sec, map 617): sections of 8 or 16 bars (the map's); of every two, one stutters throughout and the other never does, in an order seeded per pair
+function stutOn(beat) { const i = Math.floor((beat + 1e-6) / (bb() * [8, 16][hash32(MAP.n, 0x5e74) & 1])); return !!((i & 1) ^ (hash32(MAP.n, i >> 1, 0x5e74) >>> 5 & 1)); }
 export const glSlice = G => world().legacy ? G.slice : Math.max(G.slice, 0.125);   // v60: no sixty-fourth note slices
 export function scheduleGlitch(B0, B1) {
   const G = MAP.vibe && MAP.vibe.glitch;
@@ -396,7 +416,11 @@ export function scheduleGlitch(B0, B1) {
     const bs = 60 / score.tempo, at = b => secAt(b) + pausedTotal - audioOffset;
     for (let k = Math.ceil(B0 * 2); k < B1 * 2; k++) {
       if (k <= glDone) continue;
-      const L = [0.5, 1, 1, 2][Math.floor(hashFrac(MAP.n, k, 0x71) * 4)], opts = [1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1].filter(x => x <= L / 2 + 1e-9), slB = opts[Math.floor(hashFrac(MAP.n, k, 0x72) * opts.length)], sl = slB * bs, D = sl - N.loopLag;   // v80: D: the delay that makes a trip round the loop last one slice (graph.js, loopLag)
+      if (G.sec) {   // v83 (map 617): all the time in some sections, not at all in others
+        const on = stutOn(k / 2), was = glOn; glOn = on;
+        if (!on) { glDone = k; if (was) { const t0 = at(k / 2); N.glFb.gain.setValueAtTime(0, t0); N.glIn.gain.setValueAtTime(1, t0); N.glWet.gain.setValueAtTime(0, t0); N.vibeDry.gain.setValueAtTime(0.12, t0 - 0.005); N.vibeDry.gain.linearRampToValueAtTime(0.7, t0 + 0.005); } continue; }
+      }
+      const L = [0.5, 1, 1, 2][Math.floor(hashFrac(MAP.n, k, 0x71) * 4)], opts = [1 / 8, 1 / 4, 1 / 2, 1].filter(x => x <= L / 2 + 1e-9), slB = opts[Math.floor(hashFrac(MAP.n, k, 0x72) * opts.length)], sl = slB * bs, D = sl - N.loopLag;   // v80: D: the delay that makes a trip round the loop last one slice (graph.js, loopLag)
       glDone = k + Math.round(L * 2) - 1;
       const t0 = at(k / 2), tl = at(k / 2 + slB), t1 = at(k / 2 + L), dip = Math.min(0.005, sl / 4);
       if (t0 < actx.currentTime + 0.02) continue;
@@ -460,7 +484,8 @@ export function scheduleThin(B0, B1) {
 // sixty-fourth note to half the instance. Clicks: the loop jumps where the slice's end meets its start, so the
 // repeats dip to nothing for a few milliseconds across every join, and the drums fade out and in over 6 ms.
 let dsDone = -1, dsLast = 0;
-const DS_LEN = [0.25, 0.5, 0.75, 1], DS_SL = [1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1];   // v67: slices up to twice as long (a slice may now be the whole instance: one plain repeat)   // v60: the sixty-fourth note slice is gone (the fastest is a sixteenth-note triplet's half)
+const DS_LEN = [0.25, 0.5, 0.75, 1], DS_SL = [1 / 8, 1 / 4, 1 / 2, 1];   // v83: no triplets anywhere
+  //   // v67: slices up to twice as long (a slice may now be the whole instance: one plain repeat)   // v60: the sixty-fourth note slice is gone (the fastest is a sixteenth-note triplet's half)
 export function scheduleDrumStutter(B0, B1) {
   const G = MAP.dstut;
   if (B0 < dsLast) dsDone = -1;

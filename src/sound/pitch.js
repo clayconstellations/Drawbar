@@ -15,14 +15,16 @@ export function scaleMidi(deg, base) { const sc = CUR || MAP.scale, L = sc.lengt
 // Active notes (MAP.harm): which of the scale's degrees are in play at this beat, and the nearest one to d.
 const sets = new Map();
 function activeSet(step, L) {
-  const key = step.r + ':' + step.size + ':' + L;
+  const key = step.r + ':' + step.size + ':' + MAP.scale.join();
   let set = sets.get(key);
   if (!set) {
     const count = Math.min(L, 3 + Math.round(step.size * (L - 3))), root = Math.floor(step.r * L) % L;
     set = new Set();
     // stacked from the step's first note, every other degree (thirds in a seven-note scale), then the gaps
-    for (let k = 0, d = root; set.size < count && k < 4 * L; k++) { if (!set.has(d)) set.add(d); d = (d + (set.size < Math.ceil(L / 2) + 1 ? 2 : 1)) % L; }
-    for (let d = root; set.size < count; d = (d + 1) % L) set.add(d);
+    // v83: never the three notes of a diminished triad in one set (stacking thirds from some degrees made exactly that)
+    const sc = MAP.scale, dim = d => { const on = new Set([...set].map(x => (((sc[x] - sc[d]) % 12) + 12) % 12)); return (on.has(3) && (on.has(6) || on.has(9))) || (on.has(6) && on.has(9)); };
+    for (let k = 0, d = root; set.size < count && k < 4 * L; k++) { if (!set.has(d) && !dim(d)) set.add(d); d = (d + (set.size < Math.ceil(L / 2) + 1 ? 2 : 1)) % L; }
+    for (let k = 0; k < L && set.size < count; k++) { const d = (root + k) % L; if (!dim(d)) set.add(d); }
     sets.set(key, set);
   }
   return set;

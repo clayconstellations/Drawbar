@@ -224,17 +224,37 @@ export function spaceShape(M, id, line, beads, L0 = 0, tint = null) {
 }
 // Star spikes all point the same way, whatever the copy's turn (v28): bright stars are kept apart from the other stamps
 // (shape.up: [sprite, x, y, r, alpha]) and drawn upright at each copy's place. The whole picture still turns as one.
+// v83: how much starlight each part of the picture has already been given, in a pattern (Tiles, Kaleido): a grid over the layer.
+// Copies that meet pile star on star until the spot is plain white, so a star that would land where there is enough light
+// already is left out. Switched on by compose.js while it draws the still layers; cleared at every full redraw.
+export const crowd = { on: false, g: null, n: 0, reset() { this.g = null; } };
+const CG = 96;
+function crowded(c, px, py, R, a) {
+  const W = c.canvas.width, H = c.canvas.height, q = Math.max(W, H) / CG;
+  if (!crowd.g || crowd.n !== W * 8192 + H) { crowd.g = new Float32Array(CG * CG); crowd.n = W * 8192 + H; }
+  const x0 = Math.max(0, Math.floor((px - R) / q)), x1 = Math.min(CG - 1, Math.floor((px + R) / q)), y0 = Math.max(0, Math.floor((py - R) / q)), y1 = Math.min(CG - 1, Math.floor((py + R) / q));
+  if (x1 < x0 || y1 < y0) return false;
+  const cells = (x1 - x0 + 1) * (y1 - y0 + 1), add = a * Math.min(1, Math.PI * R * R / (cells * q * q)); let sum = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) sum += crowd.g[y * CG + x];
+  if (sum / cells > CROWD_MAX) return true;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) crowd.g[y * CG + x] += add;
+  return false;
+}
+const CROWD_MAX = 0.16;
 export function drawUpright(c, up) {
   const m = c.getTransform(), k = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
   c.save(); c.globalCompositeOperation = 'lighter';
   for (const [img, x, y, r, a, over] of up) {
     const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f, R = r * k;
+    if (crowd.on && !over && crowded(c, px, py, R * 0.3, a)) continue;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a; c.globalCompositeOperation = over ? 'source-over' : 'lighter'; c.drawImage(img, px - R, py - R, 2 * R, 2 * R);
   }
   c.restore();
 }
 export function drawStamps(c, stamps) {
+  const m = crowd.on ? c.getTransform() : null, k = m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1;
   for (const [img, x, y, r, turn, a, over] of stamps) {
+    if (m && !over && crowded(c, m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, r * k * 0.5, a)) continue;
     c.globalCompositeOperation = over ? 'source-over' : 'lighter'; c.globalAlpha = a;
     if (turn) { c.save(); c.translate(x, y); c.rotate(turn); c.drawImage(img, -r, -r, 2 * r, 2 * r); c.restore(); }
     else c.drawImage(img, x - r, y - r, 2 * r, 2 * r);
@@ -265,7 +285,7 @@ export function drawTwinkles(X, strokes, hidden, S, maxDrift = 7) {
     forCopies(X, () => {
       const m = X.getTransform(), kk = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
       X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
-      for (let q = 0; q < tw.length && q < maxTw; q++) { const [x, y, r, ph, rate, , sp = 4] = tw[q], a = 0.5 + 0.5 * Math.sin(S * rate + ph), k = r * (0.7 + 0.7 * a) * kk, px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f; X.globalAlpha = 0.15 + 0.75 * a * a; X.drawImage(sp === 6 ? flare6 : flare, px - k, py - k, 2 * k, 2 * k); }
+      for (let q = 0; q < tw.length && q < maxTw; q++) { const [x, y, r, ph, rate, , sp = 4] = tw[q], a = 0.5 + 0.5 * Math.sin(S * rate + ph), k = r * (0.7 + 0.7 * a) * kk, px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f; X.globalAlpha = (0.15 + 0.75 * a * a) * (maxTw > 2 ? 1 : 0.45); X.drawImage(sp === 6 ? flare6 : flare, px - k, py - k, 2 * k, 2 * k); }
       X.restore();
     }, s);
   }

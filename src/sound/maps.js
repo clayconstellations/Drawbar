@@ -43,7 +43,7 @@ function gen(n) {
   for (const f of FAMS2) tone[f] = { m: xpick(['env', 'lp', 'shelf']), e: X(0.5, 2.3), floor: X(0.06, 0.3), hz: X(1500, 5000), q: X(0.5, 1.3), tc: X(0.04, 0.35) };
   const hatBusy = x() < 0.35, ratchet = x() < 0.35, sync = x() < 0.3, roll = x() < 0.13;
   const dx = {
-    hatK: hatBusy ? xpick([8, 8, 10, 12, 16]) : 0, ratchet: hatBusy && ratchet ? xpick([2, 2, 3]) : 0, ratchetP: X(0.15, 0.35),
+    hatK: hatBusy ? xpick([8, 8, 10, 12, 16]) : 0, ratchet: hatBusy && ratchet ? xpick([2, 2, 2]) : 0, ratchetP: X(0.15, 0.35),
     kick316: sync ? xpick(K316) : null, snare316: sync ? xpick(S316) : null,
     roll: roll ? xpick([4, 6, 8, 8]) : 0, rollEvery: xpick([1, 2, 2]),
   };
@@ -126,7 +126,7 @@ function gen(n) {
   const g316 = q() < 0.25 ? 1 + Math.floor(q() * 3) : 0, gp = 0.5 + 0.4 * q(), adj = q() < 0.3 ? qpick([-1, 1, 2]) : 0, brk = q() < 0.15 ? qpick(BREAKS) : null;
   out.snare = g316 || adj || brk ? { g316, gp, adj, brk, bi: BREAKS.indexOf(brk) } : null;
   const wz = mulberry32(hash32(n, 0x5e3b)), wOn = wz() < 0.1;
-  out.warp = wOn ? { every: [2, 4, 4, 8][Math.floor(wz() * 4)], glide: 0.08 + 0.45 * wz(), p: 0.5 + 0.4 * wz(), ratios: [[1, 0.5], [1, 0.75, 1.5], [1, 2 / 3, 4 / 3], [1, 0.5, 2, 0.75], [1, 1.5, 0.5]][Math.floor(wz() * 5)] } : null;
+  out.warp = wOn ? { every: [2, 4, 4, 8][Math.floor(wz() * 4)], glide: 0.08 + 0.45 * wz(), p: 0.5 + 0.4 * wz(), ratios: [[1, 0.5], [1, 0.75, 1.5], [1, 0.5, 1.5], [1, 0.5, 2, 0.75], [1, 1.5, 0.5]][Math.floor(wz() * 5)] } : null;
   // v42, each from a generator of its own.
   //   bass: most maps have one. sub (42% of maps): a long, deep hip-hop sub that lands with the kick, its notes read
   //         from the lowest stroke. acid (24%): a busy sixteenth-note line with a resonant filter, accents and slides.
@@ -439,7 +439,7 @@ function gen(n) {
   if ([443, 828, 587, 236, 237].includes(n)) out.hx = { ...out.hx, six: true, dcMod: true };
   if ([443, 828, 587].includes(n)) dl(1, 1, 1.41, 1);
   // Micro kits (931, 725, 483): hats always have some chance of ratchets (a hit split into two or three)
-  if (out.dr.micro) out.dx = { ...out.dx, hatK: out.dx.hatK || 8, ratchet: out.dx.ratchet || 2 + hash32(n, 0x5e5b) % 2, ratchetP: Math.max(out.dx.ratchetP, 0.16) };
+  if (out.dr.micro) out.dx = { ...out.dx, hatK: out.dx.hatK || 8, ratchet: out.dx.ratchet || 2, ratchetP: Math.max(out.dx.ratchetP, 0.16) };
   if (n === 931) dl(1, 1.41, 1.41, 1.41);   // its kit, all but the kick, another 3 dB up
   // 725: the soft-attack bell (its FM voice) goes through more of the vibe chain (phaser, a lossy stage) and is stuttered
   if (n === 725) out.vibe = { ...out.vibe, targets: ['fm'], phaser: Math.max(out.vibe.phaser, 0.6), lossy: 0.4, glitch: { p: 0.24, slice: 0.25, len: 1 } };
@@ -671,10 +671,10 @@ function gen(n) {
   // ----- v82
   // 047: the acid's line on a funky stab; 262: a pulsing 80s synth bass in place of the acid (levels by measurement)
   if (n === 47) out.bass = { ...out.bass, stab: true, lvl: 0.8 };
-  if (n === 262) { out.bass = { ...out.bass, pulse: true, oct: 0, cyc: 1, span: 4, lvl: 1 }; out.lean = false; }
-  // 484, 191: syncopated snare figures in place of the roll (191: in triplets), every fourth bar
+  if (n === 262) { out.bass = { ...out.bass, pulse: true, run: true, oct: 0, cyc: 1, span: 4, lvl: 1 }; out.lean = false; }
+  // 484, 191: syncopated snare figures in place of the roll, every fourth bar (v83: 191 no longer in triplets)
   if (n === 484) out.dx = { ...out.dx, sync: true, rollEvery: 2 };
-  if (n === 191) out.dx = { ...out.dx, sync: 'tri', rollEvery: 2 };
+  if (n === 191) out.dx = { ...out.dx, sync: true, rollEvery: 2 };
   // a busy micro kit beside the first one (056's drum bus is very dark: there it goes round it, kit2.clear)
   if ([262, 56, 617, 911, 181].includes(n)) out.kit2 = { kind: 'micro', lvl: n === 56 || n === 181 ? 1.6 : 2, clear: n === 56, micro: { zap: 2200 + 350 * (hash32(n, 0x5e73) % 8), many: true }, lines: [[2, 11], [3, 7], [3, 5]] };
   if (n === 262 || n === 241) out.dr = { ...out.dr, snare: { ...out.dr.snare, odd: n === 262 ? 'plate' : 'spring' } };   // a strange metal snare
@@ -686,6 +686,38 @@ function gen(n) {
   if (n === 969) out.dr = { ...out.dr, snare: { ...out.dr.snare, nDec: 0.11, toneDec: 0.05, nFreq: 4200, nQ: 0.8, snap: 1, beef: 0.3 } }, dl(1, 1.3, 1, 1), out.gkLvl = 1.4;
   if (n === 802) { out.dr = { ...out.dr, snare: { ...out.dr.snare, nDec: 0.065, toneDec: 0.035, beef: 0.2, snap: 0.8 } }; dl(1, 1.5, 0.67, 1); out.gkLvl = 0.68; }
   if (n === 913) { out.bass = out.bass2; out.bass2 = null; }   // the dark pad that droned is gone; the sub that lay under it is the bass
+  // ----- v83
+  const bs = t => { if (out.bass) out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * t }; if (out.bass2) out.bass2 = { ...out.bass2, lvl: (out.bass2.lvl || 1) * t }; };
+  const tones = t => { tn(t); bs(1 / t); };   // every synth but the bass
+  const vl = v => ((out.vmix || {})[v] || {}).lvl || 1;
+  const sn = o => { out.dr = { ...out.dr, snare: { ...out.dr.snare, ...o } }; };
+  const micro2 = () => { out.kit2 = { kind: 'micro', lvl: 2, micro: { zap: 2200 + 350 * (hash32(n, 0x5e73) % 8), many: true }, lines: [[2, 11], [3, 7], [3, 5]] }; };
+  if (n === 247 || n === 241) { out.bass = out.bass2; out.bass2 = null; }   // no pad: the sub that lay under it is the bass
+  if (n === 552) hk();
+  if ([405, 47, 449, 538, 942].includes(n)) { dl(1.41, 1.41, 1.41, 1.41); bs(1.41); }   // drums and bass 3 dB up
+  if ([81, 643, 147].includes(n)) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }   // everything 3 dB up
+  if (n === 962) { bs(1.26); out.lslow = true; }   // acid 2 dB up; the lines fill in much later
+  if (n === 398 || n === 241) tones(0.71);
+  if (n === 191 || n === 911) out.chords = { ...chords, borrow: [0.25, 0.5] };
+  if (n === 617) out.vibe = { ...out.vibe, targets: out.voices.slice(), glitch: { always: true, sec: true, p: 1, slice: 0.25, len: 1 } };   // a stutter that is on throughout some sections and off throughout the others
+  if (n === 342) out.bass = { ...out.bass, envAmt: out.bass.envAmt * 0.7, pal: { ...out.bass.pal, base: out.bass.pal.base * 0.5 } };
+  const gk = t => { out.gkLvl = (out.gkLvl || 1) * t; };   // ghost snares keep their level where only the main snare moves
+  if (n === 357) { dl(1, 0.71, 1, 1); gk(1.41); }
+  if (n === 174) { dl(1, 1.41, 1.41, 1); gk(0.71); out.hx = { six: true, wide: true, vary: true, more: true, dcMod: true, deep: true, open: 0.16 }; out.dx = { ...out.dx, hatK: Math.max(out.dx.hatK, 12) }; }
+  if (n === 802) { vm('piano', { wob: 0.45 }); vm('glass', { lvl: vl('glass') * 0.6 }); }   // its chords are on the piano; the glass voice is the high one
+  if (n === 489) { out.bass = { ...out.bass, pulse: true, pluckier: true, oct: 0, lvl: 1 }; out.lean = false; }
+  if (n === 847) dl(1, 1, 0.67, 1);
+  if (n === 320 || n === 951) { out.bass = subB(); out.lean = false; sn({ nFreq: 4800, nQ: 0.8, nDec: 0.09, toneDec: 0.05, lp: 8500, snap: 0.9, rim: 0.2, beef: 0.25, dust: 0.15 }); }
+  if (n === 951) { vm('pluck', { lvl: vl('pluck') * 0.63 }); out.dr = { ...out.dr, busLP: 7000 }; dl(1, 3, 1, 1); }   // (its drum bus was so dark that no snare could be bright)
+  if (n === 259 || n === 793) { vm('bell', { lvl: vl('bell') * 0.63 }); out.seq = { ...out.seq, lvl: (out.seq.lvl || 1) * 0.63 }; }   // the bell voice and the bell-like busy synth 4 dB down
+  if (n === 259) { out.bb = true; out.dr = { ...out.dr, punch: 1 }; out.bass = { ...out.bass, pulse: true, oct: 0, lvl: 1 }; }
+  if (n === 138) out.swing = 0;
+  if (n === 218) { out.swell = { ...out.swell, kind: 'rev', bend: 0, notes: 1 }; out.swells = [SW('rev', { lvl: 0.9 }), SW('dly', { lvl: 0.9, ott: 0.3 })]; }
+  if (n === 492) { sn({ nDec: 0.09, toneDec: 0.045, nFreq: 3600, nQ: 0.9, snap: 1, beef: 0.3, lp: 9000 }); dl(1, 1.5, 1, 1); micro2(); }
+  if (n === 749) micro2();
+  if (n === 646) { dl(1, 1.41, 1.41, 1); gk(0.71); }
+  if (n === 880) { vm('glass', { lvl: vl('glass') * 0.56 }); out.dlyAmt = 0.6; dl(1.41, 1.95, 1.41, 1.41); gk(0.6); sn({ nDec: 0.09, toneDec: 0.05, nFreq: 4400, nQ: 0.8, snap: 0.95, rim: 0.2, beef: 0.25, lp: 9000 }); }
+  if (n === 286) { dl(1, 0.71, 1, 1); sn({ rim: 0.2, nQ: 0.6, tone: 0.25 }); }   // its ring was the rim tone in a narrow band
   // every snare roll is an even one (583's, v81), and none has a fill on top of it. How often a roll comes is as it was
   if (out.dx.roll && !out.dx.sync) out.dx = { ...out.dx, even: true };
   // A replaced kit takes a trim of its own (graph.js, kitTrim), not the one of the kit it is named after: half its
