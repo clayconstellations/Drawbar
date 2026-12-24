@@ -459,7 +459,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
     // v44: the clap snares (three or four bursts) were harsh: their top is rolled off and they are a little quieter
     const big = Sn.big && !world().legacy, clap = big || (kit !== 'acoustic' && Sn.claps >= 3);   // v62 (map 922, snare.big): a big clap in any kit: four bursts, a low thump under them, brighter and louder than the other claps
     const hardRim = clap && Sn.rim > 0.6;   // v50 (maps 695, 649): a clap with a strong rim tone was harsh: darker top, the rim tone softer and wider
-    if (clap) { const lp = filt('lowpass', big ? 7500 : hardRim ? 5200 - 3000 * (Sn.rim - 0.6) : 5200, 0.6), g = gain(big ? 0.8 : 0.477); lp.connect(g).connect(dest); dest = lp; }
+    if (clap) { const lp = filt('lowpass', big ? 7500 : Sn.clp && !world().legacy ? Sn.clp : hardRim ? 5200 - 3000 * (Sn.rim - 0.6) : 5200, 0.6), g = gain(big ? 0.8 : 0.477); lp.connect(g).connect(dest); dest = lp; }
     const nAmt = v * 0.44 * (1 - 0.55 * Sn.tone) * (1 - 0.5 * Sn.rim);
     tone(body * 1.5, body, 0.03, Sn.toneDec * (1 + Sn.beef), v * 0.4 * (0.25 + Sn.tone) * (0.6 + 0.5 * Sn.beef), 'triangle', dest);
     const nClaps = big ? 4 : kit === 'acoustic' ? 1 : Sn.claps, gapT = rl ? Math.min(0.0105, rg * 0.12) : 0.0105, tailD = Sn.nDec * (1 + 0.5 * Sn.beef);   // v82: in a roll a clap's bursts sit closer, so a hit ends before the next

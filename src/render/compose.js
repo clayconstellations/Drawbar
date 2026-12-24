@@ -8,7 +8,7 @@ import { SQ3, TAU, clamp, mod } from '../core/math.js';
 import { anim, hiddenChanged, rebuild, stepRandomize } from '../core/settings.js';
 import { modTick } from '../core/mod.js';
 import { applySpace, applyTone } from '../sound/graph.js';
-import { dissolving, loopSlow, score } from '../core/state.js';
+import { dissolving, loopSlow, prefs, score } from '../core/state.js';
 import { BEAD_R, NEON_W, prepare, smoothStroke } from '../core/stroke.js';
 import { drawUpright } from './space.js';
 import { LINE, TOOL } from '../core/tools.js';
@@ -531,19 +531,26 @@ export function drawGuides(B, rot) {
 export let lastRebuildT = 0, needsRebuild = false;
 // Automatic quality: if frames run slow for a while, draw at a lower resolution; step back up when there's headroom
 export let quality = 1, frameEma = 16, lastFrameT = 0, slowFor = 0, fastFor = 0;
-export function watchFrameRate(now) {
+export function watchFrameRate(now, real = now) {   // (at half frame rate a frame's time counts half, so the picture quality is judged as before)
   const dt = lastFrameT ? Math.min(now - lastFrameT, 100) : 16;
-  lastFrameT = now; frameDt = dt;
+  lastFrameT = real; frameDt = dt;
   if (document.hidden || erasing || cur || syncDraw || (relight && relight.build)) return;   // (tests hold the quality still)
   frameEma += (dt - frameEma) * 0.05;
   if (frameEma > 26) { slowFor++; fastFor = 0; } else if (frameEma < 15) { fastFor++; slowFor = 0; } else { slowFor = 0; fastFor = 0; }
   const next = slowFor > 90 && quality > 0.55 ? Math.max(0.55, quality - 0.15) : fastFor > 400 && quality < 1 ? Math.min(1, quality + 0.15) : quality;
   if (next !== quality) { quality = next; slowFor = fastFor = 0; frameEma = 16; relayout(); }
 }
+// v87: a frame in which nothing changed is not drawn (the picture used to be composed and laid on the screen again
+// every frame, moving or not: over half of one processor's time for a still drawing). What is on screen is described
+// by idleKey; three quiet frames in a row and the drawing stops, until something changes. As a safety net against a
+// change this does not know of, the picture is still drawn twice a second.
+// prefs.half: at most about 30 frames a second, everything included.
+let idleKey = '', quietN = 0, paintT = 0, halfT = 0;
 export function frame(now) {
   requestAnimationFrame(frame);
   if (!ARR) return;
-  watchFrameRate(now);
+  if (prefs.half && !syncDraw) { if (now - halfT < 30) return; halfT = now; }
+  watchFrameRate(prefs.half && !syncDraw ? lastFrameT + (now - lastFrameT) / 2 : now, now);
   if (anim) stepRandomize(now);
   if (erasing) { erasing.p = unrot(erasing.screen); eraseAt(erasing.p); }
   { const S0 = visNow(), mc = modTick(beatAt(S0), S0); if (mc.space) applySpace(); if (mc.tone) applyTone(); if (mc.pattern) { groupsDirty = true; needsRebuild = true; } }
@@ -560,6 +567,13 @@ export function frame(now) {
   else if (relight) stepRelight(now);
   else if (!fade && lightNeeded && !world().render.fixedLight && rot !== litRot && Math.abs(mod(rot - litRot + Math.PI, TAU) - Math.PI) > 0.1) relight = { rot: rot + 0.03, i: 0, gi: 0, items: [], cur: null };
   if (fade && now - fade.t0 > 160) fade = null;
+  { const R = world().render, rm = reduceMotion.matches;
+    const busy = syncDraw || groupsDirty || softWanted || pending.length || relight || fade || hold || cur || erasing || anim || needsRebuild
+      || (R.twinkle && !rm) || (R.film && !rm) || (preview && page === 'clips') || ITEMS.some(it => !it.canvas);
+    const key = busy ? '' : [rot, cd ? scrollAt(B) + ':' + tileRot(B) + ':' + cd : 0, W, H, fb.width, fb.height, geo.wide, world().id, ITEMS.length, document.documentElement.className].join();
+    if (busy || key !== idleKey) { quietN = 0; idleKey = key; }
+    else if (++quietN > 3 && now - paintT < 500) return;
+    paintT = now; }
   setComposeRot(rot);
   fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.clearRect(0, 0, fb.width, fb.height);
   gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.clearRect(0, 0, glowC.width, glowC.height); gctx.drawImage(glowS, 0, 0);

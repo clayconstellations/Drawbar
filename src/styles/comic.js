@@ -67,12 +67,12 @@ const hairSw = (c, n, gap, w, c2, defs) => { let o = defs || ''; for (let i = 0;
   const seg = (a, b) => `<path d="M${a} ${y + 3 - (a - 3) * 0.2}L${b} ${y + 3 - (b - 3) * 0.2}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`; o += h < gap ? seg(x0, m) + seg(m + 3 + 8 * g, Math.max(m + 5 + 8 * g, x1)) : seg(x0, x1); } return svgSw(o); };
 brushInk.swatchFor = (c, o, c2) => hairSw(c2 ? 'url(#g)' : c, 11, 0.3, 1.5, null, c2 && gdef(c, c2));
 brushInk.grad = true; brushInk.gradOps = cols => [...cols.map((c, j) => F('br' + j, c)), { t: 'tooth' }];
-const wetT = c => [F(1, shade(c, 0.24)), F(0.84, c), S(0.42, tint(c, 0.2), 0, 0.5, 0.55)];
+const wetT = c => [F(1, c), S(0.42, tint(c, 0.2), 0, 0.5, 0.55)];   // v87: no darker rim (it read as an outline in another colour)
 const paintMat = (name, label, ops, o) => ({ name, label, accent: '#ee3b3f', glow: '#ee3b3f', glowA: 0, make: () => ops('#ee3b3f'), tintOps: ops, swatch: '#ee3b3f', ...o });
 export const paints = [
   paintMat('Ink dry', 'Dry', c => [F('br', c), { t: 'tooth' }, { t: 'tooth' }], { extra: 'bristle', hair: { dry: 0.42 }, swatchFor: c => hairSw(c, 8, 0.8, 0.9) }),
-  paintMat('Ink wet', 'Wet', wetT, { extra: 'wet', inky: true, grad: 'band', gradOps: cols => [...cols.map((c, j) => F('ga' + j, shade(c, 0.24))), ...cols.map((c, j) => F('gb' + j, c)), S(0.42, '#ffffff', 0, 0.5, 0.12)],
-    swatchFor: (c0, o, c2) => (c => svgSw(`${c2 ? gdef(c0, c2) : ''}<path d="M8 27C15 27 20 17 32 14" fill="none" stroke="${c2 ? shade(c2, 0.24) : shade(c, 0.24)}" stroke-width="15" stroke-linecap="round"/><path d="M8 27C15 27 20 17 32 14" fill="none" stroke="${c}" stroke-width="12" stroke-linecap="round"/><path d="M9 25C15 25 20 16 31 13" fill="none" stroke="${c2 ? 'rgba(255,255,255,.25)' : tint(c, 0.25)}" stroke-width="4" stroke-linecap="round"/>`))(c2 ? 'url(#g)' : c0) }),
+  paintMat('Ink wet', 'Wet', wetT, { extra: 'wet', inky: true, grad: 'band', gradOps: cols => [...cols.map((c, j) => F('ga' + j, c)), S(0.42, '#ffffff', 0, 0.5, 0.12)],
+    swatchFor: (c0, o, c2) => (c => svgSw(`${c2 ? gdef(c0, c2) : ''}<path d="M8 27C15 27 20 17 32 14" fill="none" stroke="${c}" stroke-width="14" stroke-linecap="round"/><path d="M9 25C15 25 20 16 31 13" fill="none" stroke="${c2 ? 'rgba(255,255,255,.25)' : tint(c, 0.25)}" stroke-width="4" stroke-linecap="round"/>`))(c2 ? 'url(#g)' : c0) }),
   // v86: Flat is full and wet (it was hairs): the swept print of the brush's edge, filled (flatBody in shapes.js)
   paintMat('Ink flat', 'Flat', c => [F('fl', c), F('fm', c)], { hair: { flat: true }, inky: true, grad: true, gradOps: cols => [...cols.map((c, j) => F('fl' + j, c)), ...cols.map((c, j) => F('fm' + j, c))],
     swatchFor: (c, o, c2) => svgSw(`${c2 ? gdef(c, c2) : ''}<path d="M4 25L12 13C18 21 25 21 36 9L28 23C20 33 10 33 4 25Z" fill="${c2 ? 'url(#g)' : c}"/>`) }),

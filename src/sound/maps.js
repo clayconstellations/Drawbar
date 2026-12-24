@@ -767,12 +767,14 @@ function gen(n) {
     else if ([378, 223, 841].includes(id0)) sw(0.84);
     else if (SW_LOUD.includes(id0)) sw(0.79); }   // the other loud throws that were not among the 20 loudest: 2 dB down
   if (n === 816) { sw(0.79); dl(1.26, 1.26, 1.26, 1.26); tones(0.79); }
-  if ([223, 789, 722, 74].includes(n)) { dl(1.41, 1.41, 1.41, 1.41); tn(1.41); }   // too quiet: everything 3 dB up (a throw follows the synths, so the swell cuts above are against the music)
+  if ([223, 789, 722, 74].includes(n)) { const u = n === 74 ? 1.41 : 1.19; dl(u, u, u, u); tn(u); }   // (v87: 223, 789, 722 back down 1.5 dB)
+  if (n === 135 || n === 223) sw(0.71);   // v87: swells 3 dB more down
+    // too quiet: everything 3 dB up (a throw follows the synths, so the swell cuts above are against the music)
   if (n === 223) dl(1, 1, 1, 0.5);   // its cowbell
   // 135: a pulsing 80s bass with a run of its own (262's kind), busier hats
   if (n === 135) { out.bass = { ...acid, pulse: true, run: true, oct: 0, cyc: 1, span: 4, lvl: 1 }; out.dx = { ...out.dx, hatK: 12 }; out.hx = busyHats; }
   if (n === 91) { vm('piano', { lvl: vl('piano') * 0.71 }); vm('wood', { lvl: vl('wood') * 0.71 }); }   // the two voices that feed the grain texture
-  if (n === 155) sn({ nFreq: 2300, nQ: 1.1, lp: 3000, snap: 0.12 });   // darker
+  if (n === 155) { sn({ nFreq: 1500, nQ: 1, clp: 2300, snap: 0, rim: 0.1 }); dl(1, 1.15, 1, 1); }   // a darker clap (v87: clp, the clap's own low-pass; v86's lp never reached it: that one is the lofi kit's)
   if (n === 957) { out.dx = { ...out.dx, ratchet: 0 }; out.hx = { dcMod: true, deep: true }; }   // no ratchets (they read as echoes); the hats' length jumps instead
   // 788: a short, light kick and snare
   if (n === 788) { out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 2.1, sweep: 0.045, dec: 0.26, drive: 0.15, click: 0.2 } }; sn({ claps: 1, nDec: 0.11, toneDec: 0.05, beef: 0.1, dust: 0.25 }); dl(1.5, 2.3, 1, 1); }

@@ -651,6 +651,7 @@ export function buildDrums(list, P0, solo) {
         drops.push({ turn, m: 2 * N, dl });   // v86: a swell leads the drums back in (buildSwells)
         return;
       }
+      if (!legacy && meter() !== 16) return;   // v87: odd time signatures have a fill of their own at the end of every fourth bar (below)
       if (!fills || (X.even && X.roll && turn % (X.rollEvery > 1 ? X.rollEvery : 1) === (X.rollEvery > 1 ? X.rollEvery - 1 : 0))) return;
       if (X.sync && !legacy) {   // v76 (416): the fill is a syncopated snare figure; snares of the pattern in that half bar rest for it
         const fig = SYNC[Math.floor(H(20 + j) * 4) % 4];
@@ -681,7 +682,28 @@ export function buildDrums(list, P0, solo) {
       for (const e of ev) { if (e.cyc || e.even) continue; const st = Math.round(e.ph * T); if (!(st % M1)) continue; const u = hashFrac(sig, st, e.piece, 0x54), pv = e.piece < 2 ? 0.2 : 0.34; if (u < pv) (e.out = e.out || []).push((t => [4, t, t + 1])(Math.floor(u / pv * 4))); }
       const kicks = ev.filter(e => e.piece === 0 && !e.cyc).map(e => Math.round(e.ph * T));
       for (let t = 0; t < 4; t++) for (const b of [0, 1]) {
-        if ((b === 1 && fills && t === 3) || hashFrac(sig, t, b, 0x55) < 0.14) continue;   // the section's own fill is there; and now and then a bar goes without
+        if (b === 1 && t % 2) {
+          // v87: the end of a phrase (every fourth bar): a long fill, half a bar to most of one, in groups of three and
+          // two sixteenths, each group one of five figures (a snare run, a tom with soft snares after it, a kick then
+          // snares, one hit and a space, toms), growing louder, always ending in a run of snares. The pattern's own
+          // kick, snare and percussion rest under it; the hats go on. Not where the drums have dropped out.
+          const L = Math.round(M1 * (0.5 + 0.36 * hashFrac(sig, t, 0x59))), s0 = 2 * M1 - L, sv = Math.max(pcs[1].v, 0.35), dOut = drops.map(d => [d.m, d.turn, d.turn + 1]);
+          for (const e of ev) if (!e.cyc && e.piece !== 2 && Math.round(e.ph * T) >= s0) (e.out = e.out || []).push([4, t, t + 1]);
+          let q = 0, g = 0, lastK = -9;
+          while (q < L) {
+            const left = L - q, n = left <= 3 ? left : hashFrac(sig, t, g, 0x5a) < 0.6 ? 3 : 2, fig = left <= 3 ? 0 : Math.floor(hashFrac(sig, t, g, 0x5b) * 5);
+            for (let i = 0; i < n; i++) {
+              let piece = fig === 0 ? 1 : fig === 1 ? (i ? 1 : 3) : fig === 2 ? (i ? 1 : 0) : fig === 3 ? (i ? -1 : g % 2 ? 3 : 1) : 3;
+              if (piece === 0) { if (q + i - lastK < 3) piece = 3; else lastK = q + i; }
+              if (piece < 0) continue;
+              const soft = (fig === 1 || fig === 2) && i > 0 && left > 3;
+              ev.push({ ph: (s0 + q + i) / T, piece, w: sv * (0.5 + 0.55 * (q + i + 1) / L) * (i ? (soft ? 0.6 : 0.85) : 1.1), s: list[0], open: false, cyc: [4, t], ...(dOut.length ? { out: dOut.slice() } : {}) });
+            }
+            q += n; g++;
+          }
+          continue;
+        }
+        if (hashFrac(sig, t, b, 0x55) < 0.14) continue;   // now and then a bar goes without
         const len = 2 + Math.floor(hashFrac(sig, t, b, 0x56) * 3), end = (b + 1) * M1;
         for (let q = 0; q < len; q++) {
           if (q < len - 1 && hashFrac(sig, t * 2 + b, q, 0x57) > 0.78) continue;
