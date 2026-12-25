@@ -13,7 +13,7 @@ import { BEAD_R, NEON_W, prepare, smoothStroke } from '../core/stroke.js';
 import { drawUpright } from './space.js';
 import { LINE, TOOL } from '../core/tools.js';
 import { drawDye } from './dye.js';
-import { DIS_HOLD, drawDissolve, dropDissolve } from './dissolve.js';
+import { disHold, drawDissolve, dropDissolve } from './dissolve.js';
 import { beatAt, rotAt, scrollAt, tileRot, visNow } from '../core/transport.js';
 import { composeRot, drawShape, setComposeRot } from './ops.js';
 import { buildShape, capsAlong, centerPath, geoChain } from './shapes.js';
@@ -592,7 +592,7 @@ export function frame(now) {
     }
     frameNorm(fctx, fb);
     if (MATS[it.s.color].dye) { drawDye(fctx, it.s, S); continue; }
-    if (disOf(it.s)) { const lv = MATS[it.s.color].live; LNOW = { S, B, now }; if (drawDissolve(fctx, it.s, S, disSprite, fs(), lv ? DIS_HOLD : 0) !== false) continue; frameNorm(fctx, fb); }
+    if (disOf(it.s)) { const lv = MATS[it.s.color].live; LNOW = { S, B, now }; if (drawDissolve(fctx, it.s, S, disSprite, fs(), lv ? disHold() : 0) !== false) continue; frameNorm(fctx, fb); }
     if (TOOL[it.s.tool].kind === 'static' && !MATS[it.s.color].live) continue;   // (Dissolve was just switched off: the still layers are on their way)
     if (MATS[it.s.color].live) { pulses = pulses || pulseFrame(S); drawLive(fctx, it.s, still ? 0 : S, still ? 0 : B, still ? 0 : now, pulses); continue; }
     const path = drawAnim(fctx, it.s, S, B);

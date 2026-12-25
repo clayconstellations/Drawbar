@@ -31,10 +31,13 @@ export const pixelScale = () => world().options && world().options.pixel && scor
 export const ink = () => world().colors ? ui.tint : PALETTE[ui.color];
 // The same, unless it is too dark to see on the dark panel (knob rings, pressed buttons)
 // (v85: on a pale background it is the pale colours that cannot be seen, so there they are darkened)
+// v88: a colour too dark to see on a dark ground is made paler, keeping its hue (it used to become off-white, which on
+// the Eggshell background is the panel's own colour: the knob rings seemed to take the panel colour)
+const lift = (c, min) => { let [r, g, b] = toRgb(c); const l = r * 0.3 + g * 0.59 + b * 0.11; if (l >= min) return c; const t = (min - l) / (255 - l); return 'rgb(' + [r, g, b].map(v => Math.round(v + (255 - v) * t)).join(', ') + ')'; };
 export const accent = () => {
   const c = ink(), [r, g, b] = toRgb(c), l = r * 0.3 + g * 0.59 + b * 0.11;
   if (document.documentElement.classList.contains('pale')) { const k = l > 105 ? 105 / l : 1; return 'rgb(' + [r, g, b].map(v => Math.round(v * k)).join(', ') + ')'; }
-  return l < 60 ? '#ece8dc' : c;
+  return lift(c, 90);
 };
-// The colour of a knob's ring: its groove is dark on every background, so only a dark colour is swapped
-export const arc = () => { const c = ink(), [r, g, b] = toRgb(c); return r * 0.3 + g * 0.59 + b * 0.11 < 60 ? '#ece8dc' : c; };
+// The colour of a knob's ring: its groove is dark on every background, so only a dark colour is changed
+export const arc = () => lift(ink(), 100);

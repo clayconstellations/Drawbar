@@ -50,7 +50,7 @@ export const applyLight = () => document.documentElement.classList.remove('light
 export function applyLook() { document.documentElement.classList.toggle('neu', prefs.look !== 'flat'); for (const b of $('lookSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === (prefs.look === 'flat' ? 'flat' : 'soft'))); }
 // v85: the colour behind the controls. It works in both looks; the drawing keeps its own dark canvas. The app.css block
 // 'Backgrounds' holds the colours; pale ones also need dark text and a darker accent (paleBg, read by accent())
-const BGS = [['soft', 'Soft', '#1c1f31'], ['black', 'Black', '#0b0b0c'], ['chrome', 'Chrome', 'linear-gradient(160deg, #f6f8fa, #aab1bc 48%, #e6e9ee 56%, #9aa2ae)'], ['indigo', 'Indigo', '#2c2a6b'], ['eggshell', 'Eggshell', '#efe8d8'], ['pink', 'Pink', '#f3bfd0']];
+const BGS = [['soft', 'Navy', '#1c1f31'], ['chrome', 'Chrome', 'linear-gradient(160deg, #f6f8fa, #aab1bc 48%, #e6e9ee 56%, #9aa2ae)'], ['indigo', 'Indigo', '#2c2a6b'], ['eggshell', 'Eggshell', '#efe8d8'], ['pink', 'Pink', '#ffa3cf']];   // (v88: Black is gone; a saved 'black' falls back to Navy. Pink is Wonky's)
 export function applyBack() {
   const v = BGS.some(b => b[0] === prefs.back) ? prefs.back : 'soft', el = document.documentElement;
   el.dataset.back = v; el.classList.toggle('pale', ['chrome', 'eggshell', 'pink'].includes(v)); el.style.setProperty('--ink', accent());
@@ -391,6 +391,7 @@ export function initControls() {
     $('prMidiMute').addEventListener('change', e => { prefs.midiMute = e.target.checked; savePrefs(); applyMidiMute(); });
     $('prMidiClock').addEventListener('change', e => { prefs.midiClock = e.target.checked; savePrefs(); });
     show(); if (prefs.midi) turn(true); }
+  { const show = () => { const n = Math.min(16, Math.max(1, Math.round(prefs.disBars) || 16)); $('prDis').value = n; $('prDisOut').textContent = n + (n === 1 ? ' bar' : ' bars'); }; show(); $('prDis').addEventListener('input', e => { prefs.disBars = +e.target.value; show(); savePrefs(); }); }
   $('prGlide').addEventListener('input', e => { prefs.glide = +e.target.value; showGlide(); savePrefs(); });
   showGlide();
   $('lookSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.look = v; savePrefs(); applyLook(); drawSizeBar(); requestAnimationFrame(layout); } });

@@ -30,13 +30,16 @@ export function drawSizeBar() {
   if (!D) return;
   if (sizeCv.width !== Math.round(W * dpr) || sizeCv.height !== Math.round(D * dpr)) { sizeCv.width = Math.round(W * dpr); sizeCv.height = Math.round(D * dpr); }
   const g = sizeCv.getContext('2d'), er = ui.tool === 'erase', v = ui.brushV, d = sizeDia(), c = D / 2, p = padOf(d), x = p + (W - 2 * p) * v / 100;
-  const col = er ? '#ece8dc' : ink(), line = (x0, x1, a) => { g.globalAlpha = a; g.beginPath(); g.moveTo(x0, c); g.lineTo(x1, c); g.lineCap = 'round'; g.lineWidth = d; g.strokeStyle = col; g.stroke(); g.globalAlpha = 1; };
+  // v88: the box is the panel's own colour, so on a pale panel the ring is dark and the line gets a thin dark edge
+  const cs = getComputedStyle(document.documentElement), pale = document.documentElement.classList.contains('pale'), fg = cs.getPropertyValue('--fg').trim() || '#ece8dc', bg = pale ? cs.getPropertyValue('--raise').trim() || '#eee' : '#161a28';
+  const col = er ? fg : ink(), line = (x0, x1, a, lw = d, c = col) => { g.globalAlpha = a; g.beginPath(); g.moveTo(x0, c0); g.lineTo(x1, c0); g.lineCap = 'round'; g.lineWidth = lw; g.strokeStyle = c; g.stroke(); g.globalAlpha = 1; }, c0 = c;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, D);
-  line(p, W - p, er ? 0.14 : 0.2);
-  if (!er) line(p, x, 1);
+  if (pale) line(p, W - p, 0.16, d + 1.5, '#1c1e2a');
+  line(p, W - p, er ? 0.14 : pale ? 0.3 : 0.2);
+  if (!er) { if (pale) line(p, x, 0.5, d + 1.5, '#1c1e2a'); line(p, x, 1); }
   // the tip
-  g.beginPath(); g.arc(x, c, tipR(d), 0, 7); g.fillStyle = '#f2efe6'; g.fill();
-  g.beginPath(); g.arc(x, c, tipR(d) - 1.75, 0, 7); g.fillStyle = '#161a28'; g.fill();   // a dark gap, so the ring shows on any colour
+  g.beginPath(); g.arc(x, c, tipR(d), 0, 7); g.fillStyle = pale ? fg : '#f2efe6'; g.fill();
+  g.beginPath(); g.arc(x, c, tipR(d) - 1.75, 0, 7); g.fillStyle = bg; g.fill();   // a gap, so the ring shows on any colour
   if (!er) { g.beginPath(); g.arc(x, c, tipR(d) - 3.5, 0, 7); g.fillStyle = col; g.fill(); }
   el.setAttribute('aria-valuenow', Math.round(v));
   el.classList.toggle('off', sizeOff()); el.setAttribute('aria-disabled', String(sizeOff()));

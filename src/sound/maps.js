@@ -779,6 +779,19 @@ function gen(n) {
   // 788: a short, light kick and snare
   if (n === 788) { out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 2.1, sweep: 0.045, dec: 0.26, drive: 0.15, click: 0.2 } }; sn({ claps: 1, nDec: 0.11, toneDec: 0.05, beef: 0.1, dust: 0.25 }); dl(1.5, 2.3, 1, 1); }
   if (n === 889) out.dr = { ...out.dr, kick: { ...out.dr.kick, mul: 2.1, sweep: 0.05, dec: 0.2, drive: 0.08, click: 0.18 } }, dl(1.3, 1, 1, 1);   // lighter kick
+  // ----- v88 (map numbers are the ones shown; none of these is among the swapped places)
+  if (n === 566 || n === 107) { dl(1.41, 1.41, 1.41, 1.41); bs(1.41); }   // drums and the sub 3 dB up (566's kit is 708's: DRUM_SWAP)
+  if (n === 975) out.dx = { ...out.dx, ratchet: 0 };
+  // no pad: the dark pad bass goes and the sub that lay under it is the bass (as in 913, 247, 241); 43's pad line voice too
+  if ([43, 134, 271, 308].includes(n) && out.bass2) { out.bass = out.bass2; out.bass2 = null; if (out.voices.includes('pad')) out.mute = [...new Set([...(out.mute || []), 'pad'])]; }
+  if (n === 86 || n === 190) micro2();
+  if (n === 196) { sn({ nDec: 0.09, toneDec: 0.045, nFreq: 3600, nQ: 0.9, snap: 1, beef: 0.3 }); dl(1.33, 1.33, 1.33, 1.33); }   // drums 2.5 dB up, a short bright snare
+  // 242: the pad (the dark pad bass, and the pad line voice with it) gives way to an acid line; the sub goes too, so
+  // there is one bass; the acid and the three voices left take turns
+  if (n === 242) { out.bass = { ...acid, lvl: 0.8 }; out.bass2 = null; out.lean = false; out.mute = [...new Set([...(out.mute || []), 'pad'])]; hk(); }
+  if (n === 390) out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * 0.63 };   // the dark pad 4 dB down; its sub as it was
+  if (n === 271) sw(0.71);
+  if (n === 280) dl(1.33, 1.33, 1.33, 1.33);
   // The swell that leads the drums back in after a dropout (buildSwells), in maps with no swell of their own: a synth
   // swell, since a throw would keep one more reverb running for something that seldom happens
   { const h = hash32(n, 0x5e77); out.dsw = SW('synth', { notes: 2 + h % 2, wave: ['sawtooth', 'sawtooth', 'triangle', 'square'][(h >> 3) % 4], bend: [0, 12, -12, 7, 0][(h >> 6) % 5], lvl: 0.75 }); }
