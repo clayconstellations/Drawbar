@@ -637,7 +637,7 @@ html.light{filter:invert(1) hue-rotate(180deg)}
 .pickbtn[aria-expanded="true"]{border-color:var(--ink)}
 .pickbtn:disabled{opacity:.45}
 /* Preferences: the whole screen under the top row of buttons (ui.js cuts the row out and sets the top padding) */
-#settings{inset:0; top:0; right:0; width:auto; max-height:none; border:0; border-radius:0; box-shadow:none; background:var(--page, var(--bg)); padding:70px max(16px, calc(50vw - 220px)) 28px}
+#settings{inset:0; top:0; right:0; width:auto; max-height:none; border:0; border-radius:0; box-shadow:none; background:var(--page, var(--bg)); padding:18px max(16px, calc(50vw - 220px)) 28px; z-index:55}
 #settings[hidden]{display:none}
 /* Play pane: the four sound knobs, then what plays and the two levels (the modulation editor is no longer shown) */
 .modedit[hidden]{display:none}
@@ -823,18 +823,14 @@ html:not(.neu) .brushbox.roomy #swatches:not(.grid9) .sw[aria-pressed="true"]{ba
 /* Draw and Play are pictures */
 .tabseg button{width:64px; display:grid; place-items:center} .tabseg svg{width:21px; height:21px}
 /* The background picker (Preferences) */
-.bgrow{display:grid; grid-template-columns:repeat(3, 1fr); gap:9px}
-.bgrow button{display:flex; align-items:center; gap:8px; min-height:42px; padding:0 9px; font-size:13px; text-align:left}
-.bgrow i{width:22px; height:22px; border-radius:50%; flex:none; box-shadow:0 0 0 1px rgba(128,132,150,.6)}
-html:not(.neu) .bgrow button[aria-pressed="true"]{border-color:var(--fg)}
 
 /* ===== Backgrounds (v85, Preferences > Background; applyBack in ui.js). Each gives the colour of the page and controls,
    the light and dark edges the soft look is moulded with (--hi, --lo), and the text. Both looks use them. 'soft' is each
    look's own. The pale ones turn the text dark; what shows the colour in hand (size control, knob grooves) stays dark, as
    the canvas is. No sizes here. ===== */
-html[data-back="indigo"], html.neu[data-back="indigo"]{--bg:#2c2a6b; --panel:#2c2a6b; --raise:#322f78; --fg:#eeedff; --muted:#a5a2dc; --hi:#3e3b90; --lo:#191742; --shadow:rgba(12,10,40,.7); --groove:#1c1a4a}
-html[data-back="eggshell"], html.neu[data-back="eggshell"]{--bg:#efe8d8; --panel:#efe8d8; --raise:#f5efe2; --fg:#2e2a22; --muted:#766e5e; --hi:#fffdf6; --lo:#c9c0ab; --shadow:rgba(90,80,55,.4)}
-html[data-back="pink"], html.neu[data-back="pink"]{--bg:#ffa3cf; --panel:#ffa3cf; --raise:#ffb2d7; --fg:#2a1020; --muted:#8c3f69; --hi:#ffd0e7; --lo:#d977a9; --shadow:rgba(120,30,80,.4)}
+html[data-back="white"], html.neu[data-back="white"]{--bg:#e3e6eb; --panel:#e3e6eb; --raise:#eceef2; --fg:#1f232b; --muted:#5a6170; --hi:#ffffff; --lo:#b4bac5; --shadow:rgba(40,48,62,.4)}
+html[data-back="navyshine"], html.neu[data-back="navyshine"]{
+  --page:linear-gradient(168deg, #323860 0%, #1d2036 26%, #14172a 44%, #2b3054 52%, #1c1f34 74%, #0f111d 100%) fixed; --face:linear-gradient(165deg, #343a62, #20243c 46%, #171a2c 54%, #272b48)}
 html[data-back="chrome"], html.neu[data-back="chrome"]{--bg:#c9ced6; --panel:#d3d7de; --raise:#dde0e6; --fg:#1f232b; --muted:#565d6b; --hi:#f7f9fb; --lo:#8f97a4; --shadow:rgba(40,48,62,.45);
   --page:linear-gradient(168deg, #eef0f3 0%, #c3c8d1 26%, #aeb5c0 44%, #dfe2e8 52%, #c6cbd4 74%, #9fa7b3 100%) fixed; --face:linear-gradient(165deg, #f2f4f7, #ccd1d9 46%, #b7bdc8 54%, #d6dae1)}
 html.pale{color-scheme:light; --line:rgba(40,40,55,.22); --groove:#4b4f62; --warn:#b3261e; --glow:none}

@@ -13,7 +13,7 @@ import { BEAD_R, NEON_W, prepare, smoothStroke } from '../core/stroke.js';
 import { drawUpright } from './space.js';
 import { LINE, TOOL } from '../core/tools.js';
 import { drawDye } from './dye.js';
-import { disHold, drawDissolve, dropDissolve } from './dissolve.js';
+import { disHold, disU, drawDissolve, dropDissolve } from './dissolve.js';
 import { beatAt, rotAt, scrollAt, tileRot, visNow } from '../core/transport.js';
 import { composeRot, drawShape, setComposeRot } from './ops.js';
 import { buildShape, capsAlong, centerPath, geoChain } from './shapes.js';
@@ -544,13 +544,13 @@ export function watchFrameRate(now, real = now) {   // (at half frame rate a fra
 // every frame, moving or not: over half of one processor's time for a still drawing). What is on screen is described
 // by idleKey; three quiet frames in a row and the drawing stops, until something changes. As a safety net against a
 // change this does not know of, the picture is still drawn twice a second.
-// prefs.half: at most about 30 frames a second, everything included.
+// v89 (owner: 30 frames a second is the frame rate, with no other choice): at most about 30 frames a second, everything included.
 let idleKey = '', quietN = 0, paintT = 0, halfT = 0;
 export function frame(now) {
   requestAnimationFrame(frame);
   if (!ARR) return;
-  if (prefs.half && !syncDraw) { if (now - halfT < 30) return; halfT = now; }
-  watchFrameRate(prefs.half && !syncDraw ? lastFrameT + (now - lastFrameT) / 2 : now, now);
+  if (!syncDraw) { if (now - halfT < 30) return; halfT = now; }   // v89: always (it was the Half frame rate preference)
+  watchFrameRate(!syncDraw ? lastFrameT + (now - lastFrameT) / 2 : now, now);
   if (anim) stepRandomize(now);
   if (erasing) { erasing.p = unrot(erasing.screen); eraseAt(erasing.p); }
   { const S0 = visNow(), mc = modTick(beatAt(S0), S0); if (mc.space) applySpace(); if (mc.tone) applyTone(); if (mc.pattern) { groupsDirty = true; needsRebuild = true; } }
@@ -604,7 +604,7 @@ export function frame(now) {
     forCopies(gctx, () => gctx.stroke(path), it.s);
     gctx.globalAlpha = 1;
   }
-  if (world().render.twinkle && !reduceMotion.matches) { frameNorm(fctx, fb); drawTwinkles(fctx, score.strokes, HIDDEN, S, score.mode === 'free' ? 7 : 0); }
+  if (world().render.twinkle && !reduceMotion.matches) { frameNorm(fctx, fb); drawTwinkles(fctx, score.strokes, HIDDEN, S, score.mode === 'free' ? 7 : 0, dissolving() ? s => disOf(s) ? disU(s, S) : -1 : null); }
   frameNorm(fctx, fb);
   drawPreview(fctx, S, B, now);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);

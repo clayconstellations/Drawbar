@@ -10,10 +10,11 @@ export const modBase = {};
 export const gv = k => k in modBase ? modBase[k] : score[k];
 export const sv = (k, v) => { if (k in modBase) modBase[k] = v; else score[k] = v; };
 export const ui = { tool: 'glow', color: 1, brushV: 70.6, eraseV: 45, tint: '#ee3b3f', tint2: '#4d74e6', two: false, opts: {}, tab: 'draw', modKey: 'density', mute: {}, solo: {} };   // opts: brush options in hand, per kind of brush (brushopts.js)
-export const prefs = { rMap: true, rKey: true, rScale: true, rTempo: true, rMode: false, rFolds: true, glide: 1200, shape: 'circle', volTones: 80, volDrums: 80, world: 'paint', smooth: false, light: false, midi: false, midiPort: '', midiMute: false, midiClock: false, half: false, disBars: 16 };
+export const prefs = { rMap: true, rKey: true, rScale: true, rTempo: true, rMode: false, rFolds: true, glide: 1200, shape: 'circle', volTones: 80, volDrums: 80, world: 'paint', smooth: false, light: false, midi: false, midiPort: '', midiMute: false, midiClock: false, half: false, disBars: 4 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('visual-score-prefs') || '{}')); } catch (e) {}
 // Line smoothing is off by default since v34 (once, for everyone; it can be turned back on in Preferences)
 if (!prefs.smooth34) { prefs.smooth34 = true; prefs.smooth = false; }
+if (!prefs.dis89) { prefs.dis89 = true; prefs.disBars = 4; }   // v89: Dissolve's default is 4 bars (once, for everyone)
 // v77: Synths / Drums / Both belongs to the app, not to a piece: kept in the preferences, untouched by undo, clips and styles
 if (['tones', 'both', 'drums'].includes(prefs.inst)) score.inst = prefs.inst;
 export const savePrefs = () => { try { localStorage.setItem('visual-score-prefs', JSON.stringify(prefs)); } catch (e) {} };

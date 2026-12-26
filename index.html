@@ -120,14 +120,14 @@
   <div class="vrow"><button id="visualBtn">Full screen</button><div class="seg" id="shapeSeg" role="group" aria-label="Full screen shape"><button data-v="circle">Circle</button><button data-v="wide">Fill</button></div></div>
   <h3>Look</h3>
   <div class="vrow"><div class="seg" id="lookSeg" role="group" aria-label="Look of the controls"><button data-v="soft">Soft</button><button data-v="flat">Flat</button></div></div>
-  <h3>Background</h3>
-  <div class="bgrow" id="bgRow" role="group" aria-label="Background color"></div>
+  <h3>Colors</h3>
+  <div class="vrow"><div class="seg" id="backSeg" role="group" aria-label="Dark or light"><button data-v="dark">Dark mode</button><button data-v="light">Light mode</button></div></div>
+  <label class="srow" for="prShiny">Shiny<span class="switch"><input type="checkbox" id="prShiny"><span></span></span></label>
   <h3>Drawing</h3>
   <label class="srow" for="prSmooth">Smooth lines<span class="switch"><input type="checkbox" id="prSmooth"><span></span></span></label>
   <label class="srow" for="prBg">Play in background<span class="switch"><input type="checkbox" id="prBg"><span></span></span></label>
-  <label class="srow" for="prHalf">Half frame rate<span class="switch"><input type="checkbox" id="prHalf"><span></span></span></label>
   <div class="srow">Dissolve time</div>
-  <div class="srow"><input type="range" id="prDis" min="1" max="16" step="1" aria-label="Dissolve time in bars"><output id="prDisOut">16 bars</output></div>
+  <div class="srow"><input type="range" id="prDis" min="1" max="16" step="1" aria-label="Dissolve time in bars"><output id="prDisOut">4 bars</output></div>
   <h3>MIDI out</h3>
   <label class="srow" for="prMidi">Send MIDI<span class="switch"><input type="checkbox" id="prMidi"><span></span></span></label>
   <div class="srow">Port<select id="midiPort" class="pick" aria-label="MIDI port"></select></div>

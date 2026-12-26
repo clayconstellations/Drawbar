@@ -45,6 +45,11 @@ export function releaseNotes() {
   } catch (e) {}
   sounding = [];
 }
+// v89 (MAP.hkMute): everything a synth still has sounding is shut at t (a sub or dark pad stays: it is outside the hocket)
+export function cutNotes(t) {
+  const acid = MAP.bass && MAP.bass.kind === 'acid';
+  for (const x of sounding) if (x.end > t && (x.key !== 'bass' || acid)) try { x.g.setTargetAtTime(0, t, 0.0025); } catch (e) {}
+}
 export const resetVoices = () => { voiceEnds = []; drumEnds = []; lowEnds = []; snHits = []; seqEnds = []; swEnds = []; waves.clear(); pWaves.clear(); };
 // Wavetable: two seeded spectra per map, as periodic waves (made once per map)
 const waves = new Map();
@@ -79,7 +84,7 @@ export function strokeWave(s) {
   s._wave = actx.createPeriodicWave(re, im);
   return s._wave;
 }
-const envG = (...a) => env(...a), RINGS = new Set(['bell', 'glass', 'pluck', 'spluck', 'bpluck', 'bpluck2', 'wood']);
+const envG = (...a) => env(...a), RINGS = new Set(['bell', 'glass', 'pluck', 'spluck', 'bpluck', 'bpluck2', 'wood', 'eplk']), PLUCKS = new Set(['bpluck', 'bpluck2', 'spluck', 'ssaw', 'eplk']);   // PLUCKS: voices that share the pluck's family (its tone chain and effects)
 export const voicesNow = () => { const now = actx.currentTime; voiceEnds = voiceEnds.filter(e => e > now); return voiceEnds.length; };
 // A (v79, the Materials brushes' actions, from brushAct in scheduler.js): dec: the note's decay, times this; fade: seconds
 // to fade in over; rev: an extra send to the reverb; from: slide in from this many cents away, over `slide` seconds;
@@ -106,7 +111,7 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt, A) {
   else body.connect(pn);
   if (A && A.rev) pn.connect(gain(A.rev)).connect(N.revSend);
   if (A && A.dry && !MAP.ghost && !thinIn(type)) dzTo(pn, N.dryDirect);
-  else dzTo(pn, thinIn(type) || N.fam[type === 'bpluck' || type === 'bpluck2' || type === 'spluck' ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
+  else dzTo(pn, thinIn(type) || N.fam[PLUCKS.has(type) ? 'pluck' : type].inp);   // the bass pluck shares the pluck's family (its tone chain and effects)
   if (cutAt != null) { out.gain.setValueAtTime(1, Math.max(t, cutAt)); out.gain.setTargetAtTime(0, Math.max(t, cutAt), 0.06); }   // v63 (MAP.strict): let go as the next chord arrives
   if (MAP.mono && !world().legacy) { out.gain.setValueAtTime(1, t); out.gain.setTargetAtTime(0, t + Math.max(dur, 0.08), 0.02); }   // v57 (map 787): one note at a time: a note ends where the voice's next begins
   const src = [];
@@ -142,6 +147,27 @@ export function voice(type, f, t, vel, dur, pan, bright, s, cutAt, A) {
       const lp = filt('lowpass', 800, 0.8), top = Math.min(f * (3 + 3 * Math.min(bright, 1.5)), 6000), e = env(t, 0.009, vel * 0.3, 1.3);
       lp.frequency.setValueAtTime(top, t); lp.frequency.setTargetAtTime(Math.max(f * 1.3, 200), t + 0.01, 0.28);
       for (const [ty, cents, amp] of [['triangle', -8, 0.6], ['triangle', 8, 0.6], ['sawtooth', 0, 0.16]]) { const o = osc(ty, f); o.detune.value = cents; o.connect(gain(amp)).connect(lp); src.push(o); }
+      lp.connect(e).connect(out);
+      break;
+    }
+    case 'ssaw': {
+      // v89 (map 107): a supersaw: seven saws spread over a third of a semitone, through a low-pass that opens bright
+      // and settles; a stab when short, a lead when held
+      const hd = Math.min(dur, 1.4);
+      end = t + hd + 0.45;
+      const lp = filt('lowpass', 1000, 1.1), top = Math.min(f * (6 + 7 * Math.min(bright, 1.6)), 11000), rest = Math.min(Math.max(f * 2.6, 600), top), e = gain(0);
+      lp.frequency.setValueAtTime(top, t); lp.frequency.setTargetAtTime(rest, t + 0.01, 0.18);
+      e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(vel * 0.075, t + 0.007); e.gain.setTargetAtTime(vel * 0.05, t + 0.01, 0.15); e.gain.setTargetAtTime(0, t + hd, 0.09);
+      for (const c of [-17, -11, -5, 0, 5, 11, 17]) { const o = osc('sawtooth', f); o.detune.value = c; o.connect(lp); src.push(o); }
+      lp.connect(e).connect(out);
+      break;
+    }
+    case 'eplk': {
+      // v89 (map 107): a bright resonant pluck: two saws and a square an octave up, through a resonant low-pass that snaps shut
+      end = t + 1.1;
+      const lp = filt('lowpass', 1000, 5), top = Math.min(f * (9 + 8 * Math.min(bright, 1.6)), 13000), e = env(t, 0.003, vel * 0.16, 0.8);
+      lp.frequency.setValueAtTime(top, t); lp.frequency.setTargetAtTime(Math.max(f * 1.4, 240), t + 0.004, 0.075);
+      for (const [ty, mul, cents, amp] of [['sawtooth', 1, -9, 0.5], ['sawtooth', 1, 9, 0.5], ['square', 2, 0, 0.18]]) { const o = osc(ty, f * mul); o.detune.value = cents; o.connect(gain(amp)).connect(lp); src.push(o); }
       lp.connect(e).connect(out);
       break;
     }
@@ -383,7 +409,7 @@ export function drumHit(piece, t, v, open, tw, ix = 0, k2 = null) {
       if (vr === 2) tone(third * 4, third * 4, 0.001, 0.012, v * 0.22, 'square');   // a tuned blip
       else { tone(m.zap, 180, 0.012, 0.018, v * 0.4); nz(0.002, v * 0.3, 'highpass', 4000, 0.7, 0.0003); }   // a chirp
     }
-  } else if (kit === 'hand' && !(D.kstd && piece < 2 && !LEG)) {
+  } else if (kit === 'hand' && !(D.kstd && piece < (D.kstd === 'kick' ? 1 : 2) && !LEG)) {   // (v89: kstd 'kick': only the kick is the ordinary voice)
     if (piece === 0) { const cg = pcHz(rt + sc[Math.min(4, L - 1)], 150); tone(cg * 1.15, cg, 0.04, 0.22 + 0.35 * K.dec, v * 0.65); nz(0.02, v * 0.12, 'bandpass', 1600, 1.5); }
     else if (piece === 1) { const sl = pcHz(rt, 260); tone(sl * 1.12, sl, 0.02, rl ? Math.min(0.06 + 0.12 * Sn.beef, rg) : 0.06 + 0.12 * Sn.beef, v * 0.35); nz(0.03 + 0.06 * Sn.nDec * 3, v * 0.42, 'bandpass', 1800 + Sn.nFreq * 0.3, 1.3); }
     else if (piece === 2) nz(H.dec * 1.3 + 0.02, v * 0.32, 'bandpass', 5500 + H.freq * 0.3, 1.6, 0.012);

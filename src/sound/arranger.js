@@ -546,9 +546,30 @@ export function buildDrums(list, P0, solo) {
         ev.push({ ph, piece: i, w, s: list[0], open: UG && i === 2 ? st % 4 === 2 && hashFrac(DN, bar, st, 0x5e75) < 0.6 : i === 2 && (!(HX && HX.dcMod) || HX.open) && hashFrac(DN, bar, st) < (HX && HX.open ? Math.max(HX.open, MAP.dr.hat.openProb) : MAP.dr.hat.openProb),   /* v74 (173, hx.open): open hats with the jumping lengths, and more of them */ ...(tw ? { tw: twi, pr: (i === 2 && st % 2) || i === 3 ? pr[i] : undefined } : {}), ...dcr });
         if (i === 1) mainS.push(bar * 16 + st);
         // Ratchet: now and then a hat is followed at once by one or two quieter ones inside the same sixteenth
-        if (busy && X.ratchet && hashFrac(DN, bar, st, 61) < X.ratchetP) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false, tw: tw && tw[2], ...dcr, ...(ratOut ? { out: [ratOut] } : {}) });
+        // v89 (dx.rat, ten maps): more kinds of ratchet. 'rise': four hits growing louder. 'accel': four hits closing
+        // up (speeding up). 'pitch': four hits, each tuned three semitones on from the last, up or down (seeded per
+        // hit: ev.rt, read in the scheduler). 'four', 'six': the sixteenth split evenly in four or six, shorter hits (ev.rd)
+        if (busy && X.ratchet && hashFrac(DN, bar, st, 61) < X.ratchetP) {
+          const RS = legacy ? null : X.rat, more = ratOut ? { out: [ratOut] } : {};
+          if (!RS) for (let q = 1; q < X.ratchet; q++) ev.push({ ph: ph + q / X.ratchet / 32, piece: 2, w: w * (1 - 0.3 * q), s: list[0], open: false, tw: tw && tw[2], ...dcr, ...more });
+          else {
+            const N = RS === 'six' ? 6 : 4, dir = hashFrac(DN, bar, st, 0x5c) < 0.5 ? 1 : -1, first = ev[ev.length - 1];
+            const at = q => RS === 'accel' ? [0, 0.4, 0.7, 0.9][q] : q / N, lv = q => RS === 'rise' ? 0.4 + 0.2 * q : RS === 'six' ? (q % 2 ? 0.55 : 0.8) : RS === 'four' ? 0.9 - 0.12 * q : 0.95 - 0.1 * q;
+            const rd = RS === 'six' ? 0.4 : RS === 'four' ? 0.55 : 0.7;
+            first.open = false; first.rd = rd; if (RS === 'rise') first.w = w * 0.4;
+            for (let q = 1; q < N; q++) ev.push({ ph: ph + at(q) / 32, piece: 2, w: w * lv(q), s: list[0], open: false, tw: tw && tw[2], rd, ...(RS === 'pitch' ? { rt: Math.pow(2, dir * q / 4) } : {}), ...more });
+          }
+        }
       }
     });
+    // v89 (hx.sec: 043, 783): busy hats that come in for some sections: sixteenths in one of the hat rhythms (the
+    // drawing picks which), present for half of every 8 or 16 bars (the drawing picks the length and which half)
+    if (HX && HX.sec && !legacy && !hand && LT >= 0.35) {
+      const hs = HAT_S[Math.floor(hashFrac(tsig, salt, 0x9a) * HAT_S.length)], m = hashFrac(tsig, 0x9b) < 0.5 ? 4 : 8, a = Math.floor(hashFrac(tsig, 0x9c) * 2) * (m / 2), rot = Math.floor(hashFrac(tsig, salt, 0x9d) * 8);
+      const had = new Set(ev.filter(e => e.piece === 2).map(e => Math.floor(e.ph * 32 + 1e-6)));
+      for (let q = 0; q < 32; q++) { const st = q % 16; if (had.has(q) || !hs(st, rot, tsig + salt)) continue;
+        ev.push({ ph: (q + (P.swing && st % 2 ? P.swing * 0.5 : 0)) / 32, piece: 2, w: (pcs[2].v || 0.39) * (st % 4 === 0 ? 1 : st % 2 ? 0.5 + 0.3 * hashFrac(DN, st, 67) : 0.78), s: list[0], open: false, tw: tw && tw[2], out: [[m, a, a + m / 2]] }); }
+    }
     // v41, snare syncopation (MAP.snare): quiet ghost notes around the main snares
     if (SN && mainS.length) {
       const gw = Math.max(0.1, pcs[1].v * 0.3), ghosts = new Set();

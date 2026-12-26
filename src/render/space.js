@@ -1,6 +1,6 @@
 // Space: nebulae, stars and galaxies made from soft pre-drawn sprites. Stars add light; gas is laid over like paint. A stroke is a seeded list of stamps, built once (spaceShape) and drawn
 // with one image copy per stamp. Stars twinkle through a small per-frame overlay on a few stars per stroke.
-import { TAU, mulberry32, hash32 } from '../core/math.js';
+import { TAU, mulberry32, hash32, hashFrac, clamp } from '../core/math.js';
 import { hexRgb } from '../core/color.js';
 import { forCopies, fs } from '../canvas/index.js';
 import { second, near as hueNear, pale } from '../styles/space.js';
@@ -263,15 +263,20 @@ export function drawStamps(c, stamps) {
 }
 // Twinkle: a few stars per stroke swell and fade, each at its own pace. X is the frame buffer, in drawing space.
 // maxDrift: how many drifting pieces per stroke (7 in free mode, none with copies: each is an image copy per copy per frame)
-export function drawTwinkles(X, strokes, hidden, S, maxDrift = 7) {
+// uOf (v89, Dissolve): how far through its life a dissolving mark is (0 to 1), else -1: each drifting puff and each
+// twinkling star leaves at a moment of its own, shrinking to nothing (they used to stay whole until the mark was removed)
+const leaveF = (s, U, q, salt) => { if (U < 0) return 1; const at = 0.08 + 0.72 * hashFrac(s.seed == null ? s.id : s.seed, q, salt), x = clamp((U - at) / 0.14, 0, 1); return 1 - x * x * (3 - 2 * x); };
+export function drawTwinkles(X, strokes, hidden, S, maxDrift = 7, uOf = null) {
   const flare = star('#ffffff', 4), flare6 = star('#ffffff', 6), maxTw = maxDrift > 1 ? 8 : 2;   // fewer twinklers where there are many copies
   // Drifting gas and filaments: each circles its place slowly, turning a little (laid over, like the rest of the gas)
   for (const s of strokes) {
     const dr = s._shape && s._shape.drift;
     if (!dr || !dr.length || hidden.has(s)) continue;
+    const U = uOf ? uOf(s) : -1;
     forCopies(X, () => {
       for (let k = 0; k < dr.length && k < maxDrift; k++) {
-        const [img, x, y, r, ph, rate, reach, turn, a] = dr[k];
+        const [img, x, y, r0, ph, rate, reach, turn, a] = dr[k], r = r0 * leaveF(s, U, k, 0x7e);
+        if (r < r0 * 0.02) continue;
         const t = S * rate + ph;
         X.globalAlpha = a * (0.65 + 0.35 * Math.sin(t * 1.7));
         X.save(); X.translate(x + Math.cos(t) * reach, y + Math.sin(t * 0.8) * reach * 0.7); X.rotate(turn + 0.25 * Math.sin(t * 0.6)); X.drawImage(img, -r, -r, 2 * r, 2 * r); X.restore();
@@ -282,10 +287,11 @@ export function drawTwinkles(X, strokes, hidden, S, maxDrift = 7) {
   for (const s of strokes) {
     const tw = s._shape && s._shape.tw;
     if (!tw || !tw.length || hidden.has(s)) continue;
+    const U = uOf ? uOf(s) : -1;
     forCopies(X, () => {
       const m = X.getTransform(), kk = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
       X.save(); X.setTransform(1, 0, 0, 1, 0, 0);
-      for (let q = 0; q < tw.length && q < maxTw; q++) { const [x, y, r, ph, rate, , sp = 4] = tw[q], a = 0.5 + 0.5 * Math.sin(S * rate + ph), k = r * (0.7 + 0.7 * a) * kk, px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f; X.globalAlpha = (0.15 + 0.75 * a * a) * (maxTw > 2 ? 1 : 0.45); X.drawImage(sp === 6 ? flare6 : flare, px - k, py - k, 2 * k, 2 * k); }
+      for (let q = 0; q < tw.length && q < maxTw; q++) { const [x, y, r, ph, rate, , sp = 4] = tw[q], a = 0.5 + 0.5 * Math.sin(S * rate + ph), k = r * (0.7 + 0.7 * a) * kk * leaveF(s, U, q, 0x7f), px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f; X.globalAlpha = (0.15 + 0.75 * a * a) * (maxTw > 2 ? 1 : 0.45); X.drawImage(sp === 6 ? flare6 : flare, px - k, py - k, 2 * k, 2 * k); }
       X.restore();
     }, s);
   }

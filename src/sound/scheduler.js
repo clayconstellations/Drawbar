@@ -8,7 +8,7 @@ import { dissolving, live, prefs, score } from '../core/state.js';
 import { audioOffset, audioReady, beatAt, lastEnd, paused, pausedTotal, playing, rotAt, secAt, sessionNow, setLastEnd } from '../core/transport.js';
 import { ARR, DSEC, LANES, THIN_MV, euclid, resting, tubeFeed } from './arranger.js';
 import { actx, spaceAmt, toneEnv, trkGain } from './graph.js';
-import { GHOSTS, bassVoice, drumHit, seqVoice, setCut, setDz, swellVoice, voice, voicesNow } from './instruments.js';
+import { GHOSTS, bassVoice, cutNotes, drumHit, seqVoice, setCut, setDz, swellVoice, voice, voicesNow } from './instruments.js';
 import { MAP, SND, bb } from './maps.js';
 import { N } from './nodes.js';
 import { LOW, activeDeg, chordAt, lineNote, scaleMidi, setStrict, useBeat } from './pitch.js';
@@ -68,7 +68,13 @@ function hocket(lane, ev, t) {
   hkS.i = (k + 1) % hkS.parts.length; hkS.last = t; hkS.lp2 = hkS.lp; hkS.lp = p;
   return true;
 }
-const hocketDur = (t, d) => { const x = Math.min(d, 30 / score.tempo); hkS.until = t + x; return x; };
+// v89 (MAP.hkMute, five maps): while one synth's note sounds nothing else of the synths is heard: at the note's start
+// whatever still rings is shut, and every wet return (reverb, echo, granular, shimmer, smear, octave copies, grain
+// texture: N.wetDuck) is shut for as long as the note lasts. The effects are shared by the synths, so a note's own
+// echo and reverb are shut with the others' while it sounds; they are heard in the gaps between notes.
+const hocketDur = (t, d) => { const x = Math.min(d, 30 / score.tempo); hkS.until = t + x;
+  if (MAP.hkMute && N.wetDuck && !world().legacy) { const g = N.wetDuck.gain, a = Math.max(actx.currentTime, t - 0.008); cutNotes(a); g.setTargetAtTime(0, a, 0.0025); g.setTargetAtTime(1, t + x + 0.012, 0.02); }
+  return x; };
 // v57, the low register (under G3): two notes that sound together there are the same note or at least a minor third
 // apart. A new low note that would sit closer to one still sounding tries the steps around it; if none is clear it rests.
 const lows = [];
@@ -118,7 +124,7 @@ function drumTone(m, S) {
 //   get closer together, like a ball coming to rest. Honey: a little late, and hangs on. Chrome: hits harder, with a short
 //   bright octave on top. Matte: short, muted, past the effects. Pearl: a second note in harmony.
 const ACTS = { 'Cloud': 0, 'Slime': 1, 'Fur': 2, 'Mochi': 3, 'Honey': 4, 'Paste chrome': 5, 'Paste matte': 6, 'Paste pearl': 7 };
-const FADE = { wood: 0.09, pluck: 0.2, spluck: 0.2, bpluck: 0.09, bpluck2: 0.09, piano: 0.24, wave: 0.2, wt: 0.2 };
+const FADE = { wood: 0.09, pluck: 0.2, spluck: 0.2, ssaw: 0.2, eplk: 0.12, bpluck: 0.09, bpluck2: 0.09, piano: 0.24, wave: 0.2, wt: 0.2 };
 let slideS = { n: -1 }, extra = [];
 // Extra notes (repeats, octaves, harmonies) are limited to ten a beat, and none are added while many voices already ring
 function room(t, bs) { extra = extra.filter(x => x > t - bs && x < t + 8 * bs); if (extra.length >= 10 || voicesNow() > 30) return false; extra.push(t); return true; }
@@ -227,6 +233,7 @@ function play(lane, ev, S) {
     if (ev.piece === 2 && !world().legacy && MAP.hx && MAP.hx.tmod) { const b = beatAt(S), o = tw || { tn: 1, dc: 1 }; tw = { ...o, tn: o.tn * Math.pow(2, 0.45 * Math.sin(Math.PI * 2 * b / 52)), mt: 0.35 * Math.sin(Math.PI * 2 * b / 76) }; }
     // v68 (hx.dcMod): sample and hold on the hats' length: a new value on every hit (seeded by where the hit falls), as deep as the drawing set
     if (ev.dcr && !world().legacy) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, dc: o.dc * Math.pow(2, 2.6 * (ev.dcr >= 1 || o.hd == null ? 1 : 0.3 + 0.7 * o.hd) * (hashFrac(MAP.n, Math.round(beatAt(S) * 16), 0x5e5c) - 0.5)) }; }
+    if ((ev.rt || ev.rd) && !world().legacy) { const o = tw || { tn: 1, dc: 1 }; tw = { ...o, tn: o.tn * (ev.rt || 1), dc: o.dc * (ev.rd || 1) }; }   // v89: a ratchet hit's own tuning and length
     midiDrum(ev.piece, t, ev.w, ev.open); drumHit(ev.piece, t, ev.w, ev.open, tw, Math.round(beatAt(S) * 16), lane.k2 ? ev.k2 : null); return;
   }
   const pSec = lane.base === 'beat' ? lane.period * 60 / score.tempo : lane.period;

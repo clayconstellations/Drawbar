@@ -792,6 +792,32 @@ function gen(n) {
   if (n === 390) out.bass = { ...out.bass, lvl: (out.bass.lvl || 1) * 0.63 };   // the dark pad 4 dB down; its sub as it was
   if (n === 271) sw(0.71);
   if (n === 280) dl(1.33, 1.33, 1.33, 1.33);
+  // ----- v89 (map numbers are the ones shown; none of these is among the swapped places)
+  // 783: a lighter kit (short kick with little drive, a short thin clap, less drive on the bus), busy hats for some
+  // sections (hx.sec), no tremolo
+  if (n === 783) { out.dr = { ...out.dr, drive: 0.45, kick: { ...out.dr.kick, mul: 2.1, sweep: 0.05, dec: 0.22, drive: 0.15, click: 0.12 } }; sn({ nDec: 0.11, toneDec: 0.07, beef: 0.08, dust: 0.3 }); dl(1.33, 1.5, 1, 1);   // (levels by measurement: kick and clap end about 2 dB under what they were)
+    out.fx = out.fx.filter(f => f !== 'tremolo'); out.targets = out.targets.filter(k => !MODT[k].fx || out.fx.includes(MODT[k].fx)); out.hx = { ...out.hx, sec: true }; }
+  // 107: EDM sounds: a supersaw lead, a bright resonant pluck, a soft detuned pluck and a brighter FM bell for the
+  // four voices; supersaw chord stabs; a saw busy synth with more resonance; echoes
+  if (n === 107) { const to = { fm: 'ssaw', wave: 'eplk', piano: 'spluck', wood: 'fm' }; out.voices = out.voices.map(v => to[v] || v);
+    out.syn = { ...out.syn, ratio: 2, index: 3.4, idxDec: 0.35, index2: 1.1 }; out.vibe = { ...out.vibe, targets: ['pluck'], phaser: 0.35 };
+    if (out.chords) out.chords = { ...out.chords, inst: 'ssaw' }; if (out.seq) out.seq = { ...out.seq, type: 'sawtooth', res: 5.5 };
+    out.lush = { delay: 0.45, fb: 0.45, gran: 0, lossy: 0, tape: 0, all: false }; }
+  // 043: the voices that go through the lossy stage (FM and pluck) play at most a note a bar, and the third voice goes
+  // round that stage; busy hats for some sections
+  if (n === 43) { out.vcap = { ...out.vcap, fm: 1, pluck: 1 }; if (out.lush) out.lush = { ...out.lush, all: false }; out.hx = { ...out.hx, sec: true }; }
+  // 134: hocket; a stronger kick (the ordinary kick voice in its hand kit: kstd 'kick')
+  if (n === 134) { hk(); out.dr = { ...out.dr, kstd: 'kick', kick: { ...out.dr.kick, mul: 3.6, sweep: 0.07, dec: 0.42, click: 0.35, drive: 0.4, tri: false } }; dl(0.71, 1, 1, 1); }   // (measured: 3 dB over the old kick)
+  if (n === 271) sw(0.71);
+  if ([43, 134, 271, 308].includes(n)) micro2();
+  // 196: snare 3 dB up; the voices (all four go through the lossy stage) get a phaser, grain texture, a stutter, echoes
+  // and wow, and play about two thirds of their notes
+  if (n === 196) { dl(1, 1.41, 1, 1); out.vibe = { ...out.vibe, phaser: 0.55, texture: 0.4, glitch: { p: 0.2, slice: 0.125, len: 1 } }; out.lush = { delay: 0.5, fb: 0.5, gran: 0, lossy: 0, tape: 0.6, all: true }; out.thin = 0.68; }
+  if (n === 242) out.bass = { ...out.bass, stab: true, lvl: (out.bass.lvl || 1) * 1.5 };   // the acid line on the stabby subtractive bass (047's)
+  // A hocket in which only the sounding note is heard (hkMute, scheduler.js): five maps that had no hocket
+  if ([355, 419, 467, 475, 899].includes(n)) { hk(); out.hkMute = true; }
+  // More kinds of ratchet (dx.rat, buildDrums), each on two maps that already had ratchets
+  { const R = { 158: 'rise', 393: 'rise', 176: 'accel', 346: 'accel', 428: 'pitch', 631: 'pitch', 66: 'four', 947: 'four', 804: 'six', 728: 'six' }; if (R[n] && out.dx.ratchet) out.dx = { ...out.dx, rat: R[n] }; }
   // The swell that leads the drums back in after a dropout (buildSwells), in maps with no swell of their own: a synth
   // swell, since a throw would keep one more reverb running for something that seldom happens
   { const h = hash32(n, 0x5e77); out.dsw = SW('synth', { notes: 2 + h % 2, wave: ['sawtooth', 'sawtooth', 'triangle', 'square'][(h >> 3) % 4], bend: [0, 12, -12, 7, 0][(h >> 6) % 5], lvl: 0.75 }); }

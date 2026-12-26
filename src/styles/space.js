@@ -14,7 +14,7 @@ export function second(K, tint) {
   const A = hsl(K.a), B = hsl(K.b), T = hsl(tint);
   return hex((T[0] + B[0] - A[0] + 720) % 360, cl(T[1] * (A[1] ? B[1] / A[1] : 1)), cl(T[2] * B[2] / A[2], 0.08, 0.8));
 }
-const cloud = (a, b) => `radial-gradient(circle at 40% 42%, #fff 0 5%, ${a} 18%, ${b}cc 44%, #03040a 70%)`;
+const cloud = (a, b) => `radial-gradient(ellipse 30% 24% at 34% 40%, ${a}f2 0, ${a}99 45%, transparent 100%), radial-gradient(ellipse 26% 30% at 66% 60%, ${a}e6 0, ${a}80 50%, transparent 100%), radial-gradient(ellipse 22% 18% at 62% 28%, ${b}e6 0, transparent 100%), radial-gradient(ellipse 24% 20% at 30% 70%, ${b}cc 0, transparent 100%), radial-gradient(ellipse 46% 40% at 50% 50%, ${b}b3 0, ${b}59 55%, transparent 100%), #03040a`;
 const mat = (name, kind, a, b, swatch) => ({ name, accent: a, glow: a, glowA: 0, space: { kind, a, b }, reach: 0.2, make: () => [{ t: 'stamps' }], swatch,
   ...(kind === 'nebula' ? { swatchFor: c => cloud(c, second({ a, b }, c)) } : { noTint: true }) });   // stars, galaxies and dust keep their own colours (noTint: the colour picker is greyed out)
 export const spaceMats = [
@@ -40,8 +40,11 @@ export function near(c, u, v, grey = 1) {
   return hex((T[0] + (Math.floor(u * 5) % 5 - 2) * 18 + 360) % 360, cl(T[1] * (q & 1 ? 0.55 : 0.95) * grey), cl(T[2] * (q & 2 ? 0.72 : 1.08), 0.2, 0.74));
 }
 export const pale = c => { const T = hsl(c); return hex(T[0], cl(T[1] * 0.55), cl(0.5 + T[2] * 0.42, 0, 0.92)); };
-const worldSw = c => `radial-gradient(circle at 78% 24%, ${near(c, 0.9, 0.3)} 0 7%, transparent 9%), radial-gradient(circle at 22% 80%, ${near(c, 0.1, 0.6, 0.4)} 0 4%, transparent 6%), radial-gradient(circle at 38% 40%, #fff8 0 4%, ${c} 16%, ${near(c, 0.5, 0.9)} 30%, #0a0a18 40%, transparent 42%), #03040a`;
-const starSw = c => `radial-gradient(circle at 30% 34%, #fff 0 5%, ${c} 8%, transparent 11%), radial-gradient(circle at 66% 58%, #fff 0 4%, ${pale(c)} 9%, transparent 14%), radial-gradient(circle at 44% 78%, #fff 0 3%, ${c} 5%, transparent 8%), radial-gradient(circle at 74% 24%, ${pale(c)} 0 3%, transparent 5%), #03040a`;
+// v89 icons: one planet (a disc lit from the upper left, its far side in shadow), one star with points (an SVG: four
+// long spikes, four short, a glow), and a nebula as it comes out on the canvas (lumps of gas in its two colours)
+const svgBg = x => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'>${x}</svg>`)}") center / 100% 100% no-repeat`;
+const worldSw = c => svgBg(`<defs><radialGradient id='l' cx='.34' cy='.3' r='.8'><stop offset='0' stop-color='#fff' stop-opacity='.55'/><stop offset='.3' stop-color='#fff' stop-opacity='0'/><stop offset='.5' stop-color='#04040c' stop-opacity='.15'/><stop offset='.95' stop-color='#04040c' stop-opacity='.9'/></radialGradient><clipPath id='d'><circle cx='20' cy='20' r='15'/></clipPath></defs><circle cx='20' cy='20' r='15' fill='${c}'/><g clip-path='url(#d)' fill='none' stroke='${near(c, 0.5, 0.9)}' stroke-width='2.4' opacity='.7'><path d='M2 15 Q20 21 38 13'/><path d='M2 25 Q20 31 38 23'/></g><circle cx='20' cy='20' r='15' fill='url(#l)'/>`);
+const starSw = c => svgBg(`<defs><radialGradient id='g'><stop offset='0' stop-color='${pale(c)}' stop-opacity='.95'/><stop offset='.5' stop-color='${c}' stop-opacity='.45'/><stop offset='1' stop-color='${c}' stop-opacity='0'/></radialGradient></defs><circle cx='20' cy='20' r='12' fill='url(#g)'/><path d='M11.5 11.5 L20.9 19.1 L28.5 11.5 L20.9 20.9 L28.5 28.5 L19.1 20.9 L11.5 28.5 L19.1 19.1Z' fill='${c}'/><path d='M20 2 L21.8 18.2 L38 20 L21.8 21.8 L20 38 L18.2 21.8 L2 20 L18.2 18.2Z' fill='${pale(c)}'/><circle cx='20' cy='20' r='2.8' fill='#fff'/>`);
 export const spaceMats2 = [
   { ...mat('Worlds', 'worlds', '#d9a066', '#8fb7e8', worldSw('#d9a066')), noTint: false, swatchFor: worldSw, label: 'Planets' },
   { ...mat('Star field', 'stars', '#dfe9ff', '#9db8ff', starSw('#9db8ff')), noTint: false, swatchFor: starSw, label: 'Stars' },

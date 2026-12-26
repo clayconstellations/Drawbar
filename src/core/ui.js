@@ -37,12 +37,8 @@ let lastTool = 'glow', wasOn = false, field = null, field2 = null;
 export const change = fn => { checkpoint(); fn(); rebuild(); syncUI(); };
 // Preferences
 export const settings = $('settings');
-// Preferences fill the screen below the top row of buttons (v46); the row itself stays in reach
-export function fitSettings() {
-  const r = document.querySelector('.bar1').getBoundingClientRect(), T = Math.round(r.bottom + 6), X = Math.round(r.right + 8);
-  settings.style.paddingTop = T + 14 + 'px';
-  settings.style.clipPath = X >= innerWidth - 24 ? `inset(${T}px 0 0 0)` : `polygon(0 ${T}px, ${X}px ${T}px, ${X}px 0, 100% 0, 100% 100%, 0 100%)`;
-}
+// v89: Preferences take the whole page (the top row is covered; the X closes them)
+export function fitSettings() { settings.style.paddingTop = ''; settings.style.clipPath = ''; }
 export const openSettings = open => { if (open) fitSettings(); closeMenu(); settings.hidden = !open; for (const b of document.querySelectorAll('.cogbtn')) b.setAttribute('aria-expanded', String(open)); };
 export const applyLight = () => document.documentElement.classList.remove('light');   // light mode is no longer offered (v46)
 // v49: the look of the controls. 'soft' = moulded (raised keys and inset wells shaped by a light edge and a dark edge,
@@ -50,11 +46,15 @@ export const applyLight = () => document.documentElement.classList.remove('light
 export function applyLook() { document.documentElement.classList.toggle('neu', prefs.look !== 'flat'); for (const b of $('lookSeg').children) b.setAttribute('aria-pressed', String(b.dataset.v === (prefs.look === 'flat' ? 'flat' : 'soft'))); }
 // v85: the colour behind the controls. It works in both looks; the drawing keeps its own dark canvas. The app.css block
 // 'Backgrounds' holds the colours; pale ones also need dark text and a darker accent (paleBg, read by accent())
-const BGS = [['soft', 'Navy', '#1c1f31'], ['chrome', 'Chrome', 'linear-gradient(160deg, #f6f8fa, #aab1bc 48%, #e6e9ee 56%, #9aa2ae)'], ['indigo', 'Indigo', '#2c2a6b'], ['eggshell', 'Eggshell', '#efe8d8'], ['pink', 'Pink', '#ffa3cf']];   // (v88: Black is gone; a saved 'black' falls back to Navy. Pink is Wonky's)
+// v89: two colourways, each shiny or matte: Dark is Navy (matte: 'soft', as before; shiny: 'navyshine'), Light is Chrome
+// (shiny: 'chrome', as before; matte: 'white', an off-white). prefs.dark and prefs.shiny; a saved prefs.back from before
+// is read once (Chrome: light and shiny; Eggshell and Pink: light and matte; the rest: dark and matte).
 export function applyBack() {
-  const v = BGS.some(b => b[0] === prefs.back) ? prefs.back : 'soft', el = document.documentElement;
-  el.dataset.back = v; el.classList.toggle('pale', ['chrome', 'eggshell', 'pink'].includes(v)); el.style.setProperty('--ink', accent());
-  for (const b of $('bgRow').children) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  if (prefs.dark == null) { prefs.dark = !['chrome', 'eggshell', 'pink'].includes(prefs.back); prefs.shiny = prefs.back === 'chrome'; }
+  const v = prefs.dark ? (prefs.shiny ? 'navyshine' : 'soft') : prefs.shiny ? 'chrome' : 'white', el = document.documentElement;
+  el.dataset.back = v; el.classList.toggle('pale', !prefs.dark); el.style.setProperty('--ink', accent());
+  for (const b of $('backSeg').children) b.setAttribute('aria-pressed', String((b.dataset.v === 'dark') === !!prefs.dark));
+  $('prShiny').checked = !!prefs.shiny;
 }
 export const showGlide = () => { $('prGlide').value = prefs.glide; $('prGlideOut').textContent = (prefs.glide / 1000).toFixed(1) + ' s'; };
 export function applyView() {
@@ -371,7 +371,6 @@ export function initControls() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { openSettings(false); openSong(false); openStyles(false); $('exportDlg').hidden = true; setVisual(false); } });
   // Light mode turns every colour in the app over (dark to light, hues kept). Picture only: the sound never changes.
   applyLight();
-  $('prHalf').checked = !!prefs.half; $('prHalf').addEventListener('change', e => { prefs.half = e.target.checked; savePrefs(); });
   $('prBg').checked = !!prefs.bg; $('prBg').addEventListener('change', e => { prefs.bg = e.target.checked; savePrefs(); applyBg(); });
   for (const [id, k] of [['prMap', 'rMap'], ['prKey', 'rKey'], ['prScale', 'rScale'], ['prTempo', 'rTempo'], ['prMode', 'rMode'], ['prFolds', 'rFolds'], ['prSmooth', 'smooth']]) {
     $(id).checked = !!prefs[k];
@@ -391,13 +390,13 @@ export function initControls() {
     $('prMidiMute').addEventListener('change', e => { prefs.midiMute = e.target.checked; savePrefs(); applyMidiMute(); });
     $('prMidiClock').addEventListener('change', e => { prefs.midiClock = e.target.checked; savePrefs(); });
     show(); if (prefs.midi) turn(true); }
-  { const show = () => { const n = Math.min(16, Math.max(1, Math.round(prefs.disBars) || 16)); $('prDis').value = n; $('prDisOut').textContent = n + (n === 1 ? ' bar' : ' bars'); }; show(); $('prDis').addEventListener('input', e => { prefs.disBars = +e.target.value; show(); savePrefs(); }); }
+  { const show = () => { const n = Math.min(16, Math.max(1, Math.round(prefs.disBars) || 4)); $('prDis').value = n; $('prDisOut').textContent = n + (n === 1 ? ' bar' : ' bars'); }; show(); $('prDis').addEventListener('input', e => { prefs.disBars = +e.target.value; show(); savePrefs(); }); }
   $('prGlide').addEventListener('input', e => { prefs.glide = +e.target.value; showGlide(); savePrefs(); });
   showGlide();
   $('lookSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.look = v; savePrefs(); applyLook(); drawSizeBar(); requestAnimationFrame(layout); } });
   applyLook();
-  $('bgRow').innerHTML = BGS.map(([v, name, c]) => `<button data-v="${v}" aria-pressed="false"><i style="background:${c}"></i>${name}</button>`).join('');
-  $('bgRow').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.back = v; savePrefs(); applyBack(); syncUI(); } });
+  $('backSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.dark = v === 'dark'; savePrefs(); applyBack(); syncUI(); drawSizeBar(); } });
+  $('prShiny').addEventListener('change', e => { prefs.shiny = e.target.checked; savePrefs(); applyBack(); syncUI(); drawSizeBar(); });
   applyBack();
   $('shapeSeg').addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (v) { prefs.shape = v; savePrefs(); applyView(); } });
   $('visualBtn').addEventListener('click', () => setVisual(true));
